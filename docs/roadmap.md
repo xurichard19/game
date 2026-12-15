@@ -26,9 +26,32 @@ Run the [camera study](architecture.md#targeted-checks). Compare the same PNGs a
 - **High Wynd.** Walk to the [draper's cart](views/ValeDraper.jpg) and look up at the uneven bays. The roof gap and gallery frame the keep, though the near stone courses still repeat more regularly than in the painting.
 - **Crown Stair.** Descend to [the third tower](views/ValeCliffStair.jpg). Check the view back to the river at night and the rail against the cliff at sunrise.
 
+### From the harbour to the crofts
+
+[Compare 24 matching views](design/Compare.html). The left side shows the preceding build. The two earlier lighting studies are available on the cameras they share. The [district map](design/Greywater-Gothic.html) links the main stops to the in-game cameras.
+
+- Start on the [quay](design/Compare.html#Quay). Look for drying lofts and uneven rooflines. On [High Wynd](design/Compare.html#WyndShop) the shop windows sit behind the arch stones. Approach the wall at a shallow angle to check the depth of its joints.
+- Climb [Crown Stair](design/Compare.html#Crown). Follow the stone lip of each tread and the slate courses around the turrets. From the ledge, look through the spires. Cross [High Arch](design/Compare.html#Arch) and watch the fine leadwork appear as you approach the [west door](design/Compare.html#Saint).
+- Leave town through [Fir Wood](design/Compare.html#Forest). Check the needle tips in the wind and the broken trunks along the path. Continue through the [eastern fields](design/Compare.html#EastFields) to [South Ford](design/Compare.html#Shore). Look down for gravel under the surface and turn upstream to follow the wakes behind exposed rocks.
+- From the [croft road](views/ValeCroftRuts.jpg), follow the two wet wheel tracks around the bend. The worn strips should break up through junctions. Look back towards the [chimneys](views/ValeFieldRun.jpg) for smoke drifting above the roofline.
+
+The world loads 207,501 placements of 99 mesh types, up from 184,234 of 91. Both runs loaded every mesh. The 33 mesh packages, six materials and 15 additional texture maps increased the size of `Content` by 126.28 MiB. Assembly time after engine startup went from 1.646 to 1.675 seconds. The [benchmark](architecture.md#targeted-checks) compares one offscreen 2560 × 1440 run per build on the same RTX 4060. Each camera turns through 360° over 360 measured frames after 120 warm-up frames. Times are in milliseconds.
+
+| Camera | Previous mean | Current mean | Current p95 | Current p99 | Average FPS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| High Wynd | 12.54 | 13.03 | 18.10 | 20.16 | 77 |
+| Market Bridge | 12.36 | 12.69 | 22.63 | 28.21 | 79 |
+| Crown | 11.03 | 11.60 | 14.93 | 15.84 | 86 |
+| The Ledge | 9.39 | 9.65 | 13.34 | 17.02 | 104 |
+| Fir Wood | 14.27 | 15.20 | 22.20 | 25.24 | 66 |
+
+The five views averaged 11.92 ms before and 12.43 ms after. Fir Wood had the largest change. The 95th percentile exceeds 16.67 ms at Market Bridge, High Wynd and Fir Wood.
+
+All 39 fixed views, eight map arrivals and 76 ground-level stops passed. The walker completed 294 segments in each direction, covering 12.42 km each way. The ford, both parapet jumps, churchyard wall, retreat and all four mist crossings passed. Check the [walk](views/GreywaterWalk.mp4) and [ford](views/SouthFord.mp4) for changes in motion. The repeated window spacing along the quay and the regular tree outlines beyond the north pass remain visible. Wet cart tracks can catch a broad band of glare when facing the sun.
+
 ### Under the bells
 
-The [district map](design/Greywater-Gothic.html) links the main stops to the new in-game cameras. [Compare fourteen views](design/Compare.html) with the preceding lighting pass. On the ten shared cameras the earlier lighting checkbox goes back one more build.
+The following results describe the previous burgh and lighting pass.
 
 Start at the [inn door](views/ValeDoor.jpg) and walk towards the [gallery](views/ValeWyndRise.jpg). Look at the repairs to the shutter boards and the black growth around window reveals. Cross the river after dark. The [opposite bank](views/ValeQuay.jpg) should have stretches of closed windows. From street level check the [hanging cloth at the castle gate](views/ValeGate.jpg) and the [red light in the cathedral porch](views/ValeSaint.jpg). Return by [the cliff](views/ValeRim.jpg) to inspect the ring crosses and openings between the spires.
 
@@ -106,7 +129,7 @@ Use the [walk test](architecture.md#targeted-checks) on each route in both direc
 
 ### Castle ward and St Orra's
 
-These pairs use the same horizontal position and viewing angle. The camera follows the new ground height. Use `.\Play.cmd audit 1440p` to repeat the 67 stops in the [review route](../Tools/ReviewRoute.txt).
+These pairs use the same horizontal position and viewing angle. The camera follows the new ground height. Use `.\Play.cmd audit 1440p` to repeat the 76 stops in the [review route](../Tools/ReviewRoute.txt).
 
 | Approach | Earlier | Current |
 | --- | --- | --- |

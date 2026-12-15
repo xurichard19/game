@@ -41,14 +41,14 @@ Occlusion=ao;
     float3 w=normal*normal;
     w*=w;
     w/=max(.001,w.x+w.y+w.z);
-    const float3 rate=float3(.49,.49,-.59);
+    const float3 rate=float3(.34,.34,-.411);
     float3 P=p*rate, X=dx*rate, Y=dy*rate;
-    float3 stone=RockColor.SampleGrad(RockColorSampler,P.yz,X.yz,Y.yz).rgb*w.x
-                +RockColor.SampleGrad(RockColorSampler,P.xz,X.xz,Y.xz).rgb*w.y
-                +RockColor.SampleGrad(RockColorSampler,P.xy,X.xy,Y.xy).rgb*w.z;
-    float2 a=RockNormal.SampleGrad(RockNormalSampler,P.yz,X.yz,Y.yz).rg*2.-1.;
-    float2 b=RockNormal.SampleGrad(RockNormalSampler,P.xz,X.xz,Y.xz).rg*2.-1.;
-    float2 c=RockNormal.SampleGrad(RockNormalSampler,P.xy,X.xy,Y.xy).rg*2.-1.;
+    float3 stone=StrataColor.SampleGrad(RockColorSampler,P.yz,X.yz,Y.yz).rgb*w.x
+                +StrataColor.SampleGrad(RockColorSampler,P.xz,X.xz,Y.xz).rgb*w.y
+                +StrataColor.SampleGrad(RockColorSampler,P.xy,X.xy,Y.xy).rgb*w.z;
+    float2 a=StrataNormal.SampleGrad(RockNormalSampler,P.yz,X.yz,Y.yz).rg*2.-1.;
+    float2 b=StrataNormal.SampleGrad(RockNormalSampler,P.xz,X.xz,Y.xz).rg*2.-1.;
+    float2 c=StrataNormal.SampleGrad(RockNormalSampler,P.xy,X.xy,Y.xy).rg*2.-1.;
     float3 cut=w.x*float3(0.,a.x,-a.y)+w.y*float3(b.x,0.,-b.y)+w.z*float3(c,0.);
     float2 grain=mul(Parameters.TangentToWorld,cut).xy;
     float2 seam=float2(dot(p.xy,float2(.34,.23)),p.z+.29*p.y-.14*p.x);
@@ -56,17 +56,20 @@ Occlusion=ao;
     float wash=f.noise(p.xy*1.19+.089*p.z+.07*strata);
     float3 lichen=LichenColor.SampleGrad(LichenColorSampler,q*.235,
         (dx.xy+float2(.47,-.86)*dx.z)*.235,(dy.xy+float2(.47,-.86)*dy.z)*.235).rgb;
-    float value=dot(stone,float3(7.,17.,4.));
-    float moss=smoothstep(.38,.84,.28*normal.z+3.5*(lichen.g-lichen.b)+.36*wash+.35*(1.-ao));
-    float wet=smoothstep(.46,.82,wash+.23*strata+.36*(1.-value))*(1.-moss);
-    float3 basalt=tint*clamp(value,.26,1.76)*(.48+.94*strata)*(1.-.4*wet);
-    float3 col=lerp(basalt,lichen*float3(.42,.51,.19),moss);
-    Rough=lerp(.58+.22*strata,.161+.12*value,wet)+.16*moss;
+    float value=dot(stone,float3(1.38,4.05,.57));
+    float moss=smoothstep(.43,.91,.35*normal.z+2.9*(lichen.g-lichen.b)+.36*wash+.35*(1.-ao));
+    float wet=smoothstep(.51,.94,wash+.23*strata+.36*(1.-value))*(1.-moss);
+    float3 basalt=tint*clamp(value,.16,2.2)*(.36+1.03*strata)*(1.-.52*wet);
+    // Rust-coloured inclusions accumulate at the edge of the wet strata.
+    float iron=smoothstep(.61,.88,strata+.24*(stone.r-stone.b));
+    basalt*=lerp(float3(.93,.97,1.),float3(1.24,.97,.71),iron);
+    float3 col=lerp(basalt,lichen*float3(.28,.31,.18),moss);
+    Rough=lerp(.63+.22*strata,.164+.11*value,wet)+.12*moss;
     Spec=.27+.14*wet-.12*moss;
-    Bump=normalize(float3(grain*1.26,1.));
+    Bump=normalize(float3(grain*1.46,1.));
     // The thin film on exposed ridges picks up the grey sky at a grazing angle.
     float rim=1.-saturate(dot(mul(Parameters.TangentToWorld,Eye),Bump));
-    Glow=float3(.017,.02,.024)*rim*rim*rim*wet*ao;
+    Glow=float3(.012,.014,.016)*rim*rim*rim*wet*ao;
     return col*(.29+.71*ao);
 }
 float nearDetail=1.-smoothstep(.001,.0075,px);
@@ -83,19 +86,66 @@ float2 slope=grit*.093;
 Rough=.57;
 Spec=.29;
 
-[branch] if(id==32 || id==27 || id==43 || id==45 || id==46) {
-    // The two scans share a physical scale across trim, joints and whole walls.
+[branch] if(id==32 || id==27 || id==43 || id==45) {
+    // Course heights stay fixed on each facade. Lichen and fractures cross
+    // instance boundaries, so adjacent flags do not repeat a single stain.
     bool flags=id==43;
     float rate=flags?.78:.63;
     float3 rock=RockColor.SampleGrad(RockColorSampler,uv*rate,ux*rate,uy*rate).rgb;
     float2 relief=RockNormal.SampleGrad(RockNormalSampler,uv*rate,ux*rate,uy*rate).rg*2.-1.;
-    float3 growth=LichenColor.SampleGrad(LichenColorSampler,uv*.42+float2(.23,.96),ux*.42,uy*.42).rgb;
+    float2 qx=dx.xy+float2(.47,-.86)*dx.z, qy=dy.xy+float2(.47,-.86)*dy.z;
+    float3 growth=LichenColor.SampleGrad(LichenColorSampler,q*.42+float2(.23,.96),qx*.42,qy*.42).rgb;
     float lightness=dot(rock,float3(.3,.59,.11));
     float cut=clamp(lightness*29.,.23,1.87);
     float pore=.25*(1.-cut)+.14*m+.055*n;
     float moss=smoothstep(.048,.155,growth.g-growth.b+.084*(1.-ao)+.034*pore);
     slope=relief*(flags?.82:1.06)+grit*.125;
     col=tint*(.14+.85*cut)*(.78+.31*weather+.21*m+.13*n);
+    [branch] if(id==45) {
+        // Trace the 4K rubble height field only where the mortar is resolved.
+        // Cast from the stone face into the joints and interpolate the crossing.
+        float2 scale=float2(.334,-.334);
+        float2 st=uv*scale, sx=ux*scale, sy=uy*scale;
+        float3 view=mul(Parameters.TangentToWorld,Eye);
+        float depth=(1.-smoothstep(.005,.018,px))*smoothstep(.14,.42,abs(view.z));
+        [branch] if(depth>0.) {
+            float2 stepUV=view.xy*scale*(.059*depth/max(.28,abs(view.z)));
+            float2 origin=st+.215*stepUV;
+            float prior=1.-RubbleHeight.SampleGrad(RockNormalSampler,origin,sx,sy).r;
+            float hit=1.;
+            [loop] for(int k=1;k<=8;k++) {
+                float t=k*.125;
+                float gap=1.-t-RubbleHeight.SampleGrad(RockNormalSampler,origin-stepUV*t,sx,sy).r;
+                if(gap<=0.) {
+                    hit=t+.125*gap/max(.0001,prior-gap);
+                    break;
+                }
+                prior=gap;
+            }
+            st=origin-hit*stepUV;
+        }
+        float3 masonry=RubbleColor.SampleGrad(RockColorSampler,st,sx,sy).rgb;
+        float2 chisels=RubbleNormal.SampleGrad(RockNormalSampler,st,sx,sy).rg*2.-1.;
+        float2 mask=RubbleARM.SampleGrad(RockNormalSampler,st,sx,sy).rg;
+        float body=dot(masonry,float3(.22,.7,.08));
+        float cavity=1.-smoothstep(.12,.56,mask.x);
+        float3 stone=lerp(body.xxx,masonry*float3(.84,.98,1.4),.58);
+        col=tint*stone*(3.55+1.04*weather)*(.79+.24*cut)*(1.-.38*cavity);
+        slope=float2(chisels.x,-chisels.y)*.91+relief*.22+grit*.09;
+        Occlusion*=.4+.6*saturate(mask.x*1.78);
+        pore+=.19*cavity+.24*(.5-mask.y);
+    } else {
+        // A finer cleft cuts across the broad, dark whinstone slab.
+        float2 st=uv*1.23+float2(.38,.72);
+        float3 chip=StrataColor.SampleGrad(RockColorSampler,st,ux*1.23,uy*1.23).rgb;
+        float2 gritN=StrataNormal.SampleGrad(RockNormalSampler,st,ux*1.23,uy*1.23).rg*2.-1.;
+        float2 pits=StrataARM.SampleGrad(RockNormalSampler,st,ux*1.23,uy*1.23).rg;
+        float value=dot(chip,float3(1.38,4.05,.57));
+        col*=lerp(float3(1.,1.,1.),chip*float3(4.,6.5,10.6),.37);
+        slope+=gritN*(flags?.49:.72);
+        pore+=.29*(1.-pits.x)+.105*(1.-value);
+        Occlusion*=.38+.62*pits.x;
+    }
     if(id==32 || id==45) {
         // Runoff follows gravity across stone courses. The local vertical UV
         // starts at each building's sill, even on the steep streets.
@@ -115,7 +165,7 @@ Spec=.29;
         // Dry colonies mute glints while narrow runnels remain reflective.
         float spores=basin+.34*streak+.24*weather+.18*m+.22*moss+.51*(1.-ao);
         float colony=wall*smoothstep(1.24,1.59,spores+.42*foot);
-        col*=lerp(1.,float3(.108,.155,.108),colony);
+        col*=lerp(1.,float3(.16,.20,.15),colony);
         Rough=clamp(.69-.45*damp+.18*mat+.105*m+.13*n+.29*colony,.21,.93);
         Spec=.29+.16*damp-.12*mat-.21*colony;
     }
@@ -128,7 +178,7 @@ Spec=.29;
         // of vertical joints and attenuate the edge at grazing distance.
         float lip=.04+.065*(1.-high);
         float pool=smoothstep(.504-lip,.504+lip,fall)*smoothstep(.58,.94,abs(Parameters.TangentToWorld[2].z));
-        col*=.274-.17*pool;
+        col*=.32-.204*pool;
         col=lerp(col,growth*float3(.24,.29,.14),moss*(.13+.49*(1.-ao)));
         Spec=lerp(.26,.46,pool);
         Rough=lerp(.465+.16*pore,.058+.076*weather,pool);
@@ -138,50 +188,32 @@ Spec=.29;
         float3 ray=mul(Parameters.TangentToWorld,Eye);
         float graze=1.-saturate(abs(ray.z)+dot(ray.xy,slope));
         float glint=smoothstep(.525,.719,fall+.24*dot(ray.xy,relief));
-        Glow=float3(.096,.121,.142)*graze*graze*pool*glint*ao;
+        Glow=float3(.112,.137,.151)*graze*graze*pool*glint*ao;
     }
-    if(id==27 || id==46) {
+    if(id==27) {
         col=tint*(.44+.43*cut)*(.83+.31*weather);
         Rough=.264+.18*weather+.092*m;
         slope*=.43;
         Spec=.4;
     }
-    if(id==45 || id==46) {
-        // Scale the courses in metres, then soften the joints below a pixel.
-        // The broad finish continues around corners behind hand-cut dressings.
-        bool slate=id==46;
-        float2 w=uv+(weather-.5)*float2(.032,.022)+float2(.098,.052)*pore;
-        float bed=slate?.194:.289;
-        float row=floor(w.y/bed);
-        float offset=f.hash(row.xx+3.27);
-        float breadth=slate?.293:.526+.211*offset;
-        float2 bond=float2(w.x/breadth+offset*5.73,w.y/bed);
-        float shade=f.hash(floor(bond));
-        float2 tile=frac(bond);
-        float2 d=min(tile,1.-tile)*float2(breadth,bed);
-        float joint=slate?.003:.008;
-        float aa=clamp(px*.53,.001,.045);
-        float visible=1.-smoothstep(.036,.147,px);
-        float radius=slate?.006:.017+.032*shade;
-        float edge=radius-length(max(radius-d,0.));
-        float seam=(1.-smoothstep(joint-aa,joint+aa,edge))*visible;
-        float2 chamfer=(1.-smoothstep(.001,.021+aa,d))*sign(tile-.5)*visible;
-        if(slate) {
-            // Overlapping slates have a sharper lower lip and pale worn edge.
-            chamfer.y*=tile.y<.5?1.:.2;
-            float overlap=1.-smoothstep(.71,1.,tile.y);
-            col*=1.+visible*(overlap*.31-.23+(shade-.5)*.43-.28*chamfer.y);
-            col*=lerp(float3(.72,.79,.82),float3(1.21,1.17,1.08),f.noise(p.xy*.079+.01*p.z));
-            Rough+=.11*(shade-.5)*visible;
-        } else {
-            col*=1.+(shade-.5)*.48*visible;
-            col=lerp(col,float3(.085,.087,.074)*(.36+weather),seam*.51);
-        }
-        slope+=chamfer*(slate?.51:.86);
-        col*=1.-seam*.56;
-        Occlusion*=1.-seam*.52;
-        Rough=lerp(Rough,.76,seam*.74);
-    }
+}
+// Follow the eave on either pitch. Steep roofs use local height for V.
+// The narrow caps and turret courses already have modelled lower lips.
+else if(id==46) {
+    float2 tile=uv*float2(.267,-.229);
+    float2 tx=ux*float2(.267,-.229),ty=uy*float2(.267,-.229);
+    float3 slate=SlateColor.SampleGrad(RockColorSampler,tile,tx,ty).rgb;
+    float2 sn=SlateNormal.SampleGrad(RockNormalSampler,tile,tx,ty).rg*2.-1.;
+    float2 sa=SlateARM.SampleGrad(RockNormalSampler,tile,tx,ty).rg;
+    float wash=f.noise(p.xy*.19+p.z*.15);
+    float mat=smoothstep(.52,.91,.64*wash+.36*weather+.34*(1.-ao));
+    float mineral=dot(slate,float3(.24,.65,.11));
+    col=tint*clamp(mineral*3.64,.22,1.72)*(.68+.42*weather+.23*wash);
+    col*=lerp(float3(.84,.93,1.),float3(1.06,1.02,.83),mat);
+    slope=sn*float2(.85,-.85)+grit*.074;
+    Occlusion*=.31+.69*sa.x;
+    Rough=clamp(.12+.36*sa.y+.18*mat+.08*m,.18,.76);
+    Spec=.38-.13*mat;
 }
 else if(id==39) {
     float3 lime=LimeColor.SampleGrad(LimeColorSampler,uv*.29,ux*.29,uy*.29).rgb;
@@ -195,17 +227,21 @@ else if(id==39) {
 else if(id==33) {
     // Along-grain coordinates follow the actual posts, rails and staves.
     const float2 rate=float2(.545,.407);
-    float3 wood=OakColor.SampleGrad(OakColorSampler,uv*rate,ux*rate,uy*rate).rgb;
-    slope=OakNormal.SampleGrad(OakNormalSampler,uv*rate,ux*rate,uy*rate).rg*1.6-.8;
+    float3 wood=BeamColor.SampleGrad(RockColorSampler,uv*rate,ux*rate,uy*rate).rgb;
+    float2 checks=BeamARM.SampleGrad(RockNormalSampler,uv*rate,ux*rate,uy*rate).rg;
+    slope=BeamNormal.SampleGrad(RockNormalSampler,uv*rate,ux*rate,uy*rate).rg*1.85-.925;
     float fibres=(f.noise(uv*float2(11.,428.))-.5)*nearDetail;
     float streak=(f.noise(uv*float2(3.71,88.)+float2(0.,.16*weather))-.5)*high;
-    float worn=smoothstep(.52,.91,weather+.35*m+.31*fibres);
-    float value=.212+8.7*dot(wood,float3(.43,.42,.15));
-    col=tint*float3(.951,1.105,1.29)*value*(1.+.36*fibres+.16*n+.305*streak);
-    col=lerp(col,col*.65+float3(.034,.031,.025),worn*.48);
+    float worn=smoothstep(.43,.92,weather+.35*m+.31*fibres+.12*streak);
+    float3 value=.12+float3(10.3,13.6,18.8)*wood;
+    col=tint*value*(1.+.36*fibres+.16*n+.305*streak);
+    float rain=f.noise(float2(dot(p.xy,float2(1.9,3.7)),p.z*.39));
+    float damp=smoothstep(.38,.92,rain+.33*(1.-ao)-.16*streak);
+    col=lerp(col,col*.55+float3(.052,.057,.053),worn*.62)*(1.-.39*damp);
+    Occlusion*=.21+.79*checks.r;
     slope.y+=fibres*.11+.086*streak;
-    Rough=.427+.146*weather+.147*fibres+.122*m;
-    Spec=.29;
+    Rough=.197+.65*checks.g+.147*fibres+.122*m-.24*damp;
+    Spec=.29+.083*damp;
 }
 else if(id==25 || id==34 || id==38) {
     // Dark scale on iron, verdigris in copper seams and worn, bright brass.
@@ -230,10 +266,9 @@ else if(id==23 || id==42) {
     float uneven=f.hash(floor(grid));
     float2 edge=abs(frac(grid)-.5);
     float bevel=smoothstep(.36,.5,max(edge.x,edge.y))*high;
-    // The hazy shelf and back wall shift by different amounts behind each
-    // diamond. World-space viewing direction projected onto the plane of the inn.
-    float2 across=float2(dot(Eye.xy,float2(.95,.312)),-Eye.z);
-    float2 ray=across/max(.42,dot(Eye.xy,float2(-.312,.95)));
+    // The glazing turns with its bay, including on the opposite bank.
+    float3 localEye=mul(Parameters.TangentToWorld,Eye);
+    float2 ray=-localEye.xy/max(.39,abs(localEye.z));
     float2 ripple=float2(.025*m,.009*n)+.025*(uneven-.5)+.022*bevel;
     float2 through=pane+.52*ray+ripple;
     float room=.41+.18*sin(through.x*4.+1.45*sin(through.y*2.9))+.125*uneven;
@@ -258,13 +293,39 @@ else if(id==23 || id==42) {
         flame=.48*flame+.89*exp(-dot(pool,pool)*5.7);
         glow*=shadow*vignette*(.62+.458*uneven);
     }
-    float3 sky=float3(.014,.023,.038)*max(.12,.8+Eye.z+bevel*.6);
+    float3 reflected=reflect(-Eye,Parameters.TangentToWorld[2]);
+    float glancing=pow(1.-saturate(abs(localEye.z)),4.);
+    float skyward=smoothstep(.08,.68,reflected.z+.12*(uneven-.5));
+    float3 sky=float3(.017,.025,.033)*(.17+skyward+.37*bevel+glancing*1.47);
+    // A deeper row of dark beams only interrupts lamplit panes.
+    float lintel=smoothstep(.38,.47,abs(frac(through.y*.93)-.5));
+    glow*=1.-.32*lintel*wick;
     Glow=glow*(room+.89*flame+.113*m+.062*n)*(1.-.267*bevel)+sky;
     col=float3(.037,.031,.023);
     slope+=float2(m*.07,uneven*.062);
     Rough=.158+.16*weather;
     Spec=.455;
     ao=1.;
+}
+else if(id==49) {
+    // Ivy is folded geometry. The UVs span one leaf along the midrib.
+    // Two pairs of veins follow the lobes and disappear below a pixel.
+    float footprint=max(length(ux),length(uy));
+    float along=uv.x, across=abs(uv.y);
+    float mainRib=across;
+    float lobes=min(abs(.86*along-.51*across),abs(along+.09*across));
+    float vein=min(mainRib,lobes);
+    float width=lerp(.016,.004,saturate(length(uv)));
+    float raised=1.-smoothstep(.001,width+footprint,vein);
+    raised*=1.-smoothstep(.018,.087,footprint);
+    float age=f.noise(p.xy*1.61+p.z*.71);
+    float wax=f.noise(uv*18.)-.5;
+    float3 green=lerp(float3(.32,.51,.45),float3(.63,.70,.41),age);
+    col=tint*green*(.68+.32*ao+.17*wax+.2*m);
+    col+=float3(.071,.077,.023)*raised*(.36+.64*ao);
+    slope=grit*.09+float2(.03*wax,.089*sign(uv.y)*raised);
+    Rough=.41+.23*age+.11*wax+.13*raised;
+    Spec=.214;
 }
 else if(id==41) {
     // Still water just inside the fired clay rim.

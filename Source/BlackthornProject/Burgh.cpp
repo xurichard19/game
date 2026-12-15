@@ -214,10 +214,12 @@ namespace
 
 void FVale::Houses()
 {
-    FRandomStream Build(51173),Joinery(27563);
+    FRandomStream Build(51173),Joinery(27563),Roofs(56893);
     TArray<TPair<V,int>> Fronts;
-    const FName Family[]={TEXT("ValeHouseA"),TEXT("ValeHouseB"),TEXT("ValeHouseC"),TEXT("ValeHouseD"),TEXT("ValeHouseE")};
-    const FName Detail[]={TEXT("ValeFaceA"),TEXT("ValeFaceB"),TEXT("ValeFaceC"),TEXT("ValeFaceD"),TEXT("ValeFaceE")};
+    const FName Family[]={TEXT("ValeHouseA"),TEXT("ValeHouseB"),TEXT("ValeHouseC"),TEXT("ValeHouseD"),
+                          TEXT("ValeHouseE"),TEXT("ValeHouseF"),TEXT("ValeHouseG")};
+    const FName Detail[]={TEXT("ValeFaceA"),TEXT("ValeFaceB"),TEXT("ValeFaceC"),TEXT("ValeFaceD"),
+                          TEXT("ValeFaceE"),TEXT("ValeFaceF"),TEXT("ValeFaceG")};
     auto House=[&](V P,V Face,double Width,double Height,int Style,bool Fixed=false)
     {
         const V R=Z^Face;
@@ -241,7 +243,12 @@ void FVale::Houses()
         }
         if(!Inn) Fronts.Emplace(P,Style);
         const FRotator Yaw=Face.Rotation();
-        const V Scale(1.,Width*.1,Height);
+        // F and G share the porch and plan of B and E. The low crofts use
+        // two full storeys instead of compressing three, the door included.
+        const bool Croft=Style==4 && Height<.70;
+        const bool Loft=Style==1 && (P.Z<21. || (!Fixed && Roofs.FRand()<.48));
+        const int Model=Croft?6:Loft?5:Style;
+        const V Scale(1.,Width*.1,Croft?.50+.74*Height:Height);
         // Door centres match the five porch positions in ValeHouses.py.
         constexpr double Doors[]={1.06,-.52,-3.1,1.11,1.04};
         const V Jamb=R*((Inn?2.4:Doors[Style])*Scale.Y);
@@ -304,8 +311,8 @@ void FVale::Houses()
                 Blockers.Block(P+R*Y0,Face*.83,R*.46,1.48,Stone);
             return;
         }
-        Kit.Add(Family[Style],P,Yaw.Yaw,Scale);
-        Kit.Add(Detail[Style],P,Yaw.Yaw,Scale);
+        Kit.Add(Family[Model],P,Yaw.Yaw,Scale);
+        Kit.Add(Detail[Model],P,Yaw.Yaw,Scale);
         // Match the surviving oil lamps on the stone and merchant fronts in ValeHouses.py.
         if(Style==0 || Style==2) Lights.Add(P+Face*.96+R*2.5*Scale.Y+Z*2.43*Height);
         if(Build.FRand()<.41)

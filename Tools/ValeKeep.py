@@ -144,6 +144,18 @@ def summit(m, rng):
             lancet(m,0,i*2.36,64.3+abs(i)*1.03,.686,10.18-abs(i)*2.46,rng.random()<.21)
         lancet(m,0,0,78.83,1.52,9.43,paired=True)
         parapet(m,0,0,93.46,14.,10,rng)
+        # The stairheads are set behind the outer parapet. Paired shoulders
+        # interrupt the long horizontal cut without closing the cleft above it.
+        for s in (-1,1):
+            y=8.96*s
+            course(m,-1.77,y,[(92.4,2.46,1.95,.58),(98.,2.46,1.95,.58),
+                              (98.5,2.68,2.1,.62),(98.89,2.68,2.1,.62)],RUBBLE)
+            lancet(m,.69,y,94.7,.396,2.69)
+            course(m,-1.77,y,[(98.83,2.91,2.29,.59),(99.41,2.67,2.09,.57),
+                              (104.51,1.44,.84,.316),(110.1,.119,.096,.03)],SLATES[2])
+            for u in (-1.78,1.78):
+                m.turn(.64,y+u,91.93,[(0,.33),(6.75,.34),(7.,.48),(7.59,.35),
+                                      (10.64,.051)],ASH,8)
         place(m,start,mid+w*cos(rot),w*sin(rot),rot)
 
     # Four dark, cleft corner pinnacles set across the roof walk. Scarfed
@@ -176,6 +188,9 @@ def summit(m, rng):
             start=len(m.p)
             for u in (-.95,.95):
                 m.tablet(3.92,u,101.14,.25,1.16,4.32,VOID,.08)
+                m.bow(4.055,u,104.35,.687,1.235,.144,ASH,5)
+                for h in (101.57,102.48,103.39,104.3):
+                    strip(m,4.,u,h,.22,.576,.25,'33_44_38_35')
             strip(m,3.95,0,100.87,.33,2.55,.35,ASH)
             place(m,start,x,y,a)
         cap=[(106.66,4.49),(107.28,4.52),(108.84,3.52),(117.,1.34),(125.58,.09)]
@@ -198,6 +213,36 @@ def finial(m, x, y, z):
             m.tube([(0,y0,dz) for y0 in (-w,-w+.043,-w+.091,w-.091,w-.043,w)],
                    [.081,.086,.038,.038,.086,.081],IRON,8)
         place(m,k,x,y,a,z)
+
+
+def turret_slates(m,x,y,top,pitch,radius):
+    """Taper the courses as the roof narrows, breaking bond at each joint."""
+    rng=Random(831)
+    # A continuous dark sarking closes the joints at grazing angles and at LOD.
+    m.turn(x,y,top,[(pitch*i/24,radius(i/24)-.036) for i in range(25)],
+           '27_34_39_46',48)
+    colours=('27_48_53_58','27_58_65_69','27_53_59_64','27_68_71_72','27_51_58_70')
+    count=38
+    for row in range(count):
+        f=row/count
+        # Decreasing the number of slates also keeps their narrow ends
+        # wide enough to stay distinct around the crown.
+        n=max(9,round(2*pi*radius(f)/(.382-.17*f)))
+        phase=rng.random()
+        for j in range(n):
+            lip=rng.uniform(.033,.069)*(1.-.56*f)
+            drop=rng.uniform(-.041,.018)
+            rings=[]
+            for edge in (0,1):
+                a=(j+phase+(.009 if edge==0 else .991))*2*pi/n
+                z=drop+rng.uniform(-.013,.013)
+                ring=[]
+                for h,d in ((z,-.048),(z,lip-.013),(z+.021,lip),(.357,.004),(.357,-.048)):
+                    t=f+h/pitch
+                    r=radius(min(1.,t))+d
+                    ring.append((x+r*cos(a),y+r*sin(a),top+pitch*t))
+                rings.append(ring)
+            m.loft(rings,rng.choice(colours))
 
 
 def drum(m, rng, x, y, r, base, top, pitch, near=False):
@@ -234,10 +279,20 @@ def drum(m, rng, x, y, r, base, top, pitch, near=False):
         if not buried(top-1.42):
             lancet(m,r+.38,0,top-4.29,.393,2.51,i==hearth or near and i==3)
         if near:
+            # Joints run radially into the haunches. Keep the inset glass
+            # in shadow where the small stone hood projects over it.
             for direction in (-1,1):
                 m.turn(r+.574,.473*direction,top-4.36,
                        [(0,.112),(.09,.128),(.22,.089),(1.701,.071),
                         (1.812,.111),(1.961,.123),(2.024,.107)],ASH,12)
+                for j in range(6):
+                    rings=[]
+                    for t in ((j+.026)/6,(j+.974)/6):
+                        u,h=pointed(.499,.747,t)
+                        v,b=pointed(.797,1.102,t)
+                        rings.append([(r+dx,direction*dy,top-2.36+dz) for dx,dy,dz in
+                                      ((.236,u,h),(.591,u,h),(.553,v,b),(.236,v,b))])
+                    m.loft(rings,STONE[(i+j*direction)%len(STONE)])
             m.bow(r+.626,0,top-2.36,.521,.742,.074,EDGE)
             for dz in (-3.64,-2.86):
                 m.tube([(r+.488,s*.329,top+dz) for s in (-1,1)],.019,IRON,6)
@@ -250,17 +305,18 @@ def drum(m, rng, x, y, r, base, top, pitch, near=False):
     # straight cone whose uninterrupted edge gives away the construction.
     def radius(t):
         return .127+(brim-.137)*(1.-t)**1.49
-    count=36 if near else 11
-    rings=[]
-    for i in range(count):
-        t=i/count
-        r0=radius(t)
-        bevel=(1.-.71*t)*(.049 if near else .083)
-        rings.extend(((pitch*t,r0+bevel),(pitch*(t+.89/count),radius(t+.89/count))))
-    rings.append((pitch,.11))
-    m.turn(x,y,top,rings,rng.choice(SLATES),n)
+    if near:
+        turret_slates(m,x,y,top,pitch,radius)
+    else:
+        rings=[]
+        for i in range(11):
+            t=i/11
+            rings.extend(((pitch*t,radius(t)+.083*(1.-.71*t)),
+                          (pitch*(t+.89/11),radius(t+.89/11))))
+        rings.append((pitch,.11))
+        m.turn(x,y,top,rings,rng.choice(SLATES),n)
     for a in circle(12):
-        m.tube([(x+radius(t)*cos(a),y+radius(t)*sin(a),top+pitch*t)
+        m.tube([(x+(radius(t)+.025)*cos(a),y+(radius(t)+.025)*sin(a),top+pitch*t)
                 for t in (0,.06,.12,.2,.33,.48,.6,.7,.82,.9,.96,1.)],
                .047,LEAD,6,axis=(-sin(a),cos(a),0))
     finial(m,x,y,top+pitch-.19)
@@ -279,6 +335,26 @@ def gallery(m, rng, half, h, n):
             lancet(m,0,y,h-20.,.259,1.84)
         if i and (i%2 or n<11):
             projection(m,y-half/(n//2),-8.,h-2.4,.652,1.47)
+
+
+def hall_dormer(m,lit):
+    """Crow-stepped dormer with the roof cheeks buried in the main hip."""
+    m.loft([[(x,y,z) for y,z in ((-1.38,0.),(1.38,0.),(1.38,3.18),
+                                 (0.,5.17),(-1.38,3.18))]
+            for x in (-4.69,0.)],RUBBLE)
+    for side in (-1,1):
+        m.loft([[(x,side*y,z) for y,z in ((0.,5.),(1.52,2.97),(1.52,3.22),(0.,5.26))]
+                for x in (-4.73,-.12)],SLATES[2])
+        for i in range(4):
+            y=side*(1.295-.367*i)
+            z=2.23+.567*i
+            m.tablet(0.,y,z,.505,.39,1.47,GNEISS,.034)
+            m.tablet(0.,y,z+1.411,.674,.482,.172,ASH,.047)
+    strip(m,0,0,.42,.34,1.474,.361,GNEISS)
+    for s in (-1,1):
+        lancet(m,0,s*.491,1.059,.347,1.976,lit)
+    m.rosette(.097,0,3.79,.354,4,EDGE,.235,20)
+    m.turn(0,0,5.192,[(0,.19),(.415,.316),(.713,.19),(1.14,.052)],ASH,8)
 
 
 def ward(m, rng):
@@ -319,6 +395,18 @@ def ward(m, rng):
         course(m,-31.,yc,[(h-.014,21.72,8.72,.96),(h+.6,21.24,8.24,.92),
                            (h+10.94,14.3,.204,.156)],rng.choice(SLATES))
         m.tablet(-31.,yc,h+10.83,28.95,.62,.4,LEAD,.1)
+        # The outer dormers sit over the hall windows. The service wing
+        # leaves a clear run of slate below one of its flues.
+        for bay in (-2.5,-.5,1.5,2.5):
+            if sign*bay>2.:
+                continue
+            k=len(m.p)
+            hall_dormer(m,sign<0 and bay==1.5)
+            place(m,k,-31.+bay*5.175,yc+sign*8.26,sign*pi/2,h+.36)
+        for side in (-1,1):
+            m.tube([(-31.+side*a,yc+sign*b,h+z) for a,b,z in
+                    ((21.24,8.24,.1),(20.77,7.78,.71),(14.14,.11,10.91))],
+                   .109,LEAD,7,axis=(0,0,1))
         for x in (-45.,-16.):
             m.tablet(x,yc,h+4.,1.58,2.021,9.43,RUBBLE,.104)
             m.tablet(x,yc,h+12.99,1.91,2.43,.37,ASH,.064)
@@ -492,17 +580,36 @@ def gate_hanging(m, sign):
            [.071,.149,.085,.085,.149,.071],SCALE,9)
     # Give the cloth a real hem on either face. A deep split echoes the keep.
     rng=Random(721+sign)
+    def surface(u,f):
+        billow=.17*sin(2*pi*f+.4*sign)*f
+        x=.33+billow+(.03+.06*f)*sin(9.*u+f*sign*1.6)
+        return x,y+.633*u+.08*f*sin(7*f+sign),20.89-f*12.45
+
     sections=[]
     for i in range(19):
         u=i/9.-1.
         end=8.44+1.84*(1.-abs(u))**3+rng.uniform(-.29,.23)+.27*sign*u
         folds=[]
-        for f in (0.,.07,.21,.44,.66,.84,.96,1.):
-            billow=.17*sin(2*pi*f+.4*sign)*f
-            x=.33+billow+(.03+.06*f)*sin(9.*u+f*sign*1.6)
-            folds.append((x,y+.633*u+.08*f*sin(7*f+sign),20.89+f*(end-20.89)))
-        sections.append(folds+[(x-.038,v,h) for x,v,h in reversed(folds)])
-    m.loft(sections,'36_88_34_32')
+        for j in range(23):
+            f=j/22
+            if f>.76:
+                f-=(end-8.44)/12.45*((f-.76)/.24)**2
+            folds.append(surface(u,f))
+        sections.append(folds+[(x-.027,v,h) for x,v,h in reversed(folds)])
+    m.loft(sections,'36_112_39_34')
+    # The dyer's ochre borders and forked thorn device follow the folds.
+    # Stop the stitches above the water-damaged tails.
+    def braid(path,width):
+        m.tube([surface(u,f) for u,f in path],width,'36_155_119_68',5)
+    for s in (-1,1):
+        braid([(s*.89,i/22) for i in range(21)],.029)
+        braid([(s*.61*sin(pi*j/12),.24+j*.011) for j in range(13)],.038)
+        for k in range(3):
+            braid([(s*step*.074,.361+.04*k+step*.0046) for step in range(6)],.033)
+        for u in (.36,.72):
+            m.tube([(.306+.106*sin(a),y+.632*s*u,20.817+.131*cos(a))
+                    for a in circle(14)],.047,'36_100_37_33',7,True,axis=(0,1,0))
+    braid([(0.,.309+j*.017) for j in range(14)],.041)
 
 
 def gate(m,rng):
@@ -538,6 +645,13 @@ def gate(m,rng):
                     (18.314,.772,3.332,.61),(18.575,.869,3.405,.624)],GNEISS)
     for y in (-1.884,0,1.884):
         lancet(m,-.028,y,12.238,.683,5.73,y==0,True)
+        # Hand-set lead lights, braced by the heavier horizontal saddle bars.
+        for j in range(13):
+            h=12.39+j*.34
+            for k in (-1,0):
+                for s in (-1,1):
+                    m.tube([(.056,k*.472+y+.236+s*.236*t,h+.17*t)
+                            for t in (-1,1)],.015,SCALE,5)
     for z in (11.8,18.136,18.48):
         strip(m,-.062,0,z,.31,3.313,.221,EDGE)
     course(m,-.826,0,[(18.67,1.105,3.641,.685),(21.432,.164,1.398,.134)],SLATES[2])
@@ -564,34 +678,44 @@ def crown_flight(m, rng):
         mid = (start+end)*.5
         # Break the longer flags along diagonal joints. The opposing edges
         # of a split share the same displacement and the same bedding.
-        shear = rng.uniform(-.67,.67)
+        shear = rng.uniform(-1.11,1.11)
+        track = rng.uniform(-.28,.1)
+        pitch = rng.uniform(-.036,.031)
         def laid(x,y,z):
-            cut = (shear*(x-mid)+.017*sin(19*x))*(1.-(y/1.38)**2)
-            groove = max(0.,1.-((y+.17)/.93)**2)
-            return x,y+cut,mid*slope+z-groove*(.011+.004*sin(y*12+x*3))
-        for a,b in bond(rng,-1.38,1.38,rng.choice((2,3,3,4)),.23):
+            cut = (shear*(x-mid)+.025*sin(29*x))*(1.-(y/1.38)**2)
+            groove = max(0.,1.-((y-track)/.78)**2)
+            # Feet hollow the lip first. A few whole flags survive between
+            # repairs, with the long unbroken centres worn down the furthest.
+            wear=groove*(.017+.004*sin(y*12+x*3)+.018*max(0,1.-(x-start)*15))
+            return x,y+cut,mid*slope+z+pitch*(x-mid)-wear
+        for a,b in bond(rng,-1.38,1.38,rng.choice((1,2,2,3,3)),.26):
             z = rng.uniform(-.004,.005)
             bevel = rng.uniform(.012,.027)
             dressed(m,rng,(start,end,a+.003,b-.003),
                     [(-.26,.006,.003),(-.081,0.,0.),(z-.027,0.,0.),
                      (z-.007,.005,.004),(z,bevel,bevel)],
-                    whinstone(rng,43,115),laid,cuts=3,wear=.012)
+                    whinstone(rng,43,125),laid,cuts=4 if b-a>1.2 else 3,wear=.014)
 
     for side,cap in ((1,.84),(-1,.44)):
         def bank(x,y,z):
             return x,side*(1.42+y),x*slope+z
         m.loft([[bank(x,y,h) for y,h in ((-.205,-1.67),(.205,-1.67),
-                                           (.205,cap-.075),(-.205,cap-.075))]
+                                           (.205,cap-.144),(-.205,cap-.144))]
                 for x in (0.,run)],RUBBLE)
         for i in range(5 if side>0 else 3):
             z = cap-i*.226
             for a,b in bond(rng,0.,run,rng.randint(7,10),.19):
-                h = z+rng.uniform(-.026,.028)
-                width = rng.uniform(.229,.269)
+                capstone = i==0 and side>0
+                h = z+(rng.uniform(-.093,.043) if capstone else rng.uniform(-.026,.028))
+                width = rng.uniform(.226,.288)
+                pitch = rng.uniform(-.119,.124) if capstone else 0.
+                def hewn(x,y,v):
+                    return bank(x,y,v+y*pitch)
                 dressed(m,rng,(a+.004,b-.004,-width,width),
                         [(z-.257,.012,.016),(z-.181,0.,0.),(h-.054,.003,.004),
                          (h-.018,.021,.023),(h,.049,.043)],
-                        whinstone(rng,32,96),bank,cuts=2,wear=.023)
+                        whinstone(rng,32,88 if capstone else 96),hewn,
+                        cuts=3 if capstone else 2,wear=.028 if capstone else .022)
     # Short iron sockets and collars pin the rail into the uphill cheek.
     def rail(x):
         return (x,-1.35,.996+x*slope)
@@ -601,6 +725,14 @@ def crown_flight(m, rng):
                                 (.895,.031),(.921,.047),(.99,.048)],IRON,12)
         m.tube([rail(x+d) for d in (-.063,-.053,.053,.063)],
                [.043,.053,.053,.043],SCALE,12,axis=(0,1,0))
+        # Paired bent braces and upset ends keep the posts from rocking in
+        # their mortises. Each upper weld meets the actual pitch of the rail.
+        for s in (-1,1):
+            m.tube([(x+s*u,-1.35,.996+(x+s*u)*slope-drop) for u,drop in
+                    ((0.,.273),(.042,.186),(.124,.082),(.178,.043),(.218,.018))],
+                   [.026,.019,.017,.02,.029],IRON,7,axis=(0,1,0))
+        m.turn(x,-1.35,x*slope+.426,[(0,.09),(.062,.099),(.079,.083),
+                                      (.145,.078),(.174,.036)],SCALE,8)
 
 
 def build():

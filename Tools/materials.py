@@ -32,11 +32,14 @@ def surface(name):
 images = {"SkyMap": surface("Overcast"), "Atlas": surface("Estate"), "Leaves": surface("Boxwood")}
 scans = {}
 for region, ref in (("Rock","dark_rock_02"), ("Blocks","mossy_stone_wall"), ("Setts","mossy_cobblestone"),
-                    ("Turf","sparse_grass"), ("Storm","overcast_soil_puresky")):
-    for component in ([""] if region == "Storm" else ["diff"] if region == "Turf" else ["diff","nor_dx","arm"]):
+                    ("Turf","sparse_grass"), ("Track","grass_path_2"), ("Storm","overcast_soil_puresky"),
+                    ("Rubble","castle_wall_slates"), ("Strata","rock_face_03"), ("Beam","dark_wooden_planks")):
+    resolution = "_4k" if region in ("Rubble","Strata","Beam") else "_2k"
+    for component in ([""] if region == "Storm" else ["diff","nor_dx","arm"]):
         key = region + {"diff":"Color","nor_dx":"Normal","arm":"ARM","":""}[component]
-        filename = ref + ("_" + component + "_2k" if component else "")
+        filename = ref + ("_" + component + resolution if component else "")
         scans[key] = (filename, component in ("nor_dx","arm"))
+scans["RubbleHeight"] = ("castle_wall_slates_disp_4k",True)
 
 
 FOREST = ROOT.parent / "Saved" / "Dev" / "ForestSources"
@@ -98,7 +101,7 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
     else:
         mat.set_editor_property("tangent_space_normal", tangent)
     if not unlit:
-        edit.set_material_usage(mat,ue.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+        edit.set_base_material_usage(mat,ue.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     if name == "M_Sky":
         mat.set_editor_property("is_sky", True)
     shader = edit.create_material_expression(mat, ue.MaterialExpressionCustom, -450, 0)
@@ -139,6 +142,26 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
     assert edit.connect_material_property(shader, "", mp.MP_EMISSIVE_COLOR if unlit else mp.MP_BASE_COLOR)
     for label, _, prop in extra:
         assert edit.connect_material_property(shader, label, prop), label
+    if name == "M_Branch":
+        # Keep vertex motion separate from the pixel shader's opacity lookup.
+        sway=edit.create_material_expression(mat,ue.MaterialExpressionCustom,-450,-670)
+        sway.set_editor_property("description","Fir tips in the wind")
+        sway.set_editor_property("code",(ROOT/"FirWind.hlsl").read_text())
+        sway.set_editor_property("output_type",kind.CMOT_FLOAT3)
+        wind_inputs={"Coord":ue.MaterialExpressionTextureCoordinate,
+                     "Pos":ue.MaterialExpressionWorldPosition,
+                     "Observer":ue.MaterialExpressionCameraPositionWS,
+                     "TimeSec":ue.MaterialExpressionTime}
+        sockets=[]
+        for label in wind_inputs:
+            socket=ue.CustomInput()
+            socket.set_editor_property("input_name",label)
+            sockets.append(socket)
+        sway.set_editor_property("inputs",sockets)
+        for i,(label,node_type) in enumerate(wind_inputs.items()):
+            node=edit.create_material_expression(mat,node_type,-900,-900+i*190)
+            assert edit.connect_material_expressions(node,"",sway,label)
+        assert edit.connect_material_property(sway,"",mp.MP_WORLD_POSITION_OFFSET)
     assert assets.save_loaded_asset(mat, only_if_is_dirty=False)
     ue.log("BLACKTHORN_MATERIAL " + path)
 
@@ -163,6 +186,8 @@ build("M_Glass", {"Paint": ue.MaterialExpressionVertexColor,
                   "Moonlight": ue.MaterialExpressionScalarParameter,
                   "Pos": ue.MaterialExpressionWorldPosition}, unlit=True)
 build("M_River", {"Paint": ue.MaterialExpressionVertexColor,
+                  "TrackColor": ue.MaterialExpressionTextureObject,
+                  "Eye": ue.MaterialExpressionCameraVectorWS,
                   "TimeSec": ue.MaterialExpressionTime,
                   "RainStrength": ue.MaterialExpressionScalarParameter,
                   **{"Wake"+str(i): ue.MaterialExpressionVectorParameter for i in range(6)},
@@ -181,7 +206,7 @@ build("M_Leaves", {"Paint": ue.MaterialExpressionVertexColor,
 build("M_Moor", {"Exposure":ue.MaterialExpressionVertexColor, "Pos": ue.MaterialExpressionWorldPosition, "Observer":ue.MaterialExpressionCameraPositionWS, "Paint": ue.MaterialExpressionVertexColor,
                  "Style": ue.MaterialExpressionTextureCoordinate, "Eye": ue.MaterialExpressionCameraVectorWS,
                  "Atlas": ue.MaterialExpressionTextureObject,
-                 **{key: ue.MaterialExpressionTextureObject for key in scans if key != "Storm"}},
+                 **{key: ue.MaterialExpressionTextureObject for key in scans if not key.startswith(("Storm","Rubble","Beam"))}},
       [("SurfaceNormal", kind.CMOT_FLOAT3, mp.MP_NORMAL),
        ("MetalFraction", kind.CMOT_FLOAT1, mp.MP_METALLIC),
        ("Reflectance", kind.CMOT_FLOAT1, mp.MP_SPECULAR),
@@ -221,8 +246,10 @@ finishes=[("Bump",kind.CMOT_FLOAT3,mp.MP_NORMAL),("Occlusion",kind.CMOT_FLOAT1,m
 timber={"Coord":coord,"OakColor":obj,"OakNormal":obj,"Paint":ue.MaterialExpressionVertexColor,
         "Pos":ue.MaterialExpressionWorldPosition}
 build("M_Supper", {**timber,"Peel":obj,"Twill":obj},finishes,tangent=True)
-build("M_Inn", {**timber,"Finish":coord,"RockColor":obj,"RockNormal":obj,
+build("M_Inn", {"Coord":coord,"Paint":ue.MaterialExpressionVertexColor,"Pos":ue.MaterialExpressionWorldPosition,
+                "Finish":coord,"RockColor":obj,"RockNormal":obj,
                 "LichenColor":obj,"LimeColor":obj,"LimeNormal":obj,
+                **{key:obj for key in scans if key.startswith(("Rubble","Strata","Beam","Slate"))},
                 "Eye":ue.MaterialExpressionCameraVectorWS},finishes,tangent=True)
 source("Needles",FOREST.parent/"Silva"/"PineBranch.png",False)
 build("M_Branch", {"Coord":coord,"Needles":obj,"Position":ue.MaterialExpressionWorldPosition},

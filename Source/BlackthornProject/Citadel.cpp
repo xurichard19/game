@@ -628,7 +628,8 @@ namespace Masonry
         Processional(*this);
         const V Door(123.,139.,82.);
         for(const TCHAR* Name:{TEXT("ValeOrraNave"),TEXT("ValeOrraAisles"),TEXT("ValeOrraWest"),
-                                TEXT("ValeOrraBell"),TEXT("ValeOrraSpires"),TEXT("ValeOrraCross")})
+                                TEXT("ValeOrraBell"),TEXT("ValeOrraSpires"),TEXT("ValeOrraCross"),
+                                TEXT("ValeFaceOrra")})
             Kit.Add(Name,Door,-90.);
         Blockers.Box(Door+Y*9.-Z*6.,48.,18.65,78.,Stone);
         Blockers.Box(Door+Y*48.-Z*6.,39.,61.,56.,Stone);

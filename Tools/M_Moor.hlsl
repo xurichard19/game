@@ -38,7 +38,10 @@ float range=length(Observer*.01-p);
 float ridge=smoothstep(210.,940.,range);
 bool terrain=id==47;
 if(terrain) {
-    float3 uphill=normalize(Paint.rgb*2.-1.);
+    // Positive-Z octahedral slope packed by Valley.cpp. Blue holds the
+    // signed distance to the middle of a cart road over a ten metre strip.
+    float2 oct=Paint.rg*2.-1.;
+    float3 uphill=normalize(float3(oct,max(.001,1.-abs(oct.x)-abs(oct.y))));
     N=normalize(lerp(N,uphill,lerp(.92*smoothstep(.18,.79,dot(N,uphill)),1.,smoothstep(48.,190.,range))));
     id=3;
 }
@@ -236,18 +239,34 @@ if(id==0 || id==1 || id==6 || id==21) {
     // Broad bends preserve blade size while changing the pattern from above.
     float broad=g.n(uv*.023)+.37*g.n(uv*.061)-.685;
     float2 warp=float2(broad,g.n(uv*.036+12.5)-.5);
-    float2 q=uv+.18*large+5.2*warp;
-    float3 moss=g.plate(Atlas,AtlasSampler,float2(0,1),q*.47,gx*.47,gy*.47);
-    moss=lerp(moss,TurfColor.SampleGrad(AtlasSampler,q*.44,gx*.44,gy*.44).rgb*float3(.89,1.33,.88),.67);
-    float3 earth=g.plate(Atlas,AtlasSampler,float2(1,0),q*.44,gx*.44,gy*.44);
+    float2 q=uv+.059*large+3.7*warp;
+    float2 meadow=q*.48;
+    float3 moss=TurfColor.SampleGrad(AtlasSampler,meadow,gx*.48,gy*.48).rgb*float3(.82,1.3,.82);
+    float2 turfN=TurfNormal.SampleGrad(AtlasSampler,meadow,gx*.48,gy*.48).rg*2.-1.;
+    float2 turfMask=TurfARM.SampleGrad(AtlasSampler,meadow,gx*.48,gy*.48).rg;
+    // Fine wet aggregate, with the grain preserved at the margins of the
+    // track. Vary the tint over larger stretches of the road than the scan.
+    float2 groundUV=q*.79+.07*warp.yx;
+    float3 earth=TrackColor.SampleGrad(AtlasSampler,groundUV,gx*.79,gy*.79).rgb;
+    float2 trackN=TrackNormal.SampleGrad(AtlasSampler,groundUV,gx*.79,gy*.79).rg*2.-1.;
+    float2 trackMask=TrackARM.SampleGrad(AtlasSampler,groundUV,gx*.79,gy*.79).rg;
     float field=g.n(uv*.096)+.68*g.n(uv*.037)-.84+.33*broad;
-    float path=smoothstep(.08,.91,Style.y+.32*large+.21*detail);
-    // Carriage tracks slowly diverge on the south approach. Shallow pools break up the road.
-    float track=abs(abs(p.y+.23*g.n(p.xy*.38)) - 1.18);
-    float wheel=(1.-smoothstep(.07,.32,track+detail*.13))*smoothstep(-148.,-99.,p.x)*(1.-smoothstep(-22.,-8.,p.x));
-    float3 heather=lerp(float3(.32,.71,.43),float3(1.06,1.09,.69),saturate(.38+field+large*.44));
-    float3 grass=lerp(moss,g.lum(moss).xxx,.16)*heather;
-    float3 soil=earth*(.94+.31*detail+.21*field)*float3(.96,.995,1.02);
+    float path=smoothstep(.095,.88,Style.y+.41*large+.28*detail+.28*(turfMask.x-.81));
+    // The carter follows the hard shoulder round each bend. Repeated
+    // journeys polish the ruts, leaving a broken grassy spine between them.
+    float cart=terrain?saturate((Style.x-47.)/.375):0.;
+    float wheel=0.;
+    if(cart>.001) {
+        float offset=(Paint.b-.5)*10.+.34*(g.n(p.xy*.104)-.5)+.091*large;
+        float track=abs(abs(offset)-.774+.047*detail);
+        float imprint=cart*path*(1.-smoothstep(.11,.51,dist));
+        wheel=(1.-smoothstep(.065,.28,track))*imprint;
+        float spine=(1.-smoothstep(.19,.61,abs(offset)+.19*detail))*imprint;
+        path*=1.-spine*smoothstep(-.38,.4,large+.37*field+.19*detail)*.85;
+    }
+    float3 heather=lerp(float3(.41,.74,.51),float3(1.28,1.11,.76),saturate(.43+field+large*.44));
+    float3 grass=lerp(moss,g.lum(moss).xxx,.24)*heather;
+    float3 soil=lerp(earth,g.lum(earth).xxx,.51)*float3(.41,.385,.345)*(.98+.27*detail+.29*field);
     float slopeZ=terrain?min(faceAxis.z+.025,a.z):a.z;
     float aspect=1.-slopeZ;
     float rind=.13*field+.11*large+.055*detail;
@@ -262,12 +281,15 @@ if(id==0 || id==1 || id==6 || id==21) {
     float drain=g.n(uv*.016+float2(p.z*.058,.61*broad))+.33*g.n(uv*.124);
     float bracken=smoothstep(.54,1.04,drain+.27*field+.19*detail);
     base*=lerp(float3(.93,1.,.91),float3(1.41,.91,.77),bracken*(1.-path));
-    float pool=g.n(uv*float2(.56,1.4))+.45*g.n(uv*float2(.24,.86))-.28*large+wheel*.32;
+    base*=1.-.22*wheel;
+    float pool=g.n(uv*float2(.56,1.4))+.45*g.n(uv*float2(.24,.86))-.28*large+wheel*.41;
     wet=path*smoothstep(.83,1.56,pool+.37*detail);
     Reflectance=lerp(.095,.29+.17*wet,path);
-    SurfaceRoughness=lerp(.98,.68+.19*detail+.17*large-wheel*.08,path);
-    h=.054*g.lum(base)+.007*detail-.006*wheel;
-    Crevices=.71+.29*saturate(g.lum(base)*9.);
+    float2 soilMask=lerp(turfMask,trackMask,path);
+    relief=lerp(.68*turfN,.94*trackN,path);
+    SurfaceRoughness=lerp(.49,.23+.13*detail+.17*large-wheel*.08,path)+.56*soilMask.y;
+    h=.015*g.lum(base)+.004*detail-.034*wheel;
+    Crevices=.28+.72*soilMask.x;
     // Continue the street beneath the modelled courses and through junctions.
     if(Style.y>1.02) {
         float join=smoothstep(1.02,1.77,Style.y)*(1.-steep);
@@ -298,7 +320,7 @@ if(id==0 || id==1 || id==6 || id==21) {
         float2 nr=LitterNormal.SampleGrad(AtlasSampler,litterUV,gx*.333,gy*.333).rg;
         float mixAmount=forest*saturate(.79+.59*field+.43*large);
         base=lerp(base,litter*float3(.82,.89,.68)*(.97+.17*large),mixAmount);
-        relief=(nr*2.-1.)*mixAmount;
+        relief=lerp(relief,nr*2.-1.,mixAmount);
         Crevices=lerp(Crevices,lr.x,mixAmount);
         SurfaceRoughness=lerp(SurfaceRoughness,lr.g*.77+.12,mixAmount);
         h=lerp(h,.045*g.lum(litter),mixAmount);
@@ -312,10 +334,10 @@ if(id==0 || id==1 || id==6 || id==21) {
         float along=smoothstep(.18,.82,axes.y/(axes.x+axes.y+.0001));
         float2 sx=float2(dx.y,-dx.z)*.239,sy=float2(dy.y,-dy.z)*.239;
         float2 tx=float2(dx.x,-dx.z)*.239,ty=float2(dy.x,-dy.z)*.239;
-        float3 cliff=lerp(RockColor.SampleGrad(AtlasSampler,wx,sx,sy).rgb,
-                          RockColor.SampleGrad(AtlasSampler,wy,tx,ty).rgb,along);
-        float2 nx=RockNormal.SampleGrad(AtlasSampler,wx,sx,sy).rg*2.-1.;
-        float2 ny=RockNormal.SampleGrad(AtlasSampler,wy,tx,ty).rg*2.-1.;
+        float3 cliff=lerp(StrataColor.SampleGrad(AtlasSampler,wx,sx,sy).rgb,
+                          StrataColor.SampleGrad(AtlasSampler,wy,tx,ty).rgb,along)*float3(.221,.387,.72);
+        float2 nx=StrataNormal.SampleGrad(AtlasSampler,wx,sx,sy).rg*2.-1.;
+        float2 ny=StrataNormal.SampleGrad(AtlasSampler,wy,tx,ty).rg*2.-1.;
         float seam=g.n(float2((p.x+.7*p.y)*.103,p.z*.13)+.13*cliff.r);
         // Blending coordinates collapses a diagonal seam to a single column.
         // Instead blend the filtered samples, each with its own Jacobian.
@@ -346,10 +368,10 @@ if(id==0 || id==1 || id==6 || id==21) {
         float shore=smoothstep(.01,.94,-Style.y+min(.0,.32*large)+.11*detail);
         if(Style.y<-.001) {
             float2 stones=p.xy*.87+warp*.17;
-            float3 pebbles=RockColor.SampleGrad(AtlasSampler,stones,gx*.87,gy*.87).rgb;
-            float2 grit=RockNormal.SampleGrad(AtlasSampler,stones,gx*.87,gy*.87).rg*2.-1.;
+            float3 pebbles=TrackColor.SampleGrad(AtlasSampler,stones,gx*.87,gy*.87).rgb;
+            float2 grit=TrackNormal.SampleGrad(AtlasSampler,stones,gx*.87,gy*.87).rg*2.-1.;
             float soaked=smoothstep(.42,.99,-Style.y+.22*large+.22*detail);
-            float3 beach=lerp(soil*.72,pebbles*float3(.84,.78,.69),.69+.21*field);
+            float3 beach=lerp(soil*.72,pebbles*float3(.32,.34,.37),.69+.21*field);
             base=lerp(base,beach*(.97-.45*soaked),shore);
             relief=lerp(relief,grit*.76,shore);
             SurfaceRoughness=lerp(SurfaceRoughness,.86-.58*soaked,shore);

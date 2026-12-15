@@ -62,13 +62,14 @@ struct Current {
 } flow;
 
 float2 p=Pos.xy*.01;
-float pixel=max(length(ddx(p)),length(ddy(p)));
+float2 dx=ddx(p),dy=ddy(p);
+float pixel=max(length(dx),length(dy));
 float4 visible=1.-smoothstep(float4(.83,.23,.056,.016),float4(3.2,.83,.24,.068),pixel);
 float t=TimeSec;
-// Green stores the open channel fraction. Blue follows each actual boulder
-// and its sheltered tail, driving turbulence independently of bridge shade.
-float water=saturate(Paint.g*(255./177.));
-float bank=1.-smoothstep(.05,.53,water);
+// Bridge shade darkens the channel without exposing gravel in deep water.
+float cover=saturate(Paint.r*(255./127.));
+float water=Paint.g*cover;
+float bank=1.-smoothstep(.05,.53,Paint.g);
 float boulder=smoothstep(.014,.88,Paint.b);
 float3 lee=flow.band(p*.51,float2(.56,.829),.94);
 float shallows=max(boulder,bank*smoothstep(.08,.81,lee.x+.18*bank));
@@ -94,6 +95,15 @@ float bubbles=saturate(.5+(riffle.x-.5)*visible.z+.47*(glint.x-.5)*visible.w);
 slope=slope*(.86+.34*eddy+.48*shallows)+.046*turn*visible.y;
 float froth=shallows*smoothstep(.51,.82,.51*eddy+.49*bubbles)*visible.y;
 froth+=boulder*visible.x*smoothstep(.53,.93,.26*lee.x+.49*bubbles+.4*eddy);
+// Torn filaments of old foam stream away from the standing wave behind
+// each stone. The slower eddy in its lee gathers the brighter bubbles.
+[branch] if(shallows>.01 && visible.y>0.) {
+    float2 spindle=float2(p.x+.83*t,p.y+.19*lee.x+.083*chop.y);
+    float streak=flow.band(spindle*1.39,float2(.993,.118),3.8).x;
+    float lace=smoothstep(.575,.79,streak+.17*(bubbles-.5)+.12*(fleck-.5));
+    froth+=visible.y*lace*(.47*boulder+.13*shallows);
+    slope+=.049*visible.y*shallows*chop.yz;
+}
 
 // The six dynamic parameters are only updated on contact. Inactive waves
 // expire in game time without per-frame CPU material updates.
@@ -114,18 +124,19 @@ float grade=.011+.038*saturate(1.-upstream*upstream);
 SurfaceNormal=normalize(float3(-slope-float2(grade,0.),1.));
 // Water's normal-incidence reflectance is close to .02 in linear light.
 Reflectance=lerp(.255,.37,froth);
-SurfaceRoughness=.037+.048*eddy+.057*(1.-visible.z)+.029*bank+.29*froth+.069*RainStrength;
+SurfaceRoughness=.051+.054*eddy+.067*(1.-visible.z)+.029*bank+.35*froth+.069*RainStrength;
 Crevices=.48+.52*smoothstep(.015,.78,water);
 float3 body=lerp(float3(.004,.011,.014),float3(.021,.043,.046),bank);
-// In the shallow ford the streambed shows through between reflections.
+// Looking down through the ford reveals the same aggregate as the banks.
+// Mask the bed at grazing angles, where the sky reflection dominates.
 float ford=1.-smoothstep(9.,32.,abs(p.x+328.));
-if(ford>0.) {
-    float2 gravel=p*9.+.61*slope;
-    float3 shingle=flow.band(gravel,float2(.86,.51),.84);
-    float sand=smoothstep(.19,.91,shingle.x+.18*lee.x-.074);
-    float3 silt=lerp(float3(.016,.029,.027),float3(.056,.069,.049),sand);
-    body=lerp(body,silt,ford*(.46+.54*bank));
+float bottom=max(ford,.83*bank)*smoothstep(.11,.79,Eye.z)*visible.z;
+[branch] if(bottom>0.) {
+    float2 gravel=p*.87+(.052+.093*Paint.g)*slope-.13*Eye.xy;
+    float3 silt=TrackColor.SampleGrad(TrackColorSampler,gravel,dx*.87,dy*.87).rgb;
+    silt*=lerp(float3(.37,.36,.28),float3(.12,.23,.24),Paint.g);
+    body=lerp(body,silt,bottom*(.73+.27*bank));
 }
 body*=.61+.58*eddy;
 body*=.68+.32*water;
-return lerp(body,float3(.38,.442,.432),froth);
+return lerp(body,float3(.32,.362,.36),froth);

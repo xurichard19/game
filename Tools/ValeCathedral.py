@@ -1,4 +1,4 @@
-"""St Orra's. The west door faces +X. All six parts share its ground origin."""
+"""St Orra's. The west door faces +X. The structure and fittings share its ground origin."""
 from contextlib import contextmanager
 from math import atan2, cos, pi, sin, sqrt
 from random import Random
@@ -17,17 +17,24 @@ IRON = "34_51_47_46"
 COPPER = "38_77_90_83"
 OAK = "33_71_51_37"
 TREAD = "43_108_113_115"
+LEAD = "34_48_50_50"
+RUBY = "23_63_24_21"
+BLUE = "23_21_35_61"
+GOLD = "23_66_48_28"
 
 
 @contextmanager
 def place(m, x, y, z=0., angle=0., scale=1.):
-    """Place a stone detail against one face of the building."""
-    first = len(m.p)
+    """Transform a bay and its close-up fittings together, including nested rotations."""
+    parts = [(m,len(m.p))]
+    if hasattr(m,"fittings"):
+        parts.append((m.fittings,len(m.fittings.p)))
     yield
     a, b = scale*cos(angle), scale*sin(angle)
-    for i in range(first, len(m.p)):
-        u,v,h = m.p[i]
-        m.p[i] = (x+a*u-b*v, y+b*u+a*v, z+h*scale)
+    for model,first in parts:
+        for i in range(first, len(model.p)):
+            u,v,h = model.p[i]
+            model.p[i] = (x+a*u-b*v, y+b*u+a*v, z+h*scale)
 
 
 def relief(m, outline, depths, mat):
@@ -68,6 +75,25 @@ def plinth(m, length, courses, seed):
     m.tablet(.03,0,courses*.354-.124,.49,length+.12,.157,GREY,.041)
 
 
+def quarries(m,r,h,glass):
+    """Slender lead cames clipped to the jambs and spring line of a light."""
+    # Continuous diagonals avoid a separate lead frame around each lozenge.
+    columns=max(2,round(2*r/.414))
+    rows=max(2,round(h/.567))
+    dx,dz=2*r/columns,h/rows
+    for s in (-1,1):
+        for k in range(1-rows,columns):
+            bottom,top=max(0,-k),min(rows,columns-k)
+            m.tube([(.133,s*((k+i)*dx-r),i*dz) for i in (bottom,top)],.017,LEAD,4)
+    # Faded border quarries. Leave the warm lights free of coloured glass.
+    if glass==GLASS and columns>=4:
+        for j in range(1,rows):
+            col=RUBY if j%4==0 else GOLD if j%4==2 else BLUE
+            for s in (-1,1):
+                relief(m,[(s*(r-dx*(.5+u)),dz*(j+v)) for u,v in
+                          ((-.5,0),(0,.5),(.5,0),(0,-.5))],(.104,.123),col)
+
+
 def lancet(m, r, height, glass=GLASS, split=True):
     """Paired lights with trefoil head, outer hood and a projecting drip sill."""
     rise = r*1.64
@@ -77,6 +103,8 @@ def lancet(m, r, height, glass=GLASS, split=True):
     relief(m, panel+[(-y,z) for y,z in panel[-2::-1]], (-.18,.115), glass)
     hood(m,.12,r,rise,spring,.099*r,BASE,bottom=0)
     hood(m,.24,1.05*r,rise*1.058,spring,.061*r,TRIM,bottom=0)
+    if glass!=BASE and height>4.:
+        quarries(m.fittings,r,spring,glass)
     if split:
         m.turn(.175,0,0,[(0,.082*r),(spring,.069*r)],GREY,7)
         for s in (-1,1):
@@ -88,7 +116,29 @@ def lancet(m, r, height, glass=GLASS, split=True):
             m.tube([(.141,-r,h),(.141,r,h)],.042,IRON,5)
         if r>1.87:
             for s in (-1,1):
-                m.turn(.159,s*r*.49,0,[(0,.054),(spring+.688*r,.053)],IRON,6)
+                # A pair of secondary cusped lights fits inside each of the
+                # great pointed heads. Catch the arch on a projecting capital.
+                u=s*r*.49
+                m.turn(.177,u,0,[(0,.11),(spring*.94,.083),(spring,.131),
+                                  (spring+.081,.097)],GREY,8)
+                for direction in (-1,1):
+                    with place(m,0,u+direction*.216*r):
+                        hood(m,.213,.218*r,.347*r,spring,.026*r,STONE,5)
+                m.rosette(.218,u,spring+.462*r,.106*r,3,TRIM,.195,14)
+                # A continuous stone reveal closes the gap behind each hood.
+                m.loft([[(x,s*y*r,h) for x,y in
+                         ((-.05,1.16),(.374,1.114),(.346,1.031),(.116,.948),(-.05,.948))]
+                        for h in (-.066,spring)],STONE)
+                m.turn(.277,s*r*1.089,0.,[(0,.164),(.32,.177),(.48,.119),
+                       (spring-.35,.112),(spring-.25,.152),(spring,.138)],TRIM,8)
+                for j in range(8):
+                    rings=[]
+                    for t in ((j+.012)/8,(j+.988)/8):
+                        y,z=pointed(r,rise,t)
+                        u,h=pointed(1.154*r,1.137*rise,t)
+                        rings.append([(-.068,s*y,spring+z),(.142,s*y,spring+z),
+                                      (.367,s*u,spring+h),(-.068,s*u,spring+h)])
+                    m.loft(rings,GREY if j%3 else STONE)
     m.tablet(.126,0,-.18,.64,r*2.49,.206,TRIM,.038)
 
 
@@ -103,10 +153,20 @@ def rose(m, r, petals, glass):
                            (.255,.036,.206,GREY),(.213,.019,.32,TRIM)):
         m.rosette(d,0,0,r*radius,0,col,w/radius,24 if small else 52)
     m.rosette(.304,0,0,.178*r,6,TRIM,.126,24 if small else 42)
-    for angle in circle(petals):
+    for index,angle in enumerate(circle(petals)):
         def point(u,v):
             return (.278,r*(cos(angle)*u-sin(angle)*v),r*(sin(angle)*u+cos(angle)*v))
         scale = 14/petals
+        # Inset glass sits behind the stone ribs. Amber lozenges and
+        # alternately smoky blue and madder petals frame the red centre.
+        def glass_piece(shape,colour):
+            relief(m,[point(u,v*scale)[1:] for u,v in shape],(.084,.118),colour)
+        glass_piece([(.271,0.),(.377,-.051),(.459,0.),(.377,.051)],
+                    GOLD if not small else "23_126_62_27")
+        for side in (-1,1):
+            glass_piece([(.469,0.),(.521,.044*side),(.601,.044*side),
+                         (.673,.113*side),(.673,0.)],
+                        (BLUE if index%2 else RUBY) if not small else "23_104_29_22")
         m.tube([point(.21,0),point(.49,0),point(.68,0)], [r*.018,r*.012,r*.019],GREY,6)
         for sign in (-1,1):
             m.tube([point(u,v*scale*sign) for u,v in
@@ -116,6 +176,11 @@ def rose(m, r, petals, glass):
         m.rosette(.224,y,z,r*.113,0,TRIM,.13,12 if small else 18)
         if not small:
             m.rosette(.263,y,z,r*.092,4,GREY,.116,20)
+            relief(m,[(y+.076*r*cos(a),z+.076*r*sin(a)) for a in circle(12)],
+                   (.088,.125),RUBY if index%2 else BLUE)
+            for s in (-1,1):
+                m.tube([point(u,s*scale*v) for u,v in ((.691,.139),(.783,.119),
+                         (.843,.108),(.94,.177))],.009*r,STONE,5)
 
 
 def pinnacle(m,x,y,z,h,w):
@@ -210,6 +275,14 @@ def needle(m):
                     m.turn(1.074*r,0,z,[(0.,w*1.19),(.52,w*1.36),
                            (1.16,w),(peak-z-1.,w*.83)],STONE,8,.15)
                     pinnacle(m,1.074*r,0,peak-4.,13.3*r/7.,w*.93)
+                    # The drip at each setback casts a thin dark band well
+                    # below the crockets, even in the fog on the ridge.
+                    m.turn(1.074*r,0,peak-4.74,[(0,w*.82),(.54,w*1.3),
+                           (.79,w*1.37),(1.03,w*1.02)],GREY,8)
+                    for side in (-1,1):
+                        m.tube([(1.074*r+w*u,side*.66*w,h) for u,h in
+                                ((.32,z+.11),(.71,z+1.1),(.61,peak-4.46))],
+                               [.31*w,.223*w,.186*w],GREY,6,axis=(0,1,0))
                 else:
                     # Restrict foliage to the crown, where it breaks the sky.
                     count=round((peak-z)/2.05)
@@ -265,6 +338,36 @@ def corner_turrets(m):
             pinnacle(m,12.17,0,42.74,23.6,1.15)
             flyer(m,(6.21,0.,57.72),(12.1,0.,49.32),5.35)
             flyer(m,(6.01,0.,64.81),(12.14,0.,55.72),3.66)
+            # Slender companion needles and the short arch between them
+            # grow out of the outer piers of the square tower.
+            for s in (-1,1):
+                m.turn(12.37,s*.891,42.61,[(0,.319),(7.57,.307),
+                       (7.83,.453),(8.34,.391),(14.12,.031)],GREY,8)
+            m.turn(12.17,0,48.57,[(0,1.057),(.64,1.374),(.92,1.393),
+                                  (1.13,1.032)],STONE,8)
+
+
+def lantern_walk(m):
+    """Pierced stone gallery and open rain chutes around the bell chamber."""
+    for a in circle(4):
+        with place(m,0.,0.,angle=a):
+            for z,d,h in ((44.86,.84,.435),(46.9,.598,.271)):
+                m.tablet(7.996,0.,z,d,15.32,h,STONE,.084)
+            for j in range(-3,4):
+                y=j*2.14
+                m.turn(7.99,y,45.17,[(0,.339),(.371,.218),(1.351,.205),
+                       (1.629,.314),(1.821,.302)],GREY,8)
+                if j<3:
+                    m.rosette(8.,y+1.07,46.073,.794,4,GREY,.187,20)
+            # The channel runs continuously through the projecting lip.
+            # Leave an open slot between the two worn cheeks of the spout.
+            m.loft([[(x,y,z+h) for y,h in ((-.447,0.),(-.299,-.314),
+                    (.299,-.314),(.447,0.),(.447,.249),(.214,.249),
+                    (.214,.046),(-.214,.046),(-.214,.249),(-.447,.249))]
+                    for x,z in ((7.63,44.68),(9.32,44.409),(10.851,44.194))],STONE)
+            m.loft([[(x,y,z) for x,z in ((7.44,41.967),(8.03,41.967),
+                    (8.17,42.61),(8.48,42.772),(8.55,43.11),(9.39,43.711),
+                    (9.91,44.19),(7.44,44.612))] for y in (-.329,.329)],BASE)
 
 
 def spires(m):
@@ -275,6 +378,7 @@ def spires(m):
         with place(m,-8.,16.*s):
             needle(m)
             corner_turrets(m)
+            lantern_walk(m)
         flyer(m,(-5.25,s*9.6,62.8),(-5.25,0.,51.26),6.83)
         # The outboard load path terminates on the existing second aisle
         # buttress and the transept. No added footings in the churchyard.
@@ -329,12 +433,41 @@ def stair(m):
             for p in range(first,len(m.p)):
                 x,y,h=m.p[p]
                 wear=rng.uniform(.002,.014) if x>face-.063 else .001
-                m.p[p]=(x-wear,y+rng.uniform(-.002,.002),h-rng.uniform(0.,wear*.75))
+                track=max(0.,1.-((abs(y)-.96)/1.44)**2)
+                hollow=track*(.012+.016*max(0.,1.-(face-x)*8.))
+                m.p[p]=(x-wear-track*.014,y+rng.uniform(-.002,.002),
+                        h-rng.uniform(0.,wear*.75)-hollow)
             start=right
     for i in range(3):
         for j in range(8):
             m.tablet(.43+i*.744,(j-3.5)*1.33,.93,.739,1.324,.42,TREAD,.018)
     m.tablet(1.219,0,-.551,2.47,10.55,1.52,BASE,.021)
+
+
+def linenfold(m,side):
+    """Carved oak folds stand between the wrought straps of each leaf."""
+    rng=Random(618+side)
+    for i in range(5):
+        y=side*(.456+i*.454)
+        for base,height in ((.47,.771),(1.573,1.773),(3.716,.827)):
+            if i==0 and base==1.573:
+                continue  # leave room for the ring and iron plate
+            # A gouge rolls out of the oak at both ends of each panel.
+            # Each ridge lines up with its corresponding cut at the foot.
+            section=[(-.206,-.032),(-.206,.046),(-.17,.059),(-.137,.03),
+                     (-.07,.076),(-.031,.059),(0.,.01),(.054,.052),(.132,.071),
+                     (.169,.038),(.206,.048),(.206,-.032)]
+            rims=[]
+            for u,scale in ((0.,.72),(.076,1.),(.21,.78),(.81,.72),(.933,1.),(1.,.67)):
+                ring=[]
+                for dy,d in section:
+                    fold=sin(dy*27+side)*(.047 if u<.5 else -.031)
+                    ring.append((.361+d*scale,y+dy,base+u*height+fold))
+                rims.append(ring)
+            m.loft(rims,rng.choice((OAK,"33_88_64_43","33_78_62_47")))
+    for j in range(6):
+        y=side*(.229+j*.454)
+        m.tablet(.382,y,.17,.089,.057,4.658,OAK,.016)
 
 
 def entry(m):
@@ -352,16 +485,18 @@ def entry(m):
                      rng.choice((OAK,"33_79_57_39","33_74_55_43")),rng.uniform(.009,.018))
         for y in (.142,2.627):
             m.tablet(.381,y*s,.026,.102,.182,4.91,OAK,.018)
+        linenfold(m.fittings,s)
         for z in (.303,1.402,3.533,4.709):
             m.tablet(.423,1.415*s,z-.064,.078,2.668,.128,IRON,.014)
             for i in range(10):
                 y=(.177+i*.269)*s
-                m.turn(.462,y,z-.036,[(0,.028),(.037,.039),(.075,.028)],IRON,8)
+                m.fittings.loft([[(x,y+r*cos(a),z+r*sin(a)) for a in circle(8)] for x,r in
+                                 ((.443,.046),(.472,.047),(.499,.026))],IRON)
             for t in (-1,1):
                 m.tube([(.434,s*(.611+.14*sin(a)),z+t*(.115-.119*cos(a)))
                         for a in (0.,.51,1.11,1.7,2.34,3.,3.72,4.43,5.32)],.026,IRON,6)
-        m.tablet(.366,.454*s,1.76,.072,.317,.504,IRON)
-        m.tube([(.409,.454*s,2.067),(.489,.454*s,2.077),(.551,.454*s,2.066)],
+        m.tablet(.366,.454*s,1.76,.094,.317,.504,IRON)
+        m.tube([(.401,.454*s,2.067),(.489,.454*s,2.077),(.551,.454*s,2.066)],
                [.078,.052,.066],IRON,8,axis=(0,0,1))
         m.rosette(.491,.454*s,1.887,.185,0,COPPER,.135,23)
     m.tablet(.513,0,4.914,.79,5.83,.23,TRIM,.04)
@@ -379,6 +514,11 @@ def entry(m):
                                (4.65,.243),(4.889,.336),(5.037,.332)],GREY,14,.081)
             for h in (.721,2.867,4.733):
                 m.turn(x,y,h,[(0,.218),(.061,.254),(.105,.231)],TRIM,10)
+            for a in (-1.1,-.55,0.,.55,1.1):
+                # Curled waterleaf capitals face the light at the jamb.
+                m.fittings.tube([(x+r*cos(a),y+r*sin(a),z) for r,z in
+                                ((.165,4.534),(.232,4.663),(.336,4.728),(.36,4.813),(.311,4.848))],
+                               [.062,.047,.078,.073,.031],STONE,7,axis=(0,0,1))
     # Each voussoir spans two successive radii so mortar lines follow the arch.
     for s in (-1,1):
         for i in range(24):
@@ -449,6 +589,16 @@ def west(m):
         entry(m)
     with place(m,0,0,23.419):
         rose(m,6.62,16,"23_44_42_46")
+        # Individual voussoirs separate the wheel from the ashlar wall.
+        # A bevel on the outer arris catches the light above the porch.
+        for i in range(48):
+            rings=[]
+            for t in (.023,.976):
+                a=(i+t)*pi/24
+                rings.append([(x,r*cos(a),r*sin(a)) for x,r in
+                              ((-.11,6.824),(.294,6.824),(.515,7.128),
+                               (.51,7.353),(.327,7.508),(-.11,7.508))])
+            m.loft(rings,STONE if i%3 else GREY)
     for s in (-1,1):
         with place(m,0,5.853*s,1.881):
             lancet(m,.529,12.39,split=False)
@@ -656,10 +806,13 @@ def aisles(m):
 
 def build():
     pieces={}
+    fittings=Carving()
     for label,carve in (("Nave",nave),("Aisles",aisles),("West",west),
                         ("Bell",belfries),("Spires",spires),("Cross",crossing)):
         name="ValeOrra"+label
         model=Carving()
+        model.fittings=fittings
         carve(model)
         pieces[name]=[model.finish(name)]
+    pieces["ValeFaceOrra"]=[fittings.finish("ValeFaceOrra")]
     return pieces

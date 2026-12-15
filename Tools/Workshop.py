@@ -126,7 +126,7 @@ def charts(mesh):
     import bmesh
     bm=bmesh.new()
     bm.from_mesh(mesh)
-    uv=bm.loops.layers.uv.new("Surface")
+    uv=bm.loops.layers.uv.get("Leaf") or bm.loops.layers.uv.new("Surface")
     kinds=[int(m.name.split('_')[0]) for m in mesh.materials]
     # Group the boards before projection so grain never rotates midway down a post.
     for face in bm.faces:
@@ -148,7 +148,8 @@ def charts(mesh):
     for f in bm.faces:
         if not f.tag:
             f.smooth=True
-            project(f,uv)
+            if kinds[f.material_index]!=49:
+                project(f,uv)
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
@@ -168,7 +169,7 @@ def export(name,objects):
     # and tint intact without relying on the FBX importer to guess axis or units.
     positions,indices,light=bytearray(),bytearray(),bytearray()
     slots=[]
-    inn=name in ("MoonInn","Crescent") or name.startswith(("Inn","Vale"))
+    inn=name in ("MoonInn","Crescent","WyndIvy") or name.startswith(("Inn","Vale"))
     if inn:
         for original in objects: charts(original.data)
     bpy.context.view_layer.update()
@@ -232,6 +233,11 @@ if "--vale" in sys.argv:
             assert name.startswith("Vale")
             export(name,objects)
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(module+".blend")),compress=True)
+    sys.exit(0)
+
+if "--ivy-only" in sys.argv:
+    export("WyndIvy",[WyndGarden.wall_ivy()])
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"WyndIvy.blend"),compress=True)
     sys.exit(0)
 
 if "--inn-only" in sys.argv:

@@ -17,7 +17,8 @@ float veil=smoothstep(.025,.56,l);
 float3 grey=lerp(cover,l.xxx,.73);
 // The north-eastern opening between the storm fronts backlights the high church.
 float split=pow(saturate(dot(v,normalize(float3(.94,.18,.32)))),6.);
-float3 drift=Storm.SampleLevel(StormSampler,float2(.382+angle*.195+.000095*TimeSec,.502-pitch*.426),0).rgb;
+// A full turn must land on the same longitude, even in the secondary layer.
+float3 drift=Storm.SampleLevel(StormSampler,float2(.382+angle*.159154943+.000095*TimeSec,.502-pitch*.426),0).rgb;
 float silver=pow(saturate(dot(drift,float3(.23,.67,.1))*1.44),1.74);
 float3 highSky=float3(.10,.167,.31)*(.36+silver*5.1)+float3(.38,.42,.51)*silver*silver;
 // A darker bank of cloud over the western ridge frames the cleft in the keep.
@@ -60,7 +61,7 @@ pewter*=.73+.33*opening;
 // horizon above the gorge, where the openwork spires break against the sky.
 float pass=pow(saturate(dot(v,normalize(float3(-.36,.922,.122)))),5.);
 float3 breaks=lerp(float3(.077,.119,.158),float3(1.07,1.09,.96),pass)*(.26+veil)*haze;
-float3 shaft=float3(1.05,.775,.50)*exp(-d*6.8)*(.23+.74*edgeLight);
+float3 shaft=float3(.97,.77,.59)*exp(-d*6.8)*(.16+.63*edgeLight);
 // Hold a pale slit of dawn over the gorge beneath a storm-dark ceiling.
 float front=smoothstep(.075,.37,h+.123*(broken-.51));
 pewter*=lerp(float3(.94,1.,1.025),float3(.33,.462,.539),front);

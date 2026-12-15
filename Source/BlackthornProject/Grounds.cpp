@@ -117,6 +117,38 @@ void AGroundsMode::BuildWorld()
     Bank({-251,22,27},130,24,192);
     Bank({-288,185,51},115,25,121);
     Bank({-405,-83,46},149,26,115);
+    // Wind draws long, shallow tongues across the distant saddles. Keep
+    // them below the summit path and leave the middle of each pass open.
+    Bank({-360,310,79},147,19,102);
+    Bank({-423,-304,97},173,24,127);
+    Bank({38,394,113},156,28,129);
+    Bank({366,237,144},109,17,146);
+    Bank({352,-302,136},151,24,119);
+    // A handful of peat fires are still dying down. Local sockets are the
+    // mouths of the rear clay pots in ValeHouses.stack after the wall leans.
+    // Reuse the mist pass so walls and roofs clip the smoke in depth.
+    FRandomStream Embers(5603);
+    auto Hearths=[&](FName House,V Pot)
+    {
+        const auto* Row=Kit.Models.Find(House);
+        if(!Row) return;
+        for(const FTransform& Home:*Row)
+        {
+            const V Mouth=Home.TransformPosition(Pot*100.)*.01;
+            const bool Quay=FMath::Abs(Mouth.Y)<66. && Mouth.X< -62. && Mouth.X> -172.;
+            if(Embers.FRand()>(Quay?.32f:.064f)) continue;
+            Batch Hull;
+            Hull.Block(Mouth+V(2.,-1.,0.),-X*5.,Y*4.,11.,
+                       FColor(Embers.RandRange(118,209),0,255));
+            for(auto& UV:Hull.UV) UV=FVector2D(5.,5.5);
+            Hull.Submit(Estate,MistMaterial,false,false,false,false,28500.f);
+        }
+    };
+    Hearths(TEXT("ValeHouseA"),{-7.953,.8,21.54});
+    Hearths(TEXT("ValeHouseC"),{-7.900,-2.31,19.626});
+    Hearths(TEXT("ValeHouseE"),{-7.476,.8,18.362});
+    Hearths(TEXT("ValeHouseF"),{-4.219,-4.517,16.935});
+    Hearths(TEXT("ValeHouseG"),{-4.548,-4.517,12.005});
 #if WITH_EDITOR
     // Late-loaded foliage would otherwise draw opaque cards on a cold cache.
     // Leave PIE responsive and only wait during standalone game startup.
@@ -150,8 +182,8 @@ void AGroundsMode::BuildWorld()
     Haze->RegisterComponent();
 
     SkyLight=Place<USkyLightComponent>(Estate,V(0,0,90));
-    SkyLight->SetLightColor(FLinearColor(.84f,.91f,1.f));
-    SkyLight->SetLowerHemisphereColor(FLinearColor(.022f,.023f,.024f));
+    SkyLight->SetLightColor(FLinearColor(.92f,.955f,1.f));
+    SkyLight->SetLowerHemisphereColor(FLinearColor(.042f,.039f,.035f));
     SkyLight->RegisterComponent();
 
     // Long openings to the sky between the roofs. Diffuse skylight alone
@@ -169,13 +201,33 @@ void AGroundsMode::BuildWorld()
         Gap->SetMaxDistanceFadeRange(2050.f);
         Gap->SetVolumetricScatteringIntensity(.14f);
         Gap->SetIntensityUnits(ELightUnits::Lumens);
-        Gap->SetLightColor(FLinearColor(.79,.9,1.),false);
+        Gap->SetLightColor(FLinearColor(.79f,.9f,1.f),false);
         Gap->RegisterComponent();
         SkylightGaps.Add(Gap);
     };
     RoofGap({-53.1,-190.3,51.7},4.4f,2.75f,11.f);
     RoofGap({-36.,-189.,55.5},4.4f,3.8f,7.2f);
     RoofGap({-78.,155.,37.4},-15.f,4.f,11.f);
+    // Skylight reflected from the forecourts rakes across the deep portals.
+    // Broad sources illuminate the soffits without adding fictitious lamps.
+    auto Court=[&](V P,V Target,float Span)
+    {
+        auto* Bounce=Place<URectLightComponent>(Estate,P);
+        Bounce->SetRelativeRotation((Target-P).Rotation());
+        Bounce->SetSourceWidth(Span*100.f);
+        Bounce->SetSourceHeight(Span*47.f);
+        Bounce->SetAttenuationRadius(3300.f);
+        Bounce->SetIntensityUnits(ELightUnits::Lumens);
+        Bounce->SetLightColor(FLinearColor(.94f,.95f,1.f),false);
+        Bounce->SetCastShadows(true);
+        Bounce->SetVolumetricScatteringIntensity(0.f);
+        Bounce->SetMaxDrawDistance(7600.f);
+        Bounce->SetMaxDistanceFadeRange(3200.f);
+        Bounce->RegisterComponent();
+        CourtyardLight.Add(Bounce);
+    };
+    Court({112.,128.,86.},{123.,139.,92.},12.f);
+    Court({215.,-158.,134.},{226.,-167.,139.},10.f);
     // Small openings above the fir path. Let real branches break the light
     // across the track and occlude the lit mist beneath the crowns.
     for(const FVector2D Centre:{FVector2D(281.8,152.1),FVector2D(267.4,140.1)})
@@ -203,8 +255,8 @@ void AGroundsMode::BuildWorld()
         auto* Light=Place<UPointLightComponent>(Estate,P);
         Light->SetCastShadows(false);
         Light->SetVolumetricScatteringIntensity(.21f);
-        Light->SetLightColor(FLinearColor(1.f,.428f,.119f),false);
-        Light->SetSourceRadius(8.f);
+        Light->SetLightColor(FLinearColor(1.f,.50f,.186f),false);
+        Light->SetSourceRadius(11.f);
         Light->SetAttenuationRadius(453.f);
         Light->SetMaxDrawDistance(11400.f);
         Light->SetMaxDistanceFadeRange(3600.f);
@@ -217,11 +269,11 @@ void AGroundsMode::BuildWorld()
     Camera->bUnbound=true;
     auto& Grade=Camera->Settings;
     Grade.bOverride_ColorSaturation=true;
-    Grade.ColorSaturation=FVector4(1.,1.,.91,.78);
+    Grade.ColorSaturation=FVector4(1.,1.,.94,.72);
     Grade.bOverride_ColorContrast=true;
-    Grade.ColorContrast=FVector4(1.,1.,1.,1.084);
+    Grade.ColorContrast=FVector4(1.,1.,1.,1.025);
     Grade.bOverride_VignetteIntensity=true;
-    Grade.VignetteIntensity=.34f;
+    Grade.VignetteIntensity=.235f;
     Grade.bOverride_BloomIntensity=true;
     Grade.BloomIntensity=.285f;
     Grade.bOverride_LensFlareIntensity=true;
@@ -233,7 +285,7 @@ void AGroundsMode::BuildWorld()
     Grade.bOverride_AmbientOcclusionQuality=true;
     Grade.AmbientOcclusionQuality=92.f;
     Grade.bOverride_AmbientOcclusionPower=true;
-    Grade.AmbientOcclusionPower=1.67f;
+    Grade.AmbientOcclusionPower=1.42f;
     Grade.bOverride_ScreenSpaceReflectionIntensity=true;
     Grade.ScreenSpaceReflectionIntensity=90.f;
     Grade.bOverride_ScreenSpaceReflectionQuality=true;
@@ -255,26 +307,28 @@ void AGroundsMode::SetNight(bool bNight)
     GlassMaterial->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
     MistMaterial->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
     for(URectLightComponent* Gap:SkylightGaps)
-        Gap->SetIntensity(bNight?148.f:483.f);
+        Gap->SetIntensity(bNight?158.f:670.f);
+    for(URectLightComponent* Bounce:CourtyardLight)
+        Bounce->SetIntensity(bNight?218.f:1040.f);
     for(USpotLightComponent* Beam:Sunbreaks)
     {
         Beam->SetIntensity(bNight?3480.f:15400.f);
-        Beam->SetLightColor(bNight?FLinearColor(.38,.61,1.f):FLinearColor(1.f,.84,.59),false);
+        Beam->SetLightColor(bNight?FLinearColor(.38f,.61f,1.f):FLinearColor(1.f,.84f,.59f),false);
     }
     FRandomStream Brightness(753);
     for(UPointLightComponent* Lamp:Lanterns)
         Lamp->SetIntensity(Brightness.FRandRange(.51f,1.38f)*(bNight?124.f:31.f));
     Sun->SetWorldRotation((bNight?FVector(.807,-.359,-.469):FVector(-.945,-.151,-.291)).Rotation());
-    Sun->SetLightSourceAngle(bNight?2.4f:3.9f);
-    Sun->SetIntensity(bNight?2.02f:3.86f);
+    Sun->SetLightSourceAngle(bNight?2.65f:5.1f);
+    Sun->SetIntensity(bNight?1.89f:3.18f);
     Sun->SetLightColor(bNight?FLinearColor(.61f,.83f,.92f):FLinearColor(1.f,.867f,.702f),false);
-    SkyLight->SetIntensity(bNight?2.54f:1.64f);
+    SkyLight->SetIntensity(bNight?2.83f:2.44f);
 
     // Ground mist hugs the banks while a thinner veil softens the skyline.
     Haze->SetRelativeLocation(FVector(0,0,7400.));
     Haze->SetSecondFogDensity(bNight?.015f:.022f);
     Haze->SetSecondFogHeightOffset(-5920.f);
-    Haze->SetVolumetricFogScatteringDistribution(bNight?.27f:.28f);
+    Haze->SetVolumetricFogScatteringDistribution(bNight?.25f:.17f);
     Haze->SetVolumetricFogExtinctionScale(bNight?.70f:.61f);
     SetBoundaryMist(Mist);
     Haze->SetFogInscatteringColor(bNight?FLinearColor(.046f,.066f,.087f):FLinearColor(.166f,.211f,.234f));

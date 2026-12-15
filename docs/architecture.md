@@ -45,7 +45,7 @@ All C++ files below live in [Source/BlackthornProject](../Source/BlackthornProje
 | `RoamChecks.cpp` | Jump, crossing, map and retreat tests at 60 simulation steps per second |
 | `Traversal.cpp` | Character walking tests for the circuit, Crown Stair and secondary routes in both directions |
 
-The terrain tiles carry a shared normal field in their vertex colours using shader ID 47. The ground shader blends two vertical rock projections on steep cuts so rock strata continue down the slope. Road junctions use ID 3 and take the surface normal from their own plane.
+The terrain tiles use shader ID 47. Red and green encode the surface normal on the upper half of an octahedron. Blue stores signed metres across the cart road from −5 to +5. The fractional part of UV0.x stores the strength of the wheel marks multiplied by 0.375, keeping the rounded ID at 47. The ground shader blends two vertical rock projections on steep cuts so rock strata continue down the slope. Road junctions use ID 3 and take the surface normal from their own plane.
 
 The survey blends the terrain into the street grades before cutting the river. A road segment stops at each bridge abutment so the gorge stays open. The model supplies the deck and stone detail. A separate surface carries the player. Most scenery instances have collision disabled. The world builder provides simple blockers for buildings and guards at parapets. When moving a wall or opening, check the corresponding collision and chart footprint.
 
@@ -65,6 +65,8 @@ The outermost horizontal coordinate controls the fog, measured from the centre i
 
 ### River contact
 
+On the river surface, red in the range 0–127 stores bridge shade, green holds the open channel fraction and blue follows the wakes of partially submerged rocks. Keep depth and shade separate so the bed stays hidden in deep water beneath Market Bridge. Spray uses red above 127 for its encoded normals.
+
 At **South Ford**, the travel system checks a dry landing west of the crossing. An underwater shelf slopes from the banks to a maximum depth of 80 cm. Feet are checked against the local rippled water line. Entry, strides and landings add impulses to a six-entry ring on the dynamic river material. The projection uses world metres. The reusable spray section holds up to 136 drops. A teleport clears the contact history. Entering the water lowers walking and sprint speed to 59% and replaces dry footfalls with filtered splash sounds. Rain adds smaller rings directly in the shader.
 
 ## Light and weather
@@ -73,7 +75,9 @@ At **South Ford**, the travel system checks a dry landing west of the crossing. 
 
 The project uses Virtual Shadow Maps with a directional resolution bias of zero and four directional shadow rays. Small undergrowth and gutter clusters skip shadow casting. Their cull ranges are 47–71 m and 27–45 m respectively. The terrain and the placement pass share one 821 × 821 grid of heights. `Understory::FloorAt` interpolates across the same triangles as the ground so roots, foliage and riverbank stones meet the slope.
 
-[M_Haar](../Tools/M_Haar.hlsl) integrates fog density across the visible chord of each mist bank. Scene depth clips the ray at walls, trees and terrain. Two samples from a shared volume texture break up the banks. At street level the upper banks thin out so the cathedral entrance stays readable. Check the same mist from `Ledge`, `Arch` and `Saint` before changing density.
+[M_Haar](../Tools/M_Haar.hlsl) integrates fog density across the visible chord of each mist bank. Scene depth clips the ray at walls, trees and terrain. Three scales of volume noise break up the banks. A blue vertex flag selects rising smoke over a few chimney pots. At street level the upper banks thin out so the cathedral entrance stays readable. Check the same mist from `Ledge`, `Arch` and `Saint` before changing density.
+
+Two broad area lights return light from the forecourts to the deep west door and castle gate. [FirWind](../Tools/FirWind.hlsl) moves the free ends of needle sprays, fading out between 28 and 62 m. The trunk and branch shadows stay cached. The 75 m cutoff in `Workshop.cpp` skips the vertex work beyond the fade.
 
 The renderer uses temporally filtered ground-truth ambient occlusion at half resolution, 16× anisotropic filtering and screen-space reflections. The river shader skips fine wave bands when the pixel footprint grows larger than their visible pattern. The cliff collision mesh reuses one twelve-sided ring across all three crag variants. The Crown uses 19 instances of three baked stair modules over continuous collision.
 
@@ -105,7 +109,7 @@ Each module returns a dictionary mapping asset names to lists of Blender objects
 - `Keep.Carving` sweeps sections and profiles, recalculates face normals and triangulates. Use real bevels on edges the player can approach.
 - `Workshop.py` projects UVs in metres, aligns wood grain with the longest axis of a joined timber and traces 20 local rays per vertex out to 19 cm for visibility.
 - A material label such as `32_122_117_108` stores a finish number followed by RGB tint. The importer preserves colour in vertex data, surface coordinates in UV0, and finish plus baked visibility in UV1. This keeps stone, wood, glass and fittings in one material slot.
-- The importer calculates weighted normals and tangents. It builds three detail levels for larger Vale assets and four for pines. House and paving reductions target 32% and 8.5% of the source triangles. Street fittings and paving have separate culling ranges. Verify the transitions at eye level.
+- The importer separates faces meeting at more than 75° on houses, frontage details, the gallery and St Orra’s before calculating weighted normals and tangents. This keeps the light continuous across a bevel while preserving the sharp inside corner of a window reveal. It builds three detail levels for larger Vale assets and four for pines. House and paving reductions target 32% and 8.5% of the source triangles. Street fittings and paving have separate culling ranges. Verify the transitions at eye level.
 
 ### Import
 
@@ -135,7 +139,9 @@ Check `BLACKTHORN_BAKE` for the model name, face count, detail levels and `saved
 
 ### Inn, table and forest
 
-The retained High Wynd house uses `-- --inn-only`. Its import filter is `MoonInn,InnDoor,InnGarden,InnRoof,InnStores,InnWalk`. The archived supper table uses `-- --supper-only` and `BLACKTHORN_MODELS=Supper`. Its BTK2 payload uses the colour channels for finish, variation and visibility. Blender produces `WyndTwill.png` and `OrchardSkin.png` during that export.
+The retained High Wynd house uses `-- --inn-only`. Its import filter is `MoonInn,InnDoor,InnGarden,InnRoof,InnStores,InnWalk`. Use `-- --ivy-only` and `BLACKTHORN_MODELS=WyndIvy` for the wall ivy. The BTK3 exporter keeps the leaf UVs drawn in [WyndGarden.py](../Tools/WyndGarden.py) and bakes visibility among the overlapping leaves. Finish 49 uses those coordinates for the midrib and veins.
+
+The archived supper table uses `-- --supper-only` and `BLACKTHORN_MODELS=Supper`. Its BTK2 payload uses the colour channels for finish, variation and visibility. Blender produces `WyndTwill.png` and `OrchardSkin.png` during that export.
 
 To rebuild the separate forest collection, restore any missing [source files](assets.md) first. The first command renders the branch texture. Skip it when the existing branch texture suffices. The second command also exports the original workshop models, including the inn. Use a targeted model filter on import.
 

@@ -4,13 +4,13 @@ Explore Greywater Vale, a deserted Scottish castle town built into both sides of
 
 ![Market Bridge and the upper wards](docs/views/ValeMarket.jpg)
 
-[Watch the 14-second walk](docs/views/GreywaterWalk.mp4) or [compare fourteen views before and after the Gothic changes](docs/design/Compare.html). The gallery also includes the four original paintings. The [interactive region map](docs/design/Greywater-Gothic.html) shows the original plan.
+[Watch the 14-second walk](docs/views/GreywaterWalk.mp4) or [compare 24 views before and after the latest changes](docs/design/Compare.html). The gallery includes the four original paintings. The [interactive region map](docs/design/Greywater-Gothic.html) shows the original plan.
 
 Follow the gold route on the [map](docs/views/ValeChart.jpg) west through [High Wynd](docs/views/ValeWynd.jpg). The old inn stands on the left below the covered gallery. Climb the hairpins to the keep and turn up the Crown Stair for [the view over the town](docs/views/ValeCrown.jpg). Continue north off the summit terrace and take the right fork at the saddle. The path curves under a rock overhang facing St Orra's. To go straight there, press **M**, choose **The Ledge** and switch to Day with **N** if needed.
 
 ![St Orra's spires rising through the mist from The Ledge](docs/views/ValeLedge.jpg)
 
-Back in the castle ward, cross [High Arch](docs/views/ValeArch.jpg) to visit the cathedral. The older eastern trail through Fir Wood is still open.
+Back in the castle ward, cross [High Arch](docs/views/ValeArch.jpg) to visit the cathedral. Take the old trail through [Fir Wood](docs/design/Compare.html#Forest) into the [eastern fields](docs/design/Compare.html#EastFields). Downstream, the channel widens into the shallows at [South Ford](docs/design/Compare.html#Shore).
 
 These 1440p captures show the [moonlit river](docs/views/ValeMoon.jpg), [quayside](docs/views/ValeQuay.jpg), [timber gallery](docs/views/ValeGallery.jpg), [castle gate](docs/views/ValeGate.jpg) and [Crown Stair at night](docs/views/ValeDescent.jpg).
 

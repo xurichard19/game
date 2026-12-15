@@ -24,13 +24,21 @@ void Masonry::FWorkshop::Submit(AActor* Owner)
         Parts->SetGenerateOverlapEvents(false);
         Parts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Parts->SetStaticMesh(Mesh);
+        if(Name.StartsWith(TEXT("Pine")))
+        {
+            // Only the needle sprays flex. Keep the rigid trunk and limb
+            // shadows cached, and stop evaluating wind past the fade.
+            Parts->SetWorldPositionOffsetDisableDistance(7500);
+            Parts->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Rigid;
+        }
         if(Name.StartsWith(TEXT("Vale")) || Name==TEXT("Supper") || Name.StartsWith(TEXT("Inn")) || Name==TEXT("MoonInn"))
             Parts->SetCastContactShadow(false);
         // Subpixel foliage in distant cascades adds unstable speckles to
         // the high streets. Keep the larger, readable shadows on the ground.
         const bool Gutter=Name.StartsWith(TEXT("ValeGutter"));
         const bool Underwood=Name==TEXT("ValeBent") || Name==TEXT("ValeBracken") || Name==TEXT("ValeHeather") ||
-                             Name==TEXT("ValeRoots") || Name==TEXT("ValeDuff");
+                             Name==TEXT("ValeRoots") || Name==TEXT("ValeDuff") ||
+                             Name==TEXT("ValeSward") || Name==TEXT("ValeBogMyrtle");
         if(Gutter || Underwood || Name==TEXT("WyndTuft") || Name==TEXT("WyndLeaves") || Name==TEXT("ValeGravel"))
             Parts->SetCastShadow(false);
         if(Underwood)
@@ -46,7 +54,7 @@ void Masonry::FWorkshop::Submit(AActor* Owner)
             Parts->SetCullDistances(16700,22000);
         else if(Name==TEXT("ValeWoodpile") || Name==TEXT("ValeCooper") || Name==TEXT("ValeTrough"))
             Parts->SetCullDistances(8200,11800);
-        else if(Name==TEXT("ValeDrift"))
+        else if(Name==TEXT("ValeDrift") || Name==TEXT("ValeSnag"))
             Parts->SetCullDistances(9600,14800);
         else if(Name==TEXT("ValeRush"))
             Parts->SetCullDistances(6900,11100);
@@ -72,6 +80,7 @@ void Masonry::FWorkshop::Submit(AActor* Owner)
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
+#include "StaticMeshOperations.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
@@ -178,6 +187,22 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             UVs.Set(Id,0,FVector2f(U,V));
         }
         Desc.CreateTriangle(Groups[Slot],MakeArrayView(Instances));
+    }
+    if(HasFinish && (Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeFace")) ||
+                    Name.StartsWith(TEXT("ValeOrra")) || Name==TEXT("ValeGallery")))
+    {
+        // Keep weighted normals continuous over bevels, but split deep jambs
+        // and folded lead where one face's tangent can become the next normal.
+        FStaticMeshOperations::ComputeTriangleTangentsAndNormals(Desc);
+        const auto Normals=Attr.GetTriangleNormals();
+        auto Hard=Attr.GetEdgeHardnesses();
+        const float Limit=FMath::Cos(FMath::DegreesToRadians(75.f));
+        for(FEdgeID Edge:Desc.Edges().GetElementIDs())
+        {
+            const auto Tris=Desc.GetEdgeConnectedTriangleIDs(Edge);
+            if(Tris.Num()==2 && (Normals[Tris[0]]|Normals[Tris[1]])<Limit)
+                Hard[Edge]=true;
+        }
     }
     const bool Pine=Name.StartsWith(TEXT("Pine"));
     const bool Small=Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge"));

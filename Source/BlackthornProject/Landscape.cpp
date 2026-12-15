@@ -301,11 +301,15 @@ namespace Masonry
                     for(const auto& Tower:*Towers)
                         Reserve(Tower.GetLocation()*.01,X,3.72*Tower.GetScale3D().X+1.6,3.72*Tower.GetScale3D().Y+1.6);
             }
-            bool Clear(V P,double Margin) const
+            bool OffRoad(V P,double Margin) const
             {
                 return FMath::Max(FMath::Abs(P.X),FMath::Abs(P.Y))<Survey::Edge &&
                     !Occupied[Cell(P.X)*Side+Cell(P.Y)] &&
-                    Survey::RoadDistance(P.X,P.Y)>Margin &&
+                    Survey::RoadDistance(P.X,P.Y)>Margin;
+            }
+            bool Clear(V P,double Margin) const
+            {
+                return OffRoad(P,Margin) &&
                     Survey::RiverDistance(P.X,P.Y)>6.+Margin &&
                     !Survey::InCastle(P.X,P.Y,4.+Margin) && !Survey::Court(P.X,P.Y) &&
                     !(FMath::Abs(P.X-146.)<29. && FMath::Abs(P.Y-258.)<22.) &&
@@ -318,9 +322,10 @@ namespace Masonry
             FWorkshop& Kit;
             GardenMask Site;
             Flora Canopy{1620},Bracken{5021},Minerals{808},Crofts{4211},Fallow{7661},Winds{10862};
+            Flora Turf{58132},Storm{25004};
             Batch Obstacles,FieldWalls,Thorns,Branches;
             Batch Litter[100],Sprays[100];
-            TArray<FTransform> Bent,FrondFans,Heather,Duff,Roots;
+            TArray<FTransform> Bent,FrondFans,Heather,Duff,Roots,Sward;
             int Trees=0,Ferns=0,Rocks=0,Tufts=0;
 
             Woodland(FWorkshop& InKit,const TArray<Survey::FTownPlot>& Plots)
@@ -387,14 +392,26 @@ namespace Masonry
                 // a second set of overlapping blades under every instance.
                 if(Bracken.Unit()<.41)
                 {
-                    // The Wynd workshop tuft contains individually folded leaves,
-                    // seed heads, flower stems and whorls of grass at arm's reach.
                     const auto Orientation=FRotationMatrix::MakeFromZX(Normal,Radial(Bracken.Unit()*Circle));
                     const double Height=Size*Bracken.Range(5.8,9.);
                     const bool Ling=Heath>.31 && Winds.Unit()<.41;
-                    const V Scale=Ling?V(.48+Size,.48+Size,Height*.293):V(1.1+Size,1.1+Size,Height);
-                    static const FName Tuft(TEXT("WyndTuft"));
-                    (Ling?Heather:Kit.Models.FindOrAdd(Tuft)).Emplace(Orientation.ToQuat(),(P-Z*.008)*100.,Scale);
+                    if(Ling)
+                        Heather.Emplace(Orientation.ToQuat(),(P-Z*.008)*100.,V(.48+Size,.48+Size,Height*.293));
+                    else if(Turf.Unit()<.81)
+                    {
+                        // Short turf spreads between the heather stools. On the
+                        // road shoulder reduce its spread to keep both ruts bare.
+                        const double R=FMath::Min(.52+Size,Survey::RoadDistance(P.X,P.Y)*.78);
+                        if(R<.19 || !Seat(P,Orientation,1.11*R,.58*R,.042)) return;
+                        Sward.Emplace(Orientation.ToQuat(),P*100.,V(R,R,Size*3.24));
+                    }
+                    else
+                    {
+                        // Keep the small white flowers in isolated clumps.
+                        static const FName Tuft(TEXT("WyndTuft"));
+                        Kit.Models.FindOrAdd(Tuft).Emplace(Orientation.ToQuat(),(P-Z*.008)*100.,
+                                                         V(1.1+Size,1.1+Size,Height*.73));
+                    }
                     Tufts++;
                 }
                 else Bracken.Grass(Litter[Patch(P)],P,Normal,Size,Heath);
@@ -778,8 +795,149 @@ namespace Masonry
                 (Frond?FrondFans:Bent).Emplace(Frame.ToQuat(),P*100.,V(Width,Size,H));
             }
 
+            // Low, wind-flattened grass carries the contour between the larger
+            // clumps. Leave cropped breaks on exposed shoulders and wet rock.
+            void Pasture()
+            {
+                for(int I=-62;I<62;++I)
+                for(int J=-62;J<62;++J)
+                {
+                    V P((I+Turf.Unit())*8.,(J+Turf.Unit())*8.,0.);
+                    if(!Site.Clear(P,1.45) || Survey::Canopy(P)>.53) continue;
+                    V Up;
+                    P.Z=FloorAt(P.X,P.Y,&Up);
+                    if(Up.Z<.68) continue;
+                    const double Cover=Noise(P.X,P.Y,27.)+.56*Noise(P.X,P.Y,8.)-.24*Up.X;
+                    if(Cover<-.19) continue;
+                    const V Along=Up.Z<.976?(Z^Up).GetSafeNormal():Radial(.34+Noise(P.X,P.Y,46.));
+                    const V Across=Z^Along;
+                    const double Height=Turf.Range(.52,1.16)*(.98+.6*Cover);
+                    const int Count=Turf.Rng.RandRange(4,9);
+                    for(int K=0;K<Count;++K)
+                    {
+                        const double T=2.*K/(Count-1)-1.;
+                        V Q=P+Along*(4.6*T)+Across*Turf.Range(-1.62,1.62);
+                        const double R=Turf.Range(.84,1.61)*(1.-.47*T*T);
+                        if(!Site.Clear(Q,1.25*R)) continue;
+                        V Normal;
+                        Q.Z=FloorAt(Q.X,Q.Y,&Normal);
+                        if(Normal.Z<.69) continue;
+                        const auto Frame=FRotationMatrix::MakeFromZX(Normal,Along+Across*Turf.Range(-.62,.62));
+                        const double H=Height*Turf.Range(.81,1.26);
+                        if(Seat(Q,Frame,1.11*R,.55*R,.048*H))
+                            Sward.Emplace(Frame.ToQuat(),Q*100.,V(R,.96*R,H));
+                    }
+                }
+            }
+
+            // Floodplain scrub follows the changing high-water mark above
+            // the rushes. Taper the woody growth through wet sedge into the
+            // meadow and leave the wading line and its two landings clear.
+            void Floodplain()
+            {
+                Flora Bank(9104);
+                int Shrubs=0;
+                for(double Hand:{-1.,1.})
+                for(double N=-494.;N< -231.;N+=Bank.Range(1.2,3.7))
+                {
+                    const double Cluster=Noise(N,Hand*67.,19.)+.54*Noise(Hand*33.,N,6.);
+                    if(Cluster<-.13) continue;
+                    const double Width=Bank.Range(3.7,11.6);
+                    const double Size=Bank.Range(.71,1.29);
+                    const int Count=Bank.Rng.RandRange(5,12);
+                    for(int I=0;I<Count;++I)
+                    {
+                        const double T=2.*I/(Count-1)-1.;
+                        const double A=N+T*4.8;
+                        if(FMath::Abs(A-Survey::FordNorth)<4.8) continue;
+                        const double Gap=Width+Bank.Range(-2.6,3.9);
+                        V P(A,Survey::Channel(A)+Hand*(Survey::Radius(A)+Gap),0.);
+                        if(!Site.OffRoad(P,1.32)) continue;
+                        V Up;
+                        P.Z=FloorAt(P.X,P.Y,&Up);
+                        const double Rise=P.Z-Survey::Water(A);
+                        if(Up.Z<.81 || Rise<.19 || Rise>2.2) continue;
+                        const double R=Size*(1.-.43*T*T)*Bank.Range(.72,1.21);
+                        const V Tangent(1.,.5*(Survey::Channel(A+1.)-Survey::Channel(A-1.)),0.);
+                        const auto Frame=FRotationMatrix::MakeFromZX(Up,Tangent+Y*Bank.Range(-.64,.64));
+                        if(Rise<.45 || Rise>1.54 || I%3==0)
+                        {
+                            if(Seat(P,Frame,.64*R,.23*R,.069*R))
+                                Bent.Emplace(Frame.ToQuat(),P*100.,V(R,R,R*.81));
+                        }
+                        else
+                        {
+                            const auto Shrub=FRotationMatrix::MakeFromZX(Up,Radial(Circle*Bank.Unit()));
+                            Kit.Slope(TEXT("ValeBogMyrtle"),P-Z*.036,Shrub.Rotator(),
+                                      V(R,R,R*Bank.Range(.67,1.1)));
+                            ++Shrubs;
+                        }
+                    }
+                }
+                UE_LOG(LogTemp,Display,TEXT("VALE_FLOODPLAIN %d sweet gale shrubs"),Shrubs);
+            }
+
+            // Storm damage along exposed stretches of forest path. Keep the
+            // broken trunk, shadow and narrow blocker on the same tilted axis.
+            void Windfall()
+            {
+                int Count=0;
+                for(const auto& S:Survey::Streets())
+                {
+                    if(S.Type!=Survey::Trail && S.Type!=Survey::Cart &&
+                       !(S.Type==Survey::Ledge && S.A.Y>126.)) continue;
+                    const V Along=(S.B-S.A).GetSafeNormal2D(),Side=Z^Along;
+                    const double Length=V::Dist2D(S.A,S.B);
+                    for(double T=Storm.Range(2.,11.);T<Length;T+=Storm.Range(8.,22.))
+                    {
+                        const V Out=Storm.Unit()<.5?-Side:Side;
+                        V P=S.A+Along*T+Out*(S.Half+Storm.Range(1.69,5.21));
+                        if(!Site.Clear(P,1.52) || OpenView(P) || Survey::Canopy(P)<.38) continue;
+                        V Up;
+                        P.Z=FloorAt(P.X,P.Y,&Up)-.063;
+                        if(Up.Z<.91) continue;
+                        // A snapped stem needs a gap in the surviving stand.
+                        bool Crowded=false;
+                        for(const TCHAR* PineName:{TEXT("PineA"),TEXT("PineB"),TEXT("PineC"),TEXT("PineD")})
+                        {
+                            const auto* Trunks=Kit.Models.Find(FName(PineName));
+                            if(Trunks && Trunks->ContainsByPredicate([&](const FTransform& Tree) {
+                                return V::DistSquared2D(Tree.GetLocation()*.01,P)<1.6;
+                            })) { Crowded=true; break; }
+                        }
+                        if(Crowded) continue;
+                        const V Wind=Radial(Storm.Range(-.51,1.2));
+                        const auto Frame=FRotationMatrix::MakeFromZX(Up,Wind);
+                        const double R=Storm.Range(.63,1.21),Height=Storm.Range(.34,1.34);
+                        if(!Seat(P,Frame,.51*R,.51*R,.081)) continue;
+                        Kit.Slope(TEXT("ValeSnag"),P,Frame.Rotator(),V(R,R,Height));
+                        const V Head=P+Frame.GetUnitAxis(EAxis::X)*(.168*R)+Up*(1.46*Height);
+                        Obstacles.Rod(P-Up*.31,Head,.35*R,.17*R,Bark,TreeBark,8);
+                        ++Count;
+                        for(int J=0;J<5;++J)
+                        {
+                            V Q=P+Wind*Storm.Range(.34,2.34)+Along*Storm.Range(-1.03,1.03);
+                            if(!Site.Clear(Q,.79)) continue;
+                            V N;
+                            Q.Z=FloorAt(Q.X,Q.Y,&N);
+                            if(N.Z<.79) continue;
+                            const auto Root=FRotationMatrix::MakeFromZX(N,Wind+Out*Storm.Range(-.53,.53));
+                            const double Size=Storm.Range(.53,1.24);
+                            if(J<2)
+                                FrondFans.Emplace(Root.ToQuat(),(Q-Z*.033)*100.,V(Size));
+                            else if(Seat(Q,Root,.53*Size,.28*Size,.012))
+                                Duff.Emplace(Root.ToQuat(),Q*100.,V(Size));
+                        }
+                    }
+                }
+                UE_LOG(LogTemp,Display,TEXT("VALE_WINDFALL %d broken pines"),Count);
+            }
+
             void Underwood()
             {
+                Pasture();
+                Floodplain();
+                Windfall();
                 // Break up the mown shoulder. A grazed inner strip follows the
                 // wheel track, backed by taller fans in the hollows beyond it.
                 for(const auto& S:Survey::Streets())
@@ -840,8 +998,9 @@ namespace Masonry
                         Stand(Root,Lean,Winds.Range(1.12,1.89)*(1.-1.9*T*T),Shade);
                     }
                 }
-                UE_LOG(LogTemp,Display,TEXT("VALE_UNDERWOOD %d bent grass stands, %d bracken fans, %d heather plants, %d litter patches, %d root systems"),
-                       Bent.Num(),FrondFans.Num(),Heather.Num(),Duff.Num(),Roots.Num());
+                UE_LOG(LogTemp,Display,TEXT("VALE_UNDERWOOD %d bent grass stands, %d bracken fans, %d heather plants, %d litter patches, %d root systems, %d fescue mats"),
+                       Bent.Num(),FrondFans.Num(),Heather.Num(),Duff.Num(),Roots.Num(),Sward.Num());
+                Kit.Models.Add(TEXT("ValeSward"),MoveTemp(Sward));
                 Kit.Models.Add(TEXT("ValeBent"),MoveTemp(Bent));
                 Kit.Models.Add(TEXT("ValeBracken"),MoveTemp(FrondFans));
                 Kit.Models.Add(TEXT("ValeHeather"),MoveTemp(Heather));

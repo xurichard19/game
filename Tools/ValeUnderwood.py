@@ -140,10 +140,118 @@ def roots(m, rng):
         m.loft(rings,rng.choice(bark))
 
 
+def sward(m, rng):
+    # A low mat of cropped fescue between the taller clumps of moor grass.
+    # Each tiller has a green centre and a skirt of dry, flattened blades.
+    live = ("30_74_81_47", "30_92_96_51", "30_71_84_49", "30_106_102_61")
+    dry = ("30_124_111_72", "30_95_88_55", "30_116_104_67")
+    wind = ray(.39)
+    for i in range(41):
+        r = ((i+.5)/41)**.52
+        a = 2.4*i+rng.uniform(-.29,.29)
+        root = ray(0)*(1.13*cos(a)*r)+ray(tau/4)*(.61*sin(a)*r)
+        size = rng.uniform(.19,.32)*(1-.5*r**3)
+        for j in range(9):
+            out = ray(2.4*j+a)
+            age = (j+.45)/9
+            p = root+out*(.12*age)-Z*.063
+            h = size*rng.uniform(.67,1.18)
+            bend = (wind*.47+out*age)*h
+            wide = Z.cross(out)*rng.uniform(.008,.017)
+            knee = p+Z*(.064+.51*h)+bend*.26
+            tip = p+Z*(.068+h*(1-.81*age**3))+bend
+            k = len(m.p)
+            m.p.extend((p-wide,p+wide,knee+wide*.65,knee-wide*.65,tip))
+            colour = rng.choice(dry if j>6 else live)
+            m.face((k,k+1,k+2,k+3),colour)
+            m.face((k+3,k+2,k+4),colour)
+
+
+def myrtle(m, rng):
+    # Sweet gale roots in wet soil. Woody shoots above a scoured base
+    # carry small, blunt, alternating leaves and last year's catkins.
+    wood = "33_75_58_45"
+    greens = ("30_61_75_47", "30_72_87_48", "30_103_108_62", "30_83_99_63")
+    bronze = ("30_121_98_56", "30_116_91_58", "30_98_79_54")
+    for i in range(16):
+        out = ray(i*2.4)
+        side = Z.cross(out)
+        age = i/16
+        root = out*(.04+.18*age)
+        reach = out*(.14+.55*age)
+        rise = Z*(rng.uniform(.89,1.2)-.49*age)
+        top = root+reach+rise
+        knee = root+reach*.26+rise*.41
+        m.tube([root-Z*.14,knee,top],[.019,.011,.002],wood,5)
+        for j in range(3):
+            base = knee.lerp(top,.27*j)
+            aim = side*(.33 if j%2 else -.27)+reach*.31+Z*rng.uniform(.32,.5)
+            end = top if j==2 else base+aim
+            if j!=2:
+                m.tube([base,end],[.008,.002],wood,4,axis=Z)
+            for k in range(12):
+                p = base.lerp(end,(k+.6)/12)
+                axis = ray(i+2.43*k+.3*j)
+                long = axis*rng.uniform(.061,.123)+Z*(.033+.004*k)
+                shade = bronze if i in (7,12,15) else greens
+                blade(m,p,long,Z.cross(axis)*.023,rng.choice(shade),-Z*.029)
+            if i%3==1:
+                m.tube([end-Z*.01,end+Z*.028,end+Z*.053],
+                       [.007,.011,.004],"30_126_90_46",5)
+
+
+def snag(m, rng):
+    # Wind-split pine, the bark still clinging in long strips. Expose the
+    # lighter heartwood in a torn rim and splinters at the break.
+    bark = ("33_65_52_40", "33_73_61_47", "33_92_78_61", "33_79_65_51")
+    wood = "33_142_118_82"
+    n = 28
+    rim = [rng.uniform(-.21,.12)+.53*max(0.,cos(tau*j/n))**4 for j in range(n)]
+    rings = []
+    for h,r,tear in ((-.27,.39,0.),(.04,.356,0.),(.31,.278,0.),(.88,.236,0.),
+                     (1.24,.214,.44),(1.57,.198,1.),(1.59,.164,1.),(1.35,.084,.48)):
+        ring = []
+        for j in range(n):
+            a = tau*j/n+.047*h
+            flute = (.026+.065*max(0.,1-h*3))*cos(a*7)
+            radius = r+flute+rng.uniform(-.009,.009)
+            ring.append(ray(a)*radius+ray(0)*(.086*h*h)+Z*(h+tear*rim[j]))
+        rings.append(ring)
+    start = len(m.faces)
+    m.loft(rings,wood)
+    for j in range(n):
+        colour = rng.choice(bark)
+        if colour not in m.materials:
+            m.materials.append(colour)
+        for k in range(5):
+            m.paint[start+k*n+j] = m.materials.index(colour)
+    for j in (0,1,3,8,15,19,26):
+        p = rings[5][j]
+        m.tube([p-Z*.12,p+Z*.04,p+Z*rng.uniform(.11,.3)+ray(tau*j/n)*.049],
+               [.031,.016,.003],wood,5)
+    for i in range(7):
+        out = ray(i*tau/7)
+        m.tube([out*.19+Z*.57,out*.31+Z*.178,out*.53+Z*.012,out*.82-Z*.155],
+               [.097,.117,.084,.032],rng.choice(bark),8,axis=Z.cross(out))
+    # Bracket fungi grow horizontally on the sheltered side of the bole.
+    for i in range(9):
+        h = .37+i*.081
+        out = ray(2.67+.39*sin(i*.92))
+        side = Z.cross(out)
+        centre = out*.202+ray(0)*(.086*h*h)+Z*h
+        w = rng.uniform(.066,.174)
+        shelf = []
+        for radius,z in ((.56,-.19),(1.,0.),(.95,.061),(.69,.18),(.22,.25)):
+            shelf.append([centre+w*(radius*(side*cos(a)+out*.79*sin(a))+Z*(z+.047*sin(a*4)))
+                          for a in (j*tau/14 for j in range(14))])
+        m.loft(shelf,"30_129_105_77" if i%3 else "30_103_82_52")
+
+
 def build():
     result = {}
     for name, grow in (("ValeBent",bent), ("ValeBracken",bracken), ("ValeHeather",heather),
-                       ("ValeDuff",duff), ("ValeRoots",roots)):
+                       ("ValeDuff",duff), ("ValeRoots",roots), ("ValeSward",sward),
+                       ("ValeBogMyrtle",myrtle), ("ValeSnag",snag)):
         m = Carving()
         grow(m,Random(65943))
         result[name] = [m.finish(name)]

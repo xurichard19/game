@@ -31,17 +31,27 @@ def blade(m, root, long, wide, colour, bend):
 
 def ivy_leaf(m,rng,p,direction,normal,size,young,palette=None):
     # Five lobes fold back along radiating veins. Juvenile tips are lighter.
+    leaf_uv=getattr(m,"leaf_uv",None)
+    if leaf_uv is not None:
+        size*=.84
     u=direction.normalized()*size
     v=normal.cross(u).normalized()*size*rng.uniform(.75,1.16)
     n=u.cross(v).normalized()*size
     mid=len(m.p)
     m.p.extend([p+u*.325+n*.091,p,p+u-n*rng.uniform(.03,.17)])
     colour=rng.choice(palette or (SAGE if young else IVY))
+    if leaf_uv is not None:
+        # Unit length from petiole to tip. Keep the veins attached when
+        # leaves fold or when a strand is stretched to fit a high parapet.
+        colour="49_"+colour.split("_",1)[1]
+        leaf_uv.update({mid:(.325,0.),mid+1:(0.,0.),mid+2:(1.,0.)})
     for s in (-1,1):
         previous=mid+1
         for a,b,h in ((-.053,.206,.02),(-.042,.462,-.036),(.242,.364,.037),
                       (.337,.574,-.041),(.534,.257,.042),(.746,.157,-.018)):
             j=len(m.p)
+            if leaf_uv is not None:
+                leaf_uv[j]=(a,s*b)
             m.p.append(p+u*a+v*(s*b)+n*(h+rng.uniform(-.031,.037)))
             m.face((mid,previous,j),colour)
             previous=j
@@ -64,6 +74,7 @@ def vine(m,rng,points,out,length):
 
 
 def ivy(m,rng):
+    m.leaf_uv={}
     for s,runs in ((1,(1.07,.64,1.49,.93,.48,.34)),(-1,(.83,1.21,.58,.39,.8,.51))):
         bough=[V((-.029,0,0))]
         for j,drop in enumerate(runs):
@@ -173,9 +184,22 @@ def fallen(m,rng):
         ivy_leaf(m,rng,p,ray(a)+Z*rng.uniform(.03,.27),Z,rng.uniform(.046,.103),False,russet)
 
 
+def wall_ivy():
+    m=Carving()
+    ivy(m,Random(935))
+    obj=m.finish("WyndIvy")
+    mesh=obj.data
+    uv=mesh.uv_layers.new(name="Leaf")
+    for face in mesh.polygons:
+        if mesh.materials[face.material_index].name.startswith("49_"):
+            for k in face.loop_indices:
+                uv.data[k].uv=m.leaf_uv[mesh.loops[k].vertex_index]
+    return obj
+
+
 def build():
-    assets={}
-    for name,grow in (("WyndIvy",ivy),("WyndUrn",basin),("WyndTuft",tuft),("WyndLeaves",fallen)):
+    assets={"WyndIvy":[wall_ivy()]}
+    for name,grow in (("WyndUrn",basin),("WyndTuft",tuft),("WyndLeaves",fallen)):
         m=Carving()
         grow(m,Random(935))
         assets[name]=[m.finish(name)]

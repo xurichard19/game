@@ -29,6 +29,7 @@ private:
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> MistMaterial;
     UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> Lanterns;
     UPROPERTY() TArray<TObjectPtr<class URectLightComponent>> SkylightGaps;
+    UPROPERTY() TArray<TObjectPtr<class URectLightComponent>> CourtyardLight;
     UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> Sunbreaks;
     UPROPERTY() TObjectPtr<class UDirectionalLightComponent> Sun;
     UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Haze;

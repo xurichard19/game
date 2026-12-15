@@ -1,6 +1,6 @@
 # Greywater Vale concept art
 
-These four paintings set the visual direction for Blackthorn Project. Follow the [interactive map](Greywater-Gothic.html) in **Sightlines** mode or open the [full-size map](Greywater-Gothic.png). [Drag across fourteen matched views](Compare.html) to compare the current burgh with the previous lighting pass. Below, the original paintings sit above an earlier build and the current 1440p captures. Some of these older cameras were moved to follow the paintings. [Watch the four approaches in Unreal](../views/GreywaterWalk.mp4).
+These four paintings set the visual direction for Blackthorn Project. Follow the [interactive map](Greywater-Gothic.html) in **Sightlines** mode or open the [full-size map](Greywater-Gothic.png). [Drag across 24 matched views](Compare.html) to compare the latest changes across the vale. Choose an earlier lighting study where available. Below, the paintings sit above an older build and the current 1440p captures. Some older cameras moved to follow the paintings. [Watch the four approaches in Unreal](../views/GreywaterWalk.mp4).
 
 ## Under the bells
 

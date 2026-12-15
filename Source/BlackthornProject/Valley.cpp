@@ -88,6 +88,35 @@ namespace
                 Value=FMath::Min(Value,uint8(255.*Survey::Fade(-.6,2.91,Gap)));
             }
         }
+        // The two wheel ruts need a signed lateral coordinate. Interpolating
+        // the unsigned distance to a street edge flattens the centre of a
+        // diagonal track between the two-metre samples. Fade at forks so a
+        // change of direction cannot draw a rut across the adjoining road.
+        TArray<FVector2f> Tracks;
+        // A zero weight is still an earthen road at the turn. Only a
+        // negative value lets the burgh paving come through underneath.
+        Tracks.Init(FVector2f(0.f,-1.f),Size*Size);
+        for(const auto& Street:Survey::Streets())
+        {
+            if(Street.Type!=Survey::Cart) continue;
+            const V A=Street.A,B=Street.B;
+            const V Along=(B-A).GetSafeNormal2D(),Side=Z^Along;
+            const double Length=V::Dist2D(A,B);
+            auto Start=[](double U,double W){return Half+FMath::FloorToInt(.5*FMath::Min(U,W))-3;};
+            auto End=[](double U,double W){return Half+FMath::CeilToInt(.5*FMath::Max(U,W))+3;};
+            for(int I=Start(A.X,B.X);I<=End(A.X,B.X);++I)
+            for(int J=Start(A.Y,B.Y);J<=End(A.Y,B.Y);++J)
+            {
+                const V D=V(Axis[I],Axis[J],0.)-A;
+                const double U=D|Along,Across=D|Side;
+                const double EndGap=FMath::Min(U,Length-U);
+                if(EndGap< -Street.Half || FMath::Abs(Across)>5.) continue;
+                const double Weight=Survey::Fade(0.,5.,EndGap)*
+                    Survey::Fade(5.,Street.Half,FMath::Abs(Across));
+                auto& Track=Tracks[I*Size+J];
+                if(Weight>Track.Y) Track=FVector2f(Across,Weight);
+            }
+        }
         Batch Earth;
         for(int Row=0;Row<Size-1;)
         {
@@ -105,13 +134,18 @@ namespace
                     const V Normal((Map[A*Size+J]-Map[B*Size+J])/(Axis[B]-Axis[A]),
                         (Map[I*Size+C]-Map[I*Size+D])/(Axis[D]-Axis[C]),1.);
                     const bool Burgh=N>-249. && N<206. && FMath::Abs(E)<286.;
-                    const double Road=Survey::Court(N,E)?2.:Survey::Path(N,E)*(Burgh?2.:1.);
-                    const V Unit=Normal.GetSafeNormal();
+                    const auto& Track=Tracks[I*Size+J];
+                    const double Road=Survey::Court(N,E)?2.:Survey::Path(N,E)*(Burgh && Track.Y<0.?2.:1.);
+                    // Octahedral encoding on the upper hemisphere leaves
+                    // blue free for the offset in metres. UV0.x still rounds
+                    // to ground ID 47. Its fractional part is the rut weight.
+                    const V Oct=Normal/(FMath::Abs(Normal.X)+FMath::Abs(Normal.Y)+1.);
                     const auto Pack=[](double Value){return uint8(FMath::RoundToInt((Value+1.)*127.5));};
                     const double Shore=(N< -198. && H<10. && FMath::Abs(E)<100.)?
                         (1.-Survey::Fade(.03,1.19,H-Survey::Water(N)))*(1.-Survey::Fade(1.7,9.,Survey::RiverDistance(N,E))):0.;
-                    const FColor T(Pack(Unit.X),Pack(Unit.Y),Pack(Unit.Z),Exposure[I*Size+J]);
-                    const int32 Id=Earth.Push({N,E,H},Unit,T,47,Road-Shore);
+                    const FColor T(Pack(Oct.X),Pack(Oct.Y),Pack(Track.X*.2),Exposure[I*Size+J]);
+                    const int32 Id=Earth.Push({N,E,H},Normal.GetSafeNormal(),T,47,Road-Shore);
+                    Earth.UV[Id].X+=.375*FMath::Max(Track.Y,0.f);
                     if(I>Row&&J>Col) Earth.Indices.Append({Id-Cols-2,Id-Cols-1,Id,Id-Cols-2,Id,Id-1});
                 }
                 Earth.Submit(Owner,Surface,Solid,Solid,Solid);
@@ -137,7 +171,9 @@ namespace
                 const double U=2.*J/W-1., East=Centre+Width*U;
                 const double Ripple=.021*Survey::Noise(N,East,3.)+.044*Survey::Noise(N,East,8.);
                 const double Open=1.-Survey::Fade(.45,.99,FMath::Abs(U));
-                int Id=Ripples.Push(V(N,East,Survey::Water(N)+Ripple),Z,FColor(74,177*Open*Cover,0),22);
+                // Keep bridge shade independent of depth. Red above 127
+                // belongs to droplets, so the river uses only the low half.
+                int Id=Ripples.Push(V(N,East,Survey::Water(N)+Ripple),Z,FColor(127*Cover,255*Open,0),22);
                 if(I&&J) Ripples.Indices.Append({Id-W-2,Id-W-1,Id,Id-W-2,Id,Id-1});
             }
         }
@@ -173,7 +209,6 @@ namespace
         for(double Side:{-1.,1.})
         for(double N=-497.;N< -218.;N+=Bedload.FRandRange(.41f,1.28f))
         {
-            const double Water=Survey::Water(N);
             const double Line=Survey::Channel(N)+Side*Survey::Radius(N);
             const double Bend=Survey::Channel(N+1.)-Survey::Channel(N-1.);
             const V Cross(-.5*Bend,1.,0.);
@@ -183,6 +218,7 @@ namespace
             {
                 const double E=Line+Side*Bedload.FRandRange(.47f,J<3?3.4f:6.9f);
                 const double A=N+Bedload.FRandRange(-.42f,.42f);
+                const double Water=Survey::Water(A);
                 V Up;
                 const double H=Understory::FloorAt(A,E,&Up);
                 if(Up.Z<.80 || H<Water-.13 || H>Water+1.5 || Survey::RoadDistance(A,E)<.4)continue;
@@ -196,12 +232,17 @@ namespace
                 else if(!Walk && Thicket>-.09 && H<Water+.65)
                 {
                     const double Scale=Bedload.FRandRange(.46f,1.26f);
-                    Kit.Add(TEXT("ValeRush"),P,Bedload.FRandRange(0.f,360.f),V(Scale,Scale,Scale*(.89+.32*Thicket)));
+                    const auto Dir=FRotator(0.,Bedload.FRandRange(0.f,360.f),0.).Vector();
+                    Kit.Slope(TEXT("ValeRush"),P-Z*.019,FRotationMatrix::MakeFromZX(Up+Z,Dir).Rotator(),
+                              V(Scale,Scale,Scale*(.89+.32*Thicket)));
                 }
                 else if(!Walk && J==3 && Up.Z>.974 && Bedload.FRand()<.14)
                     Kit.Slope(TEXT("ValeDrift"),P-Z*.024,Along,V(Bedload.FRandRange(.7f,1.1f)));
                 else if(J==5 && H>Water+.15)
-                    Kit.Add(TEXT("WyndTuft"),P-Z*.03,Bedload.FRandRange(0,360),V(1.27));
+                {
+                    const auto Dir=FRotator(0.,Bedload.FRandRange(0,360),0.).Vector();
+                    Kit.Slope(TEXT("WyndTuft"),P-Z*.03,FRotationMatrix::MakeFromZX(Up,Dir).Rotator(),V(1.27));
+                }
             }
         }
         // Windthrow in the fir belt, lying along the local slope.
@@ -228,14 +269,35 @@ namespace
         {
             const double Waterline=Survey::Water(N);
             const double Bank=Survey::Channel(N)+D*Survey::Radius(N);
+            // A few shelves of exposed cobble, separated by stretches of
+            // open water. The stronger bars extend diagonally into the flow
+            // with smaller, flatter stones trailing downstream. Keep the
+            // centre of the river open at the mill, landings and both spans.
+            const double Deposit=Survey::Noise(N,83.*D,18.)+.48*Survey::Noise(31.*D,N,6.);
+            const double Bar=Survey::Fade(-.19,.31,Deposit);
+            auto Cobble=[&](FName Name,V Sample,double Yaw,V Scale)
+            {
+                if(Bar<.12 || FMath::Abs(Sample.X-Survey::FordNorth)<6.) return;
+                const double Reach=Survey::Radius(Sample.X);
+                const double Inset=(Bank-Sample.Y)*D;
+                const double Trail=N-Sample.X;
+                const double Width=Bar*FMath::Min(Reach*.69,10.);
+                const double Offset=FMath::Clamp(Width*(.51+.11*Trail)+Inset*.42,-.64,Reach*.74);
+                Sample.Y=Survey::Channel(Sample.X)+D*(Reach-Offset);
+                const double Wear=1.-Survey::Fade(.12,2.9,Trail);
+                Scale*=.48+.46*Bar+.31*Wear;
+                Scale.Z*=.63+.36*Wear;
+                Sample.Z=Survey::Water(Sample.X)-Scale.Z*(.74-.39*Bar);
+                Kit.Add(Name,Sample,Yaw,Scale);
+            };
             for(int I=0;I<4;++I)
             {
                 const double Size=R.FRandRange(.24f,1.46f);
                 const double Side=Bank+D*R.FRandRange(-5.6f,1.7f);
                 const bool Ford=FMath::Abs(N-Survey::FordNorth)<9.;
                 const double S=Ford?Size*.14:Size;
-                Kit.Add(Rock[R.RandRange(0,3)],V(N+R.FRandRange(-3,3),Side,Waterline-S*.48),
-                        R.FRandRange(-180,180),V(S,S*.92,S*R.FRandRange(.48f,1.07f)));
+                Cobble(Rock[R.RandRange(0,3)],V(N+R.FRandRange(-3,3),Side,0.),
+                       R.FRandRange(-180,180),V(S,S*.92,S*R.FRandRange(.48f,1.07f)));
             }
             if(N< -36.) continue;
             for(double Gap=4.;Gap<36.;Gap+=R.FRandRange(5.6,9.6))
@@ -338,9 +400,14 @@ void ValeTerrain(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* L
         const double Gap=Beach.FRandRange(-2.5,7.);
         const double E=Survey::Channel(N)+D*(Survey::Radius(N)+Gap);
         const double S=Beach.FRandRange(.034,.184)*(FMath::Abs(N-Survey::FordNorth)>6.&&I%7==0?4.8:1.);
-        const V P(N,E,Bed(N,E)-S*.22);
+        V Up;
+        const V P(N,E,Understory::FloorAt(N,E,&Up)-S*.22);
         if(Survey::RoadDistance(N,E)>.15 && P.Z>Survey::Water(N)-S)
-            Kit.Add(I%2?TEXT("MossRockD"):TEXT("MossRockB"),P,Beach.FRandRange(0,360),V(S,S*.79,S*.59));
+        {
+            const auto Dir=FRotator(0.,Beach.FRandRange(0,360),0.).Vector();
+            Kit.Slope(I%2?TEXT("MossRockD"):TEXT("MossRockB"),P,
+                      FRotationMatrix::MakeFromZX(Up,Dir).Rotator(),V(S,S*.79,S*.59));
+        }
     }
     Banks(Kit);
     River(Owner,Lit,Kit);

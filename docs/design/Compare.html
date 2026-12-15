@@ -24,6 +24,8 @@ body:has(#art:checked) .study figure:nth-child(2),body:has(#past:checked) .study
 article{max-width:min(100%,124vh);margin:1.4em auto 3em}
 article nav{border:0;padding:0;margin:0 0 12px;align-items:baseline}
 select{font:normal clamp(19px,2vw,28px) Georgia,serif;color:inherit;background:#151e1f;border:1px solid #48534e;padding:6px 36px 6px 12px;max-width:100%;cursor:pointer}
+#earlier{font:inherit;padding:6px 10px;margin-right:8px}
+article nav div{align-items:center}
 #split{display:block;position:relative;overflow:hidden;aspect-ratio:16/9;--cut:39%;isolation:isolate;background:#202527}
 #split img,#split input{position:absolute;inset:0;width:100%;height:100%;margin:0}
 #split input{cursor:ew-resize;opacity:0;touch-action:pan-y}
@@ -42,34 +44,50 @@ article footer{display:flex;justify-content:space-between;gap:.8em;flex-wrap:wra
 <article aria-label="Gothic streets and skyline">
   <nav aria-label="Location">
     <select id="scene" aria-label="Choose a view">
-      <option value="Door" data-new>Inn threshold</option>
       <option value="Wynd">High Wynd · Sunrise</option>
+      <option value="Door" data-new>Inn threshold</option>
       <option value="Tenement">High Wynd · Moonlight</option>
       <option value="WyndShop" data-new>High Wynd · Shopfronts</option>
       <option value="Gate" data-new>Blackthorn Castle · Gate</option>
+      <option value="Colonnade" data-latest>Castle ward · Ivy</option>
       <option value="Saint" data-new>St Orra’s · West front</option>
       <option value="Market">Market Bridge · Sunrise</option>
       <option value="Moon">Market Bridge · Moonlight</option>
       <option value="Quay">The quay</option>
+      <option value="MillRace" data-latest>Watermill</option>
       <option value="Forest">Fir Wood</option>
       <option value="SouthCroft">South Croft</option>
       <option value="Close">Vesper Close</option>
       <option value="Crown">Crown Stair</option>
+      <option value="CliffStair" data-latest>Crown Stair · Turrets</option>
       <option value="Ledge">The Ledge</option>
+      <option value="Arch" data-latest>High Arch</option>
+      <option value="Shore" data-latest>South Ford</option>
+      <option value="WestRidge" data-latest>West Ridge</option>
+      <option value="NorthPass" data-latest>North Pass</option>
+      <option value="EastFields" data-latest>Eastern fields</option>
+      <option value="FieldRun" data-latest>Croft chimneys</option>
+      <option value="Glen" data-latest>The glen</option>
     </select>
-    <div><label><input type="checkbox" id="earlier">Include earlier lighting pass</label>
-    <small>14 matched views · 1440p</small></div>
+    <div>
+      <select id="earlier" aria-label="Build on the left">
+        <option value="Bells">Before this pass</option>
+        <option value="Dawn">Previous lighting</option>
+        <option value="Prior">Early lighting</option>
+      </select>
+      <small>24 matched views · 1440p</small>
+    </div>
   </nav>
   <div id="split">
-    <img id="current" src="../views/ValeDoor.jpg" alt="Current inn threshold">
-    <img id="previous" class="older" src="../views/DawnDoor.jpg" alt="Previous inn threshold">
+    <img id="current" src="../views/ValeWynd.jpg" alt="Current High Wynd">
+    <img id="previous" class="older" src="../views/BellsWynd.jpg" alt="Previous High Wynd">
     <i aria-hidden="true"></i><small>Previous</small><small>Current</small>
     <input type="range" min="0" max="100" value="39" aria-label="Percentage showing the previous build">
   </div>
   <footer>
-    <a id="oldView" href="../views/DawnDoor.jpg">Previous frame</a>
+    <a id="oldView" href="../views/BellsWynd.jpg">Previous frame</a>
     <span>Drag the divider or use the arrow keys</span>
-    <a id="newView" href="../views/ValeDoor.jpg">Current frame</a>
+    <a id="newView" href="../views/ValeWynd.jpg">Current frame</a>
   </footer>
 </article>
 <script>
@@ -80,11 +98,12 @@ article footer{display:flex;justify-content:space-between;gap:.8em;flex-wrap:wra
   const arrival = window.location.hash.slice(1);
   if (arrival && Array.from(scene.options).some(option => option.value === arrival)) scene.value = arrival;
   function showPair() {
-    earlier.disabled = scene.selectedOptions[0].hasAttribute('data-new');
-    if (earlier.disabled) earlier.checked = false;
-    const stage = earlier.checked ? 'Prior' : 'Dawn';
-    earlier.parentElement.hidden = earlier.disabled;
-    split.querySelector('small').textContent = earlier.checked ? 'Earlier' : 'Previous';
+    const view = scene.selectedOptions[0];
+    earlier.options[1].disabled = view.hasAttribute('data-latest');
+    earlier.options[2].disabled = earlier.options[1].disabled || view.hasAttribute('data-new');
+    if (earlier.selectedOptions[0].disabled) earlier.value = 'Bells';
+    const stage = earlier.value;
+    split.querySelector('small').textContent = stage === 'Bells' ? 'Previous' : 'Earlier';
     for (const [image, link, prefix] of [['previous','oldView',stage], ['current','newView','Vale']]) {
       const photo = document.getElementById(image);
       photo.alt = scene.selectedOptions[0].text + ' · ' + image + ' build';
@@ -93,7 +112,17 @@ article footer{display:flex;justify-content:space-between;gap:.8em;flex-wrap:wra
   }
   function reveal() { split.style.setProperty('--cut', slider.value + '%'); }
   earlier.addEventListener('change', showPair);
-  scene.addEventListener('change', showPair);
+  scene.addEventListener('change', () => {
+    showPair();
+    window.location.hash = scene.value;
+  });
+  window.addEventListener('hashchange', () => {
+    const name = window.location.hash.slice(1) || 'Wynd';
+    if (Array.from(scene.options).some(option => option.value === name)) {
+      scene.value = name;
+      showPair();
+    }
+  });
   slider.addEventListener('input', reveal);
   showPair();
   reveal();
@@ -104,6 +133,13 @@ article footer{display:flex;justify-content:space-between;gap:.8em;flex-wrap:wra
   <figure><a href="../views/ValeDerrick.jpg"><img loading="lazy" src="../views/ValeDerrick.jpg" alt="Rope, tackle and skiff on the eastern quay"></a><figcaption>East landing</figcaption></figure>
   <figure><a href="../views/ValeDoor.jpg"><img loading="lazy" src="../views/ValeDoor.jpg" alt="A lantern above the inn door and weathered oak table"></a><figcaption>Inn threshold</figcaption></figure>
   <figure><a href="../views/ValePines.jpg"><img loading="lazy" src="../views/ValePines.jpg" alt="Bracken and grasses along the moonlit forest track"></a><figcaption>Fir Wood</figcaption></figure>
+</section>
+<h2>Beyond the burgh</h2>
+<section aria-label="Outlying paths and pastures">
+  <figure><a href="../views/ValeFieldRun.jpg"><img loading="lazy" src="../views/ValeFieldRun.jpg" alt="A thread of smoke above the crofts beside a bend in the road"></a><figcaption>The crofts</figcaption></figure>
+  <figure><a href="../views/ValeCroftRuts.jpg"><img loading="lazy" src="../views/ValeCroftRuts.jpg" alt="Sunlight on wet cart tracks through the grass"></a><figcaption>Cart road</figcaption></figure>
+  <figure><a href="../views/ValeShore.jpg"><img loading="lazy" src="../views/ValeShore.jpg" alt="Reeds and shingle along the ford"></a><figcaption>South Ford · <a href="../views/SouthFord.mp4">Watch the crossing</a></figcaption></figure>
+  <figure><a href="../views/ValeNorthPass.jpg"><img loading="lazy" src="../views/ValeNorthPass.jpg" alt="A break in the tree line above the vale"></a><figcaption>North Pass</figcaption></figure>
 </section>
 <h2>From painting to play</h2>
 <nav aria-label="Comparison">
