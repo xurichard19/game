@@ -104,11 +104,15 @@ $blender = "$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"
 
 The editor importer converts metres to centimetres and preserves triangle material slots, tint and UVs. Each tree gets four levels of detail. At runtime the estate groups repeated meshes into hierarchical instances and uses simplified collision for trunks and boulders. A standalone editor game waits for material compilation on startup to prevent unmasked foliage on a cold cache.
 
-### Inn table
+### Inn table and exterior
 
-To rebuild only the table, append `-- --supper-only` to the Blender workshop command. It writes `Supper.blend`, `Supper.btk`, `WyndTwill.png` and `OrchardSkin.png` under `Saved/Dev/Workshop`. Set `BLACKTHORN_MATERIALS=M_Supper,M_Glass` and `BLACKTHORN_MODELS=Supper` for the two Unreal commands. Reimport the twill and skin textures in the editor if their source patterns changed.
+To rebuild the archived supper table, append `-- --supper-only` to the Blender workshop command. It writes `Supper.blend`, `Supper.btk`, `WyndTwill.png` and `OrchardSkin.png` under `Saved/Dev/Workshop`. Set `BLACKTHORN_MATERIALS=M_Supper,M_Glass` and `BLACKTHORN_MODELS=Supper` for the two Unreal commands. Reimport the twill and skin textures in the editor if their source patterns changed.
 
 Blender settles the cloth and traces short rays to estimate how much light reaches each vertex. The BTK2 stream adds one visibility byte per vertex. Its RGB channels in Unreal store the finish, variation and visibility, with UV0 reserved for the surface pattern. The table and chairs share one material and three levels of detail. Neither the cloth solver nor the ray sampler runs during play.
+
+To rebuild the inn exterior alone, use `-- --inn-only` in Blender. The resulting `MoonInn.blend` includes the six installed meshes. The old table and crescent sign are separate assets and no longer appear on High Wynd. Set `BLACKTHORN_MATERIALS=M_Inn` and `BLACKTHORN_MODELS=MoonInn,InnDoor,InnGarden,InnRoof,InnStores,InnWalk` in the environment for the two Unreal commands. Clear those filters before a full rebuild.
+
+BTK3 extends BTK2 with a finish byte after each triangle's slot and RGB tint. The importer keeps the tint in vertex colour and the surface coordinates in UV0. UV1 carries the finish number and baked visibility. This lets the meshes share a single material while keeping differences between the stone, glazing and metal. The storefront uses simple collision shapes for the steps and objects at walking height.
 
 `Tools/Vesper.py` creates the open rose window, hanging crescent and shuttered casement with the same carving tools as the keep. The close reuses these models via the existing instance groups. Street coordinates are distances along and across a five percent slope. The road, thresholds, arrival marker and ground all use that local frame. Lanterns along the close have a short lighting radius and fade from 66 to 98 metres.
 
@@ -134,11 +138,13 @@ The inspection visits all six landmarks, checks the High Wynd map label, tests a
 
 For a repeatable rendering comparison, run the High Wynd benchmark separately. At frame 120 it starts timing a 360-frame nighttime pan. `WYND_BENCH` reports average wall time and the 95th and 99th percentile frame times in milliseconds. Substitute `-WyndStudy` for `-WyndBench` to take four quick stills of the lighting, inn and paving. For the Old Town benchmark use `-TownBench` and look for `TOWN_BENCH`.
 
-Use `-SupperBench` for the same test while standing at the table. The log label is `SUPPER_BENCH`. Use `-SupperStudy` for the normal player views at sunrise and night, followed by lower, narrower views of the table, fruit and candle. These flags only apply with `-DunInspect`.
+Use `-SupperBench` for the same test from the former table position. The log label is `SUPPER_BENCH`. Use `-SupperStudy` for the normal player views at sunrise and night, followed by lower, narrower views around the wash stand. The filenames for this test still match the old table captures. These flags only apply with `-DunInspect`.
+
+Use `-InnBench` for a pan facing the inn from across the lane. The log label is `INN_BENCH`. Use `-InnStudy` for fourteen fixed views of the exterior, including a raised inspection camera for the roof. Individual studies use different lens angles to frame the details.
 
 ```powershell
 & "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\BlackthornProject.uproject" -game -windowed -ResX=2560 -ResY=1440 -ForceRes -RenderOffscreen -DunInspect -WyndBench -NoVSync -NoSound -NoScreenMessages -UseFixedTimeStep -FPS=60 -unattended "-abslog=$PWD\Saved\Logs\Bench.log"
-Select-String -Path .\Saved\Logs\Bench.log -Pattern 'WYND_BENCH|TOWN_BENCH|SUPPER_BENCH'
+Select-String -Path .\Saved\Logs\Bench.log -Pattern 'WYND_BENCH|TOWN_BENCH|SUPPER_BENCH|INN_BENCH'
 ```
 
 For a fast collision test, use the engine path from the README and run this without rendering. The last check holds sprint and forward for the length of the staircase. Look for `BLACKTHORN_FLIGHT PASS` after the character has reached the valley floor.

@@ -1,8 +1,20 @@
 # Blackthorn Project
 
-## Current build 0.8
+## Current build 0.9.1
 
-At the inn, walk up to the table and look down between the chairs. Compare the [old table](views/Table-v07.png) with the [new table](views/Table.png) from the same low camera. The [player view](views/TablePlay.png) uses the normal height and field of view. The [fruit detail](views/Orchard.png) uses a closer inspection lens.
+Press **V** and turn left. The inn is now an unmarked house with an iron drawbolt, timber shutters and a single lamp. Inspect the [doorway](views/YardDoor.jpg), [woodpile](views/YardWood.jpg), [wash stand](views/YardBench.jpg) and [supplies](views/YardStores.jpg). The door remains shut.
+
+Compare [the old inn](views/InnEntrance.png) with [the house at night](views/YardEntrance.jpg) and [at sunrise](views/YardDay.jpg) from the same position. These review shots use a wider lens than the default player view. On the [way back](views/YardReturn.jpg), look for the iron latch on the [shuttered window](views/YardWindow.jpg).
+
+## The Moon in 0.9
+
+The previous inn had [planters](views/InnGarden.jpg), [carved doors](views/InnDoor.jpg), a [hanging crescent](views/InnSign.jpg) below the [upper bay](views/InnBay.jpg) and a [delivery corner](views/InnStores.jpg) by the [leaded window](views/InnWindow.jpg).
+
+Compare [the previous frontage](views/InnFront-v08.jpg) with [the new frontage](views/InnFront.jpg) from the same spot. The [roof inspection](views/InnRoof.jpg) uses a raised camera over the opposite terrace.
+
+## Inn table in 0.8
+
+The supper table is available as a separate asset. Compare the [old table](views/Table-v07.png) with the [new table](views/Table.png) from the same low camera. The [player view](views/TablePlay.png) uses the normal height and field of view. The [fruit detail](views/Orchard.png) uses a closer inspection lens.
 
 ## High Wynd in 0.7
 
@@ -20,7 +32,7 @@ The castle uses custom Blender stonework, tracery, ornaments and lamps. Scanned 
 
 | Key | View | Check |
 | --- | --- | --- |
-| V | [High Wynd at sunrise](views/HighWynd.png), [moonlight](views/HighWyndNight.png) and [the inn](views/MoonInn.png) | Walk through the arch. Turn right at the far steps and double back up the stairs. Check the view from the bridge. |
+| V | [High Wynd at sunrise](views/HighWynd-v091.jpg), [moonlight](views/HighWyndNight-v091.jpg) and [the inn](views/MoonInn.png) | Walk through the arch. Turn right at the far steps and double back up the stairs. Check the view from the bridge. |
 | C | [Crown at night](views/CrownNight.png) and [gallery at sunrise](views/Gallery.png) | Walk around all four turrets. Check parapet height, rain on the paving and visibility of the roofs below. |
 | F | [Fir Wood](views/Forest.png) and [moonlit wood](views/ForestNight.png) | Walk uphill past the nearest trunks. Look for flat branch edges or distant foliage changing abruptly. |
 | T | [Vesper Close by night](views/OldTown.png) and [sunrise](views/Vesper.png) | Walk under the rose window toward the [chapter house](views/ChapterHouse.png). Check sight lines, stalls and thresholds. |
@@ -37,6 +49,14 @@ Each street test uses the same [360-frame night pan](architecture.md#checks-for-
 | 0.7 | 10.08 ms | 11.69 ms | 13.84 ms | 1.966 s | 10.25 s |
 | 0.8 street | 9.96 ms | 11.41 ms | 11.80 ms | 1.928 s | 9.91 s |
 | 0.8 table | 6.16 ms | 6.82 ms | 48.22 ms | 1.882 s | 9.73 s |
+| 0.8 street repeat | 9.88 ms | 11.50 ms | 12.53 ms | 1.975 s | 10.21 s |
+| 0.9 street | 10.35 ms | 11.70 ms | 12.50 ms | 1.898 s | 9.55 s |
+| 0.8 inn | 6.71 ms | 7.93 ms | 8.12 ms | 2.099 s | 10.44 s |
+| 0.9 inn | 7.07 ms | 8.17 ms | 8.46 ms | 1.949 s | 9.97 s |
+| 0.9.1 street | 9.98 ms | 11.31 ms | 11.56 ms | 1.940 s | 10.24 s |
+| 0.9.1 inn | 6.89 ms | 7.85 ms | 8.33 ms | 1.955 s | 10.04 s |
+
+For the 0.9 comparison, we recorded fresh 0.8 results for both cameras before replacing the inn assets. The street pan took an extra 0.47 ms per frame on average. The pan facing the inn from across the lane took an extra 0.36 ms. The new exterior adds 4.75 MB to the Unreal assets on disk.
 
 The table test showed occasional long frames. A repeat run measured 6.21 ms on average and 49.99 ms at the 99th percentile. The street pan did not show that spike. Unreal's CSV profiler traced the long frames to waits on the render thread. With the simulation running in real time and a 100 fps cap, the table pan measured 10.00 ms on average, 10.08 ms at the 95th percentile and 10.12 ms at the 99th. This last run changed both timing settings for the test only. The game's defaults are unchanged.
 

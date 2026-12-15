@@ -62,6 +62,15 @@ def crescent(m):
         for i in range(16):
             m.face((start+16+side,start+i,start+(i+1)%16),LEAF if (i+side)%2 else GOLD)
     m.tube(outline,.008,GOLD,5,True)
+    # Tiny gilded beads pick up the lamp along the dark rim. A cut cabochon
+    # is set into both faces of the compass so the return walk has a highlight.
+    for x in (-1,1):
+        for i in range(23):
+            _,y,z=arc((i-11)/14.,.989)
+            m.tube([(x*d,y,z) for d in (.023,.039,.043)],[.012,.011,.006],LEAF,7,axis=(0,1,0))
+        m.rosette(x*.083,-.278,.05,.042,0,SHADE,.17,28)
+        m.tube([(x*d,-.278,.05) for d in (.057,.084,.098)],[.042,.036,.022],
+               "35_29_109_104",12,axis=(0,1,0))
 
 
 def banner(m):

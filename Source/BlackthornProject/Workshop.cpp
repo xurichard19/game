@@ -24,14 +24,16 @@ void Masonry::FWorkshop::Submit(AActor* Owner)
         Parts->SetGenerateOverlapEvents(false);
         Parts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Parts->SetStaticMesh(Mesh);
-        if(Name==TEXT("Supper")) Parts->SetCastContactShadow(false);
+        if(Name==TEXT("Supper") || Name.StartsWith(TEXT("Inn")) || Name==TEXT("MoonInn"))
+            Parts->SetCastContactShadow(false);
         if(Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge")))
             Parts->SetCullDistances(6500,10300);
         else if(Name.StartsWith(TEXT("MossRock")))
             Parts->SetCullDistances(26000,42500);
         else if(Name==TEXT("WyndTuft") || Name==TEXT("WyndLeaves"))
             Parts->SetCullDistances(2400,3600);
-        else if(Name==TEXT("WyndIvy") || Name==TEXT("WyndUrn") || Name==TEXT("Supper"))
+        else if(Name==TEXT("WyndIvy") || Name==TEXT("WyndUrn") || Name==TEXT("Supper") ||
+                Name==TEXT("InnGarden") || Name==TEXT("InnStores"))
             Parts->SetCullDistances(7300,9700);
         else if(Name==TEXT("WyndLantern") || Name==TEXT("WyndPost") || Name==TEXT("WyndRail"))
             Parts->SetCullDistances(12000,16800);
@@ -63,10 +65,12 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     FMemoryReader File(Buffer);
     uint32 Magic=0,Points=0,Faces=0,Slots=0;
     File << Magic << Points << Faces << Slots;
-    // BTK2 adds a single occlusion byte per point after the position array.
-    const bool HasLight=Magic==0x324b5442;
+    // BTK2 stores visibility per point. BTK3 adds a finish byte per face so
+    // a whole facade can share one slot without losing its full colour tint.
+    const bool HasFinish=Magic==0x334b5442;
+    const bool HasLight=HasFinish || Magic==0x324b5442;
     if((Magic!=0x314b5442 && !HasLight) || !Points || !Faces || !Slots || Slots>32 ||
-        16LL+Slots*32LL+Points*(HasLight?13LL:12LL)+Faces*40LL!=Buffer.Num()) return false;
+        16LL+Slots*32LL+Points*(HasLight?13LL:12LL)+Faces*(HasFinish?41LL:40LL)!=Buffer.Num()) return false;
     FString Name=FPaths::GetBaseFilename(Filename);
     FString PackageName=TEXT("/Game/Workshop/")+Name;
     UPackage* Package=CreatePackage(*PackageName);
@@ -88,7 +92,7 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     Attr.Register();
     auto Positions=Attr.GetVertexPositions();
     auto UVs=Attr.GetVertexInstanceUVs();
-    UVs.SetNumChannels(1);
+    UVs.SetNumChannels(HasFinish?2:1);
     auto Colors=Attr.GetVertexInstanceColors();
     auto SlotLabels=Attr.GetPolygonGroupMaterialSlotNames();
     TArray<FPolygonGroupID> Groups;
@@ -121,6 +125,8 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     {
         uint8 Slot,R,G,B;
         File << Slot << R << G << B;
+        uint8 Finish=0;
+        if(HasFinish) File << Finish;
         if(Slot>=Slots) return false;
         FVertexInstanceID Instances[3];
         for(int C=0;C<3;C++)
@@ -133,7 +139,13 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             Instances[C]=Id;
             // The mesh builder encodes RGB as sRGB. Invert that step here
             // for BTK2's three data bytes, keeping old BTK1 tints unchanged.
-            if (HasLight)
+            if(HasFinish)
+            {
+                const FLinearColor Tint=FLinearColor::FromSRGBColor(FColor(R,G,B));
+                Colors[Id]=FVector4f(Tint.R,Tint.G,Tint.B,1.f);
+                UVs.Set(Id,1,FVector2f(Finish,Light[Index]/255.f));
+            }
+            else if (HasLight)
             {
                 const FLinearColor Data=FLinearColor::FromSRGBColor(FColor(R,G,Light[Index]));
                 Colors[Id]=FVector4f(Data.R,Data.G,Data.B,1.f);
@@ -153,12 +165,14 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         Src.BuildSettings.bRecomputeNormals=true;
         Src.BuildSettings.bRecomputeTangents=true;
         Src.BuildSettings.bUseMikkTSpace=HasLight;
+        Src.BuildSettings.bComputeWeightedNormals=HasFinish;
         Src.BuildSettings.bGenerateLightmapUVs=false;
         Src.BuildSettings.bRemoveDegenerates=true;
         Src.BuildSettings.bUseFullPrecisionUVs=true;
         Src.ReductionSettings.BaseLODModel=0;
         Src.ReductionSettings.PercentTriangles=I==0?1.f:(I==1?.48f:(I==2?(Pine?.17f:.19f):.057f));
         Src.ScreenSize.Default=I==0?1.f:(I==1?(Pine?.36f:(Small?.065f:.18f)):(I==2?(Pine?.155f:.035f):.055f));
+        if(HasFinish && I>0) Src.ScreenSize.Default=I==1?.46f:.16f;
     }
     Mesh->CreateMeshDescription(0,MoveTemp(Desc));
     Mesh->CommitMeshDescription(0);

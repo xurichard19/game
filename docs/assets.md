@@ -26,19 +26,23 @@ The [download script](../Tools/DownloadScans.ps1) saves missing JPEGs to `Saved/
 
 ## Forest and village sources
 
-The forest, village and cliff materials bring the total to 43 imported textures in `Content/Scans`, including the branch texture rendered in Blender. The [model workflow](architecture.md#rebuilding-the-blender-models) combines scans and original geometry into 37 Unreal models in `Content/Workshop`. The rose window, shutters and moon sign in Vesper Close are original Blender pieces.
+The forest, village and cliff materials bring the total to 43 imported textures in `Content/Scans`, including the branch texture rendered in Blender. The [model workflow](architecture.md#rebuilding-the-blender-models) combines scans and original geometry into 42 Unreal models in `Content/Workshop`. The rose window, shutters and moon sign in Vesper Close are original Blender pieces.
 
-High Wynd uses twelve original models. `Tools/Workshop.py` runs the following Blender scripts during asset preparation.
+High Wynd uses fifteen original models. Two more, the crescent sign and supper table, remain available for reuse. `Tools/Workshop.py` runs the following Blender scripts during asset preparation.
 
 | Script | Models | Use |
 | --- | --- | --- |
-| [MoonInn.py](../Tools/MoonInn.py) | `MoonInn`, `Supper` | Inn frontage and outdoor table setting |
+| [MoonInn.py](../Tools/MoonInn.py) and [InnBay.py](../Tools/InnBay.py) | `MoonInn`, `Supper`, `InnWalk` | Stonework, oriel, shutters, lantern, paving, wash stand and archived table |
+| [InnDoor.py](../Tools/InnDoor.py) and [InnRoof.py](../Tools/InnRoof.py) | `InnDoor`, `InnRoof` | Studded plank doors, iron hardware, attic and slate roof |
+| [InnGarden.py](../Tools/InnGarden.py) and [InnStores.py](../Tools/InnStores.py) | `InnGarden`, `InnStores` | Firewood, kindling pail, oak cask, hemp coil and tied sack |
 | [Finery.py](../Tools/Finery.py) | `Crescent`, `Banner` | Tavern sign and Blackthorn standard |
 | [WyndArch.py](../Tools/WyndArch.py) | `WyndArch`, `WyndRail` | Vaulted crossing and stone balustrade |
 | [WyndMasonry.py](../Tools/WyndMasonry.py) | `WyndPost`, `WyndLantern` | Pierced brass lantern and carved stone post |
 | [WyndGarden.py](../Tools/WyndGarden.py) | `WyndIvy`, `WyndUrn`, `WyndTuft`, `WyndLeaves` | Ivy, heather, urn, gutter flowers and fallen leaves |
 
-The inn table uses original geometry from [SupperLinen.py](../Tools/SupperLinen.py), [SupperSilver.py](../Tools/SupperSilver.py) and [SupperOrchard.py](../Tools/SupperOrchard.py). Blender generates a 1024 x 1024 wool repeat and a 1024 x 512 mask for the blush, pores and roughness of apple skin. The chairs reuse the existing Poly Haven oak maps. [M_Supper.hlsl](../Tools/M_Supper.hlsl) supplies the finishes, including the cobalt pattern on the plate.
+The archived inn table uses original geometry from [SupperLinen.py](../Tools/SupperLinen.py), [SupperSilver.py](../Tools/SupperSilver.py) and [SupperOrchard.py](../Tools/SupperOrchard.py). Blender generates a 1024 x 1024 wool repeat and a 1024 x 512 mask for the blush, pores and roughness of apple skin. The chairs reuse the existing Poly Haven oak maps. [M_Supper.hlsl](../Tools/M_Supper.hlsl) supplies the finishes, including the cobalt pattern on the plate.
+
+The rest of the inn shares [M_Inn.hlsl](../Tools/M_Inn.hlsl). The wood, plaster, rock and lichen maps come from the existing scans. Blender calculates grain direction per timber and bakes the occlusion around the carvings. The roof, forecourt and props each have three levels of detail.
 
 The following scans and surfaces are [CC0 assets from Poly Haven](https://polyhaven.com/license). The counts describe the source models before processing for Unreal.
 

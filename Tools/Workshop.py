@@ -87,11 +87,12 @@ def natural(scene,prefix,slot,width):
         result[name]=[o]
     return result
 
-def visibility(mesh):
-    """Bake near-field occlusion into a byte per vertex for small still lifes."""
+def visibility(mesh,inn=False):
+    """Bake near-field occlusion into a byte per vertex, once at export."""
     from mathutils.bvhtree import BVHTree
     from math import sqrt
-    count=48
+    count=20 if inn else 48
+    reach=.19 if inn else .085
     samples=[]
     for i in range(count):
         a=i*2.39996323
@@ -107,11 +108,11 @@ def visibility(mesh):
         basis=v.normal.to_track_quat('Z','Y').to_matrix()
         cover=0.
         for ray in samples:
-            hit=tree.ray_cast(start,basis @ ray,.085)[3]
+            hit=tree.ray_cast(start,basis @ ray,reach)[3]
             if hit is not None:
-                cover+=(1.-hit/.085)**2
+                cover+=(1.-hit/reach)**2
         ambient=1.-cover/count
-        if v.normal.z>.67 and .76<v.co.z<.82:
+        if not inn and v.normal.z>.67 and .76<v.co.z<.82:
             blocked=0.
             for target in area:
                 d=tree.ray_cast(start,(target-start).normalized(),.16)[3]
@@ -120,11 +121,56 @@ def visibility(mesh):
         yield round(255*ambient)
 
 
+def charts(mesh):
+    """Orient planks with each joined timber's long axis. Coordinates in metres."""
+    import bmesh
+    bm=bmesh.new()
+    bm.from_mesh(mesh)
+    uv=bm.loops.layers.uv.new("Surface")
+    kinds=[int(m.name.split('_')[0]) for m in mesh.materials]
+    # Group the boards before projection so grain never rotates midway down a post.
+    for face in bm.faces:
+        if face.tag or kinds[face.material_index]!=33: continue
+        face.tag=True
+        part=[face]
+        for f in part:
+            for edge in f.edges:
+                for g in edge.link_faces:
+                    if not g.tag and g.material_index==face.material_index:
+                        part.append(g)
+                        g.tag=True
+        points=[v.co for f in part for v in f.verts]
+        span=[max(p[i] for p in points)-min(p[i] for p in points) for i in range(3)]
+        grain=span.index(max(span))
+        for f in part:
+            f.smooth=True
+            project(f,uv,grain)
+    for f in bm.faces:
+        if not f.tag:
+            f.smooth=True
+            project(f,uv)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+
+def project(face,uv,grain=None):
+    n=face.normal
+    i,j=(0,1) if abs(n.z)>.707 else ((1,2) if abs(n.x)>abs(n.y) else (0,2))
+    if j==grain: i,j=j,i
+    for loop in face.loops:
+        p=loop.vert.co
+        loop[uv].uv=(p[i],p[j])
+
+
 def export(name,objects):
     # Stream geometry directly to Unreal's editor module. Keep face material IDs
     # and tint intact without relying on the FBX importer to guess axis or units.
     positions,indices,light=bytearray(),bytearray(),bytearray()
     slots=[]
+    inn=name=="MoonInn" or name=="Crescent" or name.startswith("Inn")
+    if inn:
+        for original in objects: charts(original.data)
     bpy.context.view_layer.update()
     graph=bpy.context.evaluated_depsgraph_get()
     for original in objects:
@@ -132,8 +178,8 @@ def export(name,objects):
         mesh=obj.to_mesh()
         mesh.transform(obj.matrix_world)
         mesh.calc_loop_triangles()
-        if name=="Supper":
-            light.extend(visibility(mesh))
+        if name=="Supper" or inn:
+            light.extend(visibility(mesh,inn))
         offset=len(positions)//12
         for vertex in mesh.vertices:
             positions.extend(struct.pack("<3f",*vertex.co))
@@ -149,27 +195,39 @@ def export(name,objects):
             if match:
                 code,r,g,b=map(int,match.groups())
                 slot="Moor"
-                if light:
+                if inn:
+                    slot="Inn"
+                elif light:
                     slot="Supper"
                     r,g,b=code,r,255
             if slot not in slots: slots.append(slot)
             indices.extend(struct.pack("<4B",slots.index(slot),r,g,b))
+            if inn: indices.append(code)
             for corner in reversed(face.loops):
                 k=mesh.loops[corner].vertex_index
                 if slot=="Moor": u,v=code,0.
                 else:
                     u,v=uv.data[corner].uv
-                    if slot!="Supper": v=1.-v
+                    if not light: v=1.-v
                 indices.extend(struct.pack("<Iff",offset+k,u,v))
         obj.to_mesh_clear()
     assert len(positions) and len(indices)
+    faces=len(indices)//(41 if inn else 40)
+    magic=0x334b5442 if inn else (0x324b5442 if light else 0x314b5442)
     with (OUT/(name+".btk")).open("wb") as stream:
-        stream.write(struct.pack("<4I",0x324b5442 if light else 0x314b5442,len(positions)//12,len(indices)//40,len(slots)))
+        stream.write(struct.pack("<4I",magic,len(positions)//12,faces,len(slots)))
         for label in slots: stream.write(struct.pack("<32s",label.encode("ascii")))
         stream.write(positions)
         stream.write(light)
         stream.write(indices)
-    print("MODEL",name,len(indices)//40,slots,flush=True)
+    print("MODEL",name,faces,slots,flush=True)
+
+if "--inn-only" in sys.argv:
+    inn=MoonInn.inn()
+    for name,objects in inn.items():
+        export(name,objects)
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"MoonInn.blend"),compress=True)
+    sys.exit(0)
 
 SupperLinen.twill(OUT/"WyndTwill.png")
 SupperOrchard.skin(OUT/"OrchardSkin.png")

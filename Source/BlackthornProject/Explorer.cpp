@@ -704,6 +704,51 @@ void ARoamController::Inspect()
     static const bool Study=FParse::Param(FCommandLine::Get(),TEXT("WyndStudy"));
     static const bool Supper=FParse::Param(FCommandLine::Get(),TEXT("SupperStudy"));
     static const bool SupperBench=FParse::Param(FCommandLine::Get(),TEXT("SupperBench"));
+    static const bool InnStudy=FParse::Param(FCommandLine::Get(),TEXT("InnStudy"));
+    static const bool InnBench=FParse::Param(FCommandLine::Get(),TEXT("InnBench"));
+    if (InnStudy || InnBench)
+    {
+        // Measurements along the lane, across to the terrace and above the
+        // walking surface. The first view doubles as the benchmark starting point.
+        struct FView { const TCHAR* File; double Along,Across,Pitch,Yaw,Field,Height; };
+        static constexpr FView Shots[]={
+            {TEXT("InnFront"),4.72,1.74,5.,-72.,85.,77.},
+            {TEXT("InnDoor"),3.48,-.65,-7.,-76.,65.,77.},
+            {TEXT("InnKnocker"),4.16,-1.72,-20.,-97.,47.,77.},
+            {TEXT("InnWood"),1.75,-.471,-28.5,-72.,63.,77.},
+            {TEXT("InnWindow"),7.35,-.72,-7.,-62.,70.,77.},
+            {TEXT("InnStores"),10.21,-.765,-29.,-79.,67.,77.},
+            {TEXT("InnReturn"),12.5,.26,3.5,-153.,69.,77.},
+            {TEXT("InnBench"),6.49,-1.24,-31.,-90.,69.,77.},
+            {TEXT("InnBay"),7.92,1.57,41.,-102.,86.,77.},
+            {TEXT("InnRoof"),8.42,6.,28.,-99.,81.,673.},
+            {TEXT("InnEntrance"),1.85,1.63,4.,-61.,82.,77.},
+            {TEXT("InnSteps"),1.44,.15,2.,-51.,70.,77.},
+            {TEXT("InnClose"),1.44,1.85,1.5,-57.,82.,77.},
+            {TEXT("InnDay"),1.85,1.63,4.,-61.,82.,77.}
+        };
+        if(Frame==1) { bMinimap=false; SetLighting(true); }
+        const int32 Index=(Frame-16)/44;
+        if(Frame>=16 && (Frame-16)%44==0 && (InnStudy || Index==0))
+        {
+            if(Index>=UE_ARRAY_COUNT(Shots)) { FPlatformMisc::RequestExit(false); return; }
+            const auto& S=Shots[Index];
+            const auto P=Survey::WyndBase+Survey::WyndForward*S.Along+Survey::WyndRight*S.Across;
+            if(!FinishTravel((P+FVector(0,0,S.Across>3.?1.95:1.16))*Survey::WorldScale,
+                             FRotator(S.Pitch,Survey::WyndYaw+S.Yaw,0.)))
+                FPlatformMisc::RequestExitWithStatus(false,1);
+            auto* Lens=GetPawn()->FindComponentByClass<UCameraComponent>();
+            Lens->SetRelativeLocation(FVector(0.,0.,S.Height));
+            Lens->SetFieldOfView(S.Field);
+            if(Index+1==UE_ARRAY_COUNT(Shots)) SetLighting(false);
+        }
+        if(InnStudy)
+        {
+            if(Frame>=16 && (Frame-16)%44==40 && Index<UE_ARRAY_COUNT(Shots))
+                FScreenshotRequest::RequestScreenshot(FString(Shots[Index].File)+TEXT(".png"),false,false);
+            return;
+        }
+    }
     const FRotator TableView(-38.,Survey::WyndYaw-90.,0.);
     if ((Supper || SupperBench) && Frame==16)
     {
@@ -753,11 +798,11 @@ void ARoamController::Inspect()
         if (Frame==226) FPlatformMisc::RequestExit(false);
         return;
     }
-    if (TownBench || WyndBench || SupperBench)
+    if (TownBench || WyndBench || SupperBench || InnBench)
     {
         static double Start, Previous, Samples[360];
         if (Frame==1) { SetLighting(true); bMinimap=false; }
-        if (Frame==20 && !SupperBench && !JumpToLandmark(WyndBench?ELandmark::Wynd:ELandmark::Town)) FPlatformMisc::RequestExitWithStatus(false,1);
+        if (Frame==20 && (TownBench || WyndBench) && !JumpToLandmark(WyndBench?ELandmark::Wynd:ELandmark::Town)) FPlatformMisc::RequestExitWithStatus(false,1);
         if (Frame>=120)
         {
             const double Now=FPlatformTime::Seconds();
@@ -765,13 +810,14 @@ void ARoamController::Inspect()
             else Samples[Frame-121]=1000.*(Now-Previous);
             Previous=Now;
             FRotator View=SupperBench?TableView:(WyndBench?Survey::WyndView():FRotator(9.,77.,0.));
+            if(InnBench) View=FRotator(5.,Survey::WyndYaw-72.,0.);
             View.Yaw+=22.*FMath::Sin((Frame-120)*UE_DOUBLE_PI/180.);
             SetControlRotation(View);
             if (Frame==480)
             {
                 Algo::Sort(Samples);
                 UE_LOG(LogTemp,Display,TEXT("%s_BENCH %.2f ms/frame p95=%.2f p99=%.2f"),
-                    SupperBench?TEXT("SUPPER"):(WyndBench?TEXT("WYND"):TEXT("TOWN")),
+                    InnBench?TEXT("INN"):SupperBench?TEXT("SUPPER"):(WyndBench?TEXT("WYND"):TEXT("TOWN")),
                     (Now-Start)*1000./360.,Samples[341],Samples[356]);
                 FPlatformMisc::RequestExit(false);
             }

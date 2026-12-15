@@ -2,11 +2,11 @@
 
 A first-person walk across one square kilometre of deserted castle grounds in a fictional Scottish landscape. Start beside the inn on High Wynd. Follow the wet cobbles through the Gothic arch, then turn back up the staircase on the valley side for the [view from the bridge](docs/views/Bridge.png).
 
-![The approach to the arch on High Wynd](docs/views/HighWyndNight.png)
+![A quiet house on High Wynd](docs/views/YardClose.png)
 
-Walk to the left of the arch to inspect the [cloth, fruit and pewter](docs/views/TablePlay.png) outside the inn. The [candlelit table](docs/views/Supper.png) shows the same scene from a lower camera.
+Turn left at the starting point. Beside the [iron-bound doors](docs/views/YardDoor.jpg), someone has stacked [split wood](docs/views/YardWood.jpg) under a low shelter. An earthenware basin sits on the [wash stand](docs/views/YardBench.jpg). A tied sack leans against the [cask by the drain](docs/views/YardStores.jpg).
 
-Press **V** to return to the inn, **N** for the night view above and **H** to hide the minimap. See [High Wynd at sunrise](docs/views/HighWynd.png) or take a closer look at the [inn](docs/views/MoonInn.png). Press **T** to explore the market lane leading to the [chapter house](docs/views/ChapterHouse.png). Press **B** for the stair 134 metres above the valley.
+Press **V** to return to the inn, **N** for the night view above and **H** to hide the minimap. See the [same doorway at sunrise](docs/views/YardDay.jpg) or [look along the street](docs/views/MoonInn.png). Press **T** to explore the market lane leading to the [chapter house](docs/views/ChapterHouse.png). Press **B** for the stair 134 metres above the valley.
 
 [The Crown](docs/views/Crown.png) · [Rooftop walk](docs/views/Gallery.png) · [Fir Wood](docs/views/Forest.png) · [Old Town](docs/views/OldTown.png) · [Gatehouse](docs/views/Portal.png) · [Map](docs/views/Chart.png) · [Settings](docs/views/Settings.png)
 

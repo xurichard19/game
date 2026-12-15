@@ -1,7 +1,6 @@
 #include "Masonry.h"
 #include "Workshop.h"
 #include "Components/PointLightComponent.h"
-#include "Components/RectLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/PostProcessComponent.h"
@@ -28,13 +27,12 @@ namespace Masonry
             Batch Hard, Ornament, Glasswork, Guard;
             FRandomStream Seed{1624};
 
-            // A short-range cone casts the silhouettes of the sign, chairs and
+            // A short-range cone casts the silhouettes of the ironwork and
             // tracery. Only the two primary lanterns need shadow maps.
-            enum class ESource { Lantern, Wick, Inn };
+            enum class ESource { Lantern, Inn, Sky };
             void Light(V Point,float Power,float Radius,V Aim=V::ZeroVector,ESource Source=ESource::Lantern)
             {
                 const bool Focus=!Aim.IsZero();
-                const bool Candle=Source==ESource::Wick;
                 UPointLightComponent* L;
                 if(Focus)
                 {
@@ -55,24 +53,21 @@ namespace Masonry
                 L->SetRelativeLocation(Point*100.);
                 L->SetIntensityUnits(ELightUnits::Lumens);
                 L->SetIntensity(Power);
-                L->SetLightColor(FLinearColor(1.f,.505f,.132f),false);
-                L->SetSourceRadius(Candle?1.05f:(Focus?6.f:13.f));
-                if(Candle)
-                {
-                    L->SetLightColor(FLinearColor(1.f,.412f,.114f),false);
-                    L->SetSpecularScale(.43f);
-                }
+                const bool Sky=Source==ESource::Sky;
+                L->SetLightColor(Sky ? FLinearColor(.46f,.64f,.89f) : FLinearColor(1.f,.505f,.132f),false);
+                L->SetSourceRadius(Sky?90.f:(Focus?6.f:13.f));
+                if(Sky) L->SetSpecularScale(.31f);
                 L->SetAttenuationRadius(Radius*100.);
                 L->SetCastShadows(Focus);
                 L->SetMaxDrawDistance(Focus?4700.f:8700.f);
                 L->SetMaxDistanceFadeRange(1850.f);
-                L->SetVolumetricScatteringIntensity(.44f);
+                L->SetVolumetricScatteringIntensity(Sky?0.f:.44f);
                 L->RegisterComponent();
             }
-            void Lantern(V P,double Scale,float Lumens)
+            void Lantern(V P,double Scale,float Lumens,bool BuiltIn=false)
             {
                 const double Size=Scale*2.37;
-                Kit.Add(TEXT("WyndLantern"),P,0.,V(Size));
+                if(!BuiltIn) Kit.Add(TEXT("WyndLantern"),P,0.,V(Size));
                 const int32 Base=Glasswork.Pos.Num();
                 Glasswork.Rod(P+Z*(.066*Size),P+Z*(.36*Size),.096*Size,.107*Size,Honey,37,8);
                 for(int32 J=Base;J<Glasswork.Pos.Num();J++)
@@ -149,72 +144,40 @@ namespace Masonry
             void Inn()
             {
                 const V Wall=At(6.4,-3.1,.107);
-                Hard.Block(Wall-R*4.04-Z*1.1,D*5.01,R*4.,12.47,Grey,Ashlar);
+                Hard.Block(Wall-R*4.04-Z*1.1,D*5.01,R*4.,11.9,Grey,Ashlar);
                 Plots.Add({Wall-R*4.,R,5.,4.});
-                Kit.Add(TEXT("MoonInn"),Wall,WyndYaw+90.);
-                V Sign=Wall+D*.44+R*1.277+Z*3.73;
-                Kit.Add(TEXT("Crescent"),Sign,WyndYaw+180.);
-                Light(Sign-D*.58-Z*.32,16.f,1.56f);
-                V Table=Wall+R*.966-D*.12;
-                Kit.Add(TEXT("Supper"),Table,WyndYaw+90.);
-                Guard.Block(Table,D*1.01,R*.53,.91,Stone);
-                V Wick=Table+Z*1.108;
-                const int32 Start=Glasswork.Pos.Num();
-                const V Bulb=Wick+Z*.012, Neck=Wick+Z*.026+D*.002;
-                Glasswork.Rod(Wick-Z*.004,Bulb,.004,.011,Honey,38,14);
-                Glasswork.Rod(Bulb,Neck,.011,.008,Honey,38,14);
-                Glasswork.Rod(Neck,Wick+Z*.051+D*.006,.008,0.,Honey,38,14);
-                for(int32 I=Start;I<Glasswork.Pos.Num();I++)
-                    Glasswork.UV[I].Y=(Glasswork.Pos[I].Z-Wick.Z*100.+.4)/5.5;
-                Light(Wick+Z*.035,1.5f,1.13f,V::ZeroVector,ESource::Wick);
-                // A soft reflection of the sky from the open side of the
-                // terrace. Fade it out before the table needs its distant LOD.
-                auto* Fill=NewObject<URectLightComponent>(Owner);
-                Fill->SetupAttachment(Owner->GetRootComponent());
-                Fill->SetMobility(EComponentMobility::Movable);
-                V Bounce=R*.96+D*.41+Z*.34;
-                Fill->SetRelativeLocation((Table+Z*.85+Bounce)*100.);
-                Fill->SetRelativeRotation((-Bounce).Rotation());
-                Fill->SetSourceWidth(91.f);
-                Fill->SetSourceHeight(61.f);
-                Fill->SetIntensityUnits(ELightUnits::Lumens);
-                Fill->SetIntensity(4.1f);
-                Fill->SetLightColor(FLinearColor(.54f,.71f,1.f),false);
-                Fill->SetAttenuationRadius(175.f);
-                Fill->SetCastShadows(false);
-                Fill->SetMaxDrawDistance(1050.f);
-                Fill->SetMaxDistanceFadeRange(320.f);
-                Fill->RegisterComponent();
-                Light(Wall+D*2.18+R*.76+Z*1.5,77.f,4.6f);
+                for(const TCHAR* Name:{TEXT("MoonInn"),TEXT("InnDoor"),TEXT("InnRoof"),
+                                       TEXT("InnGarden"),TEXT("InnStores"),TEXT("InnWalk")})
+                    Kit.Add(Name,Wall,WyndYaw+90.);
+                // Simple invisible hulls for the steps, sills, woodpile and supplies.
+                // The individual handles and logs never enter the physics mesh.
+                auto Hull=[&](double X0,double X1,double Y0,double Y1,double Height)
+                {
+                    Guard.Block(Wall+R*((X0+X1)*.5)-D*((Y0+Y1)*.5)-Z*.03,
+                                D*((Y1-Y0)*.5),R*((X1-X0)*.5),Height+.03,Stone);
+                };
+                Hull(-.05,.765,1.25,3.55,.115);
+                Hull(-.05,.525,1.43,3.37,.202);
+                Hull(-.05,.143,1.64,3.16,2.4);
+                for(double J:{1.165,3.105}) Hull(-.05,.445,J,J+.53,1.83);
+                Hull(.182,.804,3.852,4.42,.58);
+                Hull(.773,1.053,4.303,4.611,.34);
+                Hull(.23,.863,-4.735,-4.103,.84);
+                Hull(.462,.935,-4.049,-3.552,.41);
+                Hull(-.05,.303,-3.39,-1.09,2.58);
+                Hull(.206,.773,-.77,.681,.807); // wash stand
+                // Most of the windows are unlit. A shielded lamp casts one pool
+                // on the threshold. Indirect sky light picks out damp stone.
+                Light(Wall+R*3.16+Z*2.51,114.f,7.45f,V::ZeroVector,ESource::Sky);
+                Light(Wall-D*3.11+R*1.91+Z*1.82,42.f,3.34f,V::ZeroVector,ESource::Sky);
+                Light(Wall-D*1.85+R*1.19+Z*1.6,9.5f,2.1f);
+                Light(Wall+D*2.24+R*.82+Z*1.57,9.f,2.7f);
+                Light(Wall-D*1.81+R*1.64+Z*4.96,14.f,2.82f);
                 const V Hook=Wall-D*.9+R*.593+Z*2.14;
-                Lantern(Hook,.61,77.f);
-                Light(Hook-Z*.069+D*.16,192.f,6.85f,D*.35+R*.51-Z,ESource::Inn);
-                Kit.Add(TEXT("WyndIvy"),Wall-D*3.71+R*.11+Z*3.68,WyndYaw+90.,V(1.32,1.78,1.26));
-                Kit.Add(TEXT("WyndIvy"),Wall+D*1.01+R*.13+Z*3.54,WyndYaw+90.,V(1.,.74,.51));
-                Kit.Add(TEXT("WyndIvy"),Wall+D*3.89+R*.13+Z*3.61,WyndYaw+90.,V(1.,1.27,1.48));
-                Ornament.Rod(Hook+Z*.88,Hook+Z*.88-R*.78,.034,.046,Iron,Carved);
-                Ornament.Rod(Hook+Z*.88,Hook+Z*.57-R*.67,.024,.034,Iron,Carved);
-                // Keep the glass behind the metal cames on the three sides of the oriel.
-                V Pane[]={Wall+D*.29,Wall-D*.47+R*1.08,Wall-D*2.73+R*1.08,Wall-D*3.49};
-                for(int I=0;I<3;I++)
-                {
-                    V A=Pane[I]-R*.014, B=Pane[I+1]-R*.014;
-                    Glasswork.Quad(A+Z*4.69,B+Z*4.69,B+Z*6.59,A+Z*6.59,Honey,23);
-                }
-                for(auto H:{FVector2D(.92,2.56),FVector2D(4.69,6.59)})
-                {
-                    V A=Wall+D*1.36+R*.025,B=A+D*1.76;
-                    Glasswork.Quad(A+Z*H.X,B+Z*H.X,B+Z*H.Y,A+Z*H.Y,FColor(173,110,58),23);
-                }
-                Ornament.Block(Wall-D*2.4+R*.24,D*1.17,R*.29,.146,Stone,Wet);
-                for(double H:{.02,3.52,7.07,10.83})
-                    Ornament.Block(Wall+Z*H-R*.058,D*5.08,R*.147,.18,Stone,Carved);
-                for(int I=-2;I<=2;I++)
-                {
-                    V P=Wall+D*(I*1.95);
-                    Ornament.Block(P+Z*7.29,D*.084,R*.146,3.62,Bark,20);
-                    Kit.Add(TEXT("ArchFrame"),P+Z*7.92,WyndYaw+90.,V(.8,.91,.44));
-                }
+                Lantern(Hook,.61,24.f,true);
+                Light(Hook-Z*.069+D*.16,101.f,4.75f,D*.35+R*.51-Z,ESource::Inn);
+                Kit.Add(TEXT("WyndIvy"),Wall-D*4.26+R*.058+Z*3.81,WyndYaw+90.,V(.91,1.12,1.28));
+                Kit.Add(TEXT("WyndIvy"),Wall+D*4.09+R*.078+Z*3.82,WyndYaw+90.,V(1.,1.03,1.27));
             }
 
             void Post(V A,double H=1.16)
@@ -363,7 +326,9 @@ namespace Masonry
                     for(int J=0;J<3;J++)
                     {
                         V W=R*(.206+.55*J);
-                        Slab(A-W-R*.55,B-W-R*.55,B-W,A-W,.102,.108,Stone,Limestone);
+                        // InnWalk follows this curved bed over the 20 central bays.
+                        if(I<8 || I>=28) Slab(A-W-R*.55,B-W-R*.55,B-W,A-W,.102,.108,Stone,Limestone);
+                        else for(int K=0;K<24;K++) Cut.FRand(); // preserve all other stones' cuts
                     }
                     Slab(A-R*.206,B-R*.206,B,A,.007,.124,Grey,Limestone);
                     Slab(A+R*.18,B+R*.18,B+R*.25,A+R*.25,.008,.024,Grey,Limestone);

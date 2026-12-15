@@ -1,15 +1,11 @@
-"""The Moon inn, facing local +X. Keep emissive glazing and candles in Unreal."""
-from math import cos, pi, sin, sqrt
+"""An unmarked High Wynd tenement, facing local +X. Its origin is the foot of the street wall."""
+from math import cos, pi, sin
 from random import Random
-from mathutils import Vector as V
-from Keep import Carving, circle, pointed
+from Keep import Carving, circle
+import InnBay, InnDoor, InnGarden, InnRoof, InnStores, WyndMasonry
 
-ASH = "32_139_132_122"
-CAP = "32_162_152_137"
-SHADE = "32_93_86_79"
 OAK = "33_114_83_58"
 WALNUT = "33_86_61_43"
-GILT = "25_194_141_76"
 BRASS = "25_157_109_57"
 IRON = "34_67_60_52"
 LEAD = "34_42_40_39"
@@ -18,26 +14,31 @@ LEAD = "34_42_40_39"
 def courses(m):
     # Local whinstone. A broken arris exposes the mortar between courses.
     rng=Random(991)
-    m.tablet(-.027,0,-.108,.065,9.997,7.34,"32_78_74_68",.009)
-    palette=("32_123_117_110","32_129_122_111","32_111_106_99",
-             "32_137_127_116","32_126_121_118","32_134_131_125")
+    m.tablet(-.027,0,-.108,.065,9.997,7.26,"32_91_85_75",.009)
+    palette=("32_112_114_115","32_119_118_113","32_96_98_96",
+             "32_126_122_115","32_109_110_107","32_116_118_120")
     def stone(y0,y1,z0,z1):
         x=rng.uniform(.031,.061)
-        e=rng.uniform(.011,.024)
+        e=rng.uniform(.008,.022)
         c=[rng.uniform(.012,.043) for _ in range(4)]
         rings=[]
-        for depth,b in ((-.06,0.),(x-e,0.),(x,e)):
+        for depth,b in ((-.06,0.),(x-e,0.),(x,e),(x+.002,e+.014)):
             l,r=y0+b,y1-b
             f,t=z0+b,z1-b
             ring=((l+c[0],f),(r-c[1],f),(r,f+c[1]),(r,t-c[2]),
                   (r-c[2],t),(l+c[3],t),(l,t-c[3]),(l,f+c[0]))
-            rings.append([(depth+rng.uniform(-.004,.004),y+rng.uniform(-.003,.003),
+            rings.append([(depth+rng.uniform(-.0025,.0025),y+rng.uniform(-.003,.003),
                            z+rng.uniform(-.003,.003)) for y,z in ring])
+        # A chipped corner occasionally breaks through the hammer-dressed edge.
+        if rng.random()<.65:
+            corner=rng.randrange(8)
+            d,y,z=rings[2][corner]
+            rings[2][corner]=(d-rng.uniform(.007,.021),y,z)
         m.loft(rings,rng.choice(palette))
 
     # Overlap the back of the timber casing, never the glass or the oriel.
     for lo,hi,count in ((-.096,.82,3),(.82,2.63,6),(2.63,3.78,4),
-                        (3.78,4.59,3),(4.59,6.69,7),(6.69,7.22,2)):
+                        (3.78,4.59,3),(4.59,6.69,7),(6.69,7.14,2)):
         z=lo
         for i in range(count):
             top=hi if i+1==count else lo+(hi-lo)*(i+1)/count+rng.uniform(-.03,.03)
@@ -48,196 +49,196 @@ def courses(m):
                 while b-a>.13:
                     end=a+rng.uniform(.384,.81)
                     if end>b-.238: end=b
-                    stone(a+.006,end-.006,z+.006,top-.006)
+                    stone(a+.003,end-.003,z+.003,top-.003)
                     a=end
             z=top
 
 
-def door(m):
-    y0,z0=2.4,1.81
-    # Split door of arched vertical boards, riveted with scrolling strap hinges.
-    m.tablet(.344,y0,-.05,.84,2.27,.166,ASH,.04)
-    m.tablet(.227,y0,.103,.57,1.94,.099,CAP)
-    for s in (-1,1):
-        def top(r):
-            return z0+sqrt(.833**2-(r+.083)**2)
-        for i in range(6):
-            a,b=.004+i*.124,.123+i*.124
-            m.loft([[(x,y0+s*r,z) for r,z in
-                     [(a,.19),(b,.19),(b,top(b)),(a,top(a))]] for x in (.0,.113)],
-                   OAK if i%3 else "33_104_73_49")
-            # Small chamfer catches the light on the rim of each plank.
-            m.tube([(.112,y0+s*a,.2),(.112,y0+s*a,top(a))],.009,WALNUT,5)
-        for k,z in enumerate((.49,1.42,1.86)):
-            m.tablet(.135,y0+s*.427,z,.054,.656,.075,LEAD)
-            m.turn(.16,y0+s*.708,z-.071,[(0,.044),(.201,.044)],IRON,8)
-            for q in (-1,1):
-                curve=[(.161,y0+s*(.419-.119*sin(t)),z+.035+q*.121*(1-cos(t)))
-                       for t in (5.42*i/20 for i in range(21))]
-                m.tube(curve,[.015+.011*(1-i/20)**2+.013*(i/20)**9 for i in range(21)],IRON,8)
-            for v in (.119,.325,.524,.664):
-                m.tube([(.157,y0+s*v,z+.039),(.184,y0+s*v,z+.039)],[.024,.012],BRASS,6,False,(0,1,0))
-        m.tablet(.145,y0+s*.14,.984,.063,.137,.27,LEAD)
-        m.rosette(.212,y0+s*.14,1.063,.069,0,BRASS,.19,18)
-        m.tube([(.145,y0+s*.14,1.14),(.228,y0+s*.14,1.14)],[.043,.027],GILT,8,False,(0,1,0))
-        for z in (.996,1.23):
-            m.tube([(.174,y0+s*.14,z),(.192,y0+s*.14,z)],[.012,.008],BRASS,7,False,(0,1,0))
+    # Return the courses down the exposed end of the building to the next house.
+    first=len(m.p)
+    for i in range(25):
+        a=0.
+        while a<2.35:
+            b=min(2.48,a+rng.uniform(.46,.85))
+            stone(a+.004,b-.004,.286*i-.043,.286*i+.237)
+            a=b
+    for i in range(first,len(m.p)):
+        x,y,z=m.p[i]
+        m.p[i]=(-y,-4.99-x,z)
 
-        # Recessed ashlar voussoirs bracket three graduated mouldings.
-        m.tablet(.12,y0+s*.963,-.05,.34,.46,1.87,SHADE)
+
+def lights(m):
+    # Only the ground floor and one side of the oriel catch the hearth light.
+    def pane(a,b,bottom,top,material):
+        k=len(m.p)
+        m.p.extend([(*a,bottom),(*b,bottom),(*b,top),(*a,top)])
+        m.face((k,k+1,k+2,k+3),material)
+    for h,z in ((.92,2.56),(4.69,6.59)):
+        pane((.009,-3.12),(.009,-1.36),h,z,"42_134_92_53" if h<1 else "42_38_44_48")
+    bay=[(-.014,-.29),(1.066,.47),(1.066,2.73),(-.014,3.49)]
+    for a,b in zip(bay,bay[1:]):
+        pane(a,b,4.69,6.59,"42_116_75_43" if a[1]>.4 else "42_54_53_49")
+
+    # The inn lantern uses the same pierced shell as the street lamps but
+    # with a hand forged bracket and blackened fittings.
+    start=len(m.p)
+    WyndMasonry.lantern(m)
+    m.materials=[IRON if c.startswith('25_') else c for c in m.materials]
+    for i in range(start,len(m.p)):
+        x,y,z=m.p[i]
+        m.p[i]=(.593+x*1.4457,.9+y*1.4457,2.14+z*1.4457)
+    m.tablet(.083,.9,2.51,.103,.132,.609,IRON,.023)
+    m.tablet(.347,.9,2.995,.723,.057,.043,IRON,.009)
+    for z in (2.564,2.881,3.069):
+        m.tube([(.127,.9,z),(.148,.9,z),(.153,.9,z)],[.021,.018,.012],BRASS,10,axis=(0,1,0))
+    m.tube([(.13,.9,2.629),(.192,.9,2.765),(.31,.9,2.859),(.495,.9,2.982)],
+           [.036,.025,.019,.02],IRON,8,axis=(0,1,0))
+    m.tube([(.593+.038*cos(t),.9,2.983+.047*sin(t)) for t in circle(24)],
+           .009,BRASS,7,True,(0,1,0))
+    m.turn(.668,.9,2.952,[(0,.008),(.025,.027),(.076,.039),(.12,.021),(.181,.004)],BRASS,12)
+
+
+def drain(m):
+    # A patinated downpipe bends around the jetty and empties by the casks.
+    x,y=.275,-4.825
+    metal="38_75_78_71"
+    path=[(.483,y,.093),(.395,y,.10),(.302,y,.161),(x,y,.232),
+          (x,y,6.931),(.308,y,7.049),(.496,y,7.237),(.517,y,7.378),(.517,y,10.59)]
+    m.tube(path,.064,metal,16,axis=(0,1,0))
+    for h in (.38,1.765,3.273,4.948,6.49,7.89,9.84):
+        p=x if h<7 else .517
+        m.turn(p,y,h,[(0,.065),(.011,.075),(.02,.075),(.024,.071),(.057,.071),
+                       (.061,.076),(.074,.076),(.084,.064)],IRON,18)
+        m.tablet(p-.09,y,h+.012,.18,.038,.046,IRON)
+    m.tube([(.478,y,.094),(.49,y,.093),(.509,y,.09)],[.063,.076,.075],metal,16,axis=(0,1,0))
+    m.tube([(.51,y,.09),(.512,y,.09)],.058,LEAD,16,axis=(0,1,0))
+
+
+def yard(m):
+    """Small wash stand on two pegged trestles. The ground slopes with the street."""
+    InnStores.stores(m)
+    board="33_80_69_56"
+    rail="33_71_59_49"
+    for y in (-.568,.481):
+        for side in (-1,1):
+            # Splay the feet, mortise the stretcher into each post.
+            x=.488+side*.151
+            rings=[]
+            for z,r in ((-.005,.042),(.026,.047),(.315,.042),(.701,.048)):
+                rings.append([(x+side*(.048-.065*z)+a*r,y+b*r,z)
+                              for a,b in ((1,.87),(.87,1),(-.87,1),(-1,.87),
+                                          (-1,-.87),(-.87,-1),(.87,-1),(1,-.87))])
+            m.loft(rings,rail)
+        m.tablet(.49,y,.663,.492,.102,.084,rail,.006)
+        m.tablet(.49,y,.217,.481,.063,.069,board,.004)
+    m.tablet(.491,-.044,.241,.081,1.26,.091,rail,.005)
+    rng=Random(618)
+    for i,tint in enumerate((board,"33_91_78_65","33_87_75_63")):
+        # Weathered, slightly wavy edges where the forearms rest.
+        x=.315+.174*i
+        rings=[]
+        for j in range(21):
+            y=-.044+(j-10)*(.0698-.0009*i)
+            wear=rng.uniform(.006,.021) if j in (0,20) else rng.uniform(.002,.007)
+            r=.085-rng.uniform(0,.002)
+            rings.append([(x+a,y,.798-b) for a,b in
+                         ((-r,.049),(-r,wear),(-r+wear,0),(r-wear,0),
+                          (r,wear),(r,.051),(r-.007,.058),(-r+.009,.058))])
+        m.loft(rings,tint)
+    for y in (-.569,.482):
+        for x in (.316,.494,.666):
+            m.turn(x,y,.795,[(0,.009),(.004,.009),(.006,.006)],IRON,9)
+
+    # Uneven lip, throwing lines, dark slip and the narrow meniscus of standing water.
+    x,y,z=.498,.127,.798
+    profile=[(0,.101),(.004,.113),(.012,.112),(.017,.102),(.025,.124),
+             (.046,.155),(.067,.179),(.089,.198),(.113,.212),(.119,.214),
+             (.124,.219),(.131,.218),(.134,.213),(.132,.205),(.123,.201),
+             (.113,.2),(.084,.18),(.067,.163),(.046,.138),(.029,.103),(.024,.061)]
+    m.loft([[(x+cos(t)*r,y+sin(t)*r,z+h*(1.+.013*sin(5*t)+.011*sin(3*t+.71)))
+             for t in circle(64)] for h,r in profile],"35_102_74_52")
+    m.turn(x,y,z+.069,[(0,.174),(.011,.181),(.017,.181),(.014,.173),(.014,.151)],
+           "41_39_49_49",64)
+
+    # A damp coarse rag sags off the leading edge in irregular pleats.
+    rows=[]
+    for i in range(35):
+        t=i/34
+        row=[]
+        for j in range(29):
+            u=j/28-.5
+            wave=sin(17*u+2.83*t+1.23*sin(u*6))+.48*cos(39*u-5.65*t)+.27*sin(61*u+9*t)
+            d=.71*t-.374+.153*u+.019*sin(u*7)+t**6*rng.uniform(-.007,.008)
+            a=min(1,max(0,d/.036))*pi*.5
+            drop=max(0,d-.036)
+            fold=(.007+.037*drop)*wave
+            px=.733+min(0,d)+(.026+fold)*sin(a)+.017*drop
+            py=-.351+(.315+.105*t)*u+.056*sin(4*t+.8*u)+.043*drop
+            pz=.787+(.024+fold)*cos(a)-drop+.006*sin(11*u+5*t)
+            row.append((px,py,pz))
+        rows.append(row)
+    k=len(m.p)
+    for row in rows: m.p.extend(row)
+    for i in range(34):
+        for j in range(28):
+            a=k+i*29+j
+            rag="44_98_95_81" if i>22 else "36_98_95_81"
+            m.face((a,a+29,a+30,a+1),"36_64_67_58" if i==32 or j in (0,27) else rag)
+    # The ragged edge is baked with the stand, with no live cloth solver.
+    for x,y,z in rows[-1]:
+        for _ in range(rng.randrange(1,4)):
+            v=y+rng.uniform(-.006,.006)
+            m.tube([(x,y,z),(x+.003,v,z-.007),(x+rng.uniform(-.005,.007),v,z-rng.uniform(.009,.03))],
+                   [.0018,.0013,.0006],"36_80_75_63",4)
+
+
+def walk(m):
+    """Wet, cambered flags cut to the existing kerb. The collision bed stays flat."""
+    rng=Random(93167)
+    def edge(y):
+        t=min(1.,max(0.,(-2.6-y)/8.))
+        return 1.437-1.39*t*t*(3.-2.*t)
+    for i in range(20):
+        y0=5.2-i*.52
+        y1=y0-.52
+        cuts=[0.,rng.uniform(.244,.394),rng.uniform(.594,.782),1.]
+        for a,b in zip(cuts,cuts[1:]):
+            # Each run ends on the same bond at the outside lip.
+            rings=[]
+            height=rng.uniform(.001,.005)
+            for z,inset in ((-.012,.002),(-.003,.003),(height,.012)):
+                ring=[]
+                for u,y,dx,dy in ((a,y1,1,1),(b,y1,-1,1),(b,y0,-1,-1),(a,y0,1,-1)):
+                    x=-.02+u*(edge(y)+.02)
+                    for j in ((1,0) if dx==dy else (0,1)):
+                        chip=rng.uniform(.012,.034)
+                        if rng.random()<.08: chip+=.036
+                        ring.append((x+dx*(inset+(1-j)*chip),y+dy*(inset+j*chip),z+rng.uniform(-.001,.001)))
+                rings.append(ring)
+            v=rng.randint(103,143)
+            m.loft(rings,f"43_{v+4}_{v}_{v-7}")
+    # Broken willow leaves and a few sprigs collect where people seldom tread.
+    for y in (-4.18,-3.16,-2.83,-1.18,-.23,1.081,3.874,4.56):
         for i in range(14):
-            def corner(u,r,h,x):
-                w,z=pointed(r,h,u)
-                return (x,y0+s*w,z+z0)
-            m.loft([[corner(u,r,h,x) for r,h,x in
-                     ((.72,.82,-.04),(.72,.82,.243),(1.21,1.523,.243),(1.21,1.523,-.04))]
-                    for u in ((i+.012)/14,(i+.988)/14)], ASH if i%2 else SHADE)
-        for j in range(3):
-            x,r=.24+.056*j,.777+.178*j
-            m.turn(x,y0+s*r,0,[(0,.106),(.29,.111),(.353,.079),(.384,.084),(.439,.066),
-                   (1.56,.066),(1.59,.083),(1.63,.076),(1.75,.109),(1.81,.118)],CAP if j%2 else ASH,12,.08)
-        for z in (.109,1.74):
-            m.tablet(.268,y0+s*.964,z,.448,.588,.102,CAP)
-        for t in range(5):
-            y=y0+s*(.758+.104*t)
-            m.rosette(.495,y,1.792,.041,4,SHADE,.18,16)
-        for i in range(19):
-            y,z=pointed(.994,1.226,(i+.5)/19)
-            m.tube([(.27,y0+s*y,z0+z),(.361,y0+s*y,z0+z),(.398,y0+s*y,z0+z)],
-                   [.046,.041,.009],CAP,4,False,(0,1,0))
-        for i in range(9):
-            y,h=pointed(1.174,1.498,(i+.53)/10)
-            m.tube([(.335,y0+s*(y+.123*sin(t)),z0+h+.108*(1.-cos(t)))
-                    for t in (0,.46,.88,1.38,1.85,2.3,2.79)],[.04,.036,.032,.022,.03,.061,.027],ASH)
-    for x,r,h,d,mat in ((.24,.769,.893,.057,CAP),(.296,.902,1.06,.087,ASH),
-                        (.339,1.053,1.33,.052,SHADE),(.361,1.166,1.493,.069,CAP)):
-        m.bow(x,y0,z0,r,h,d,mat,18,8)
-    m.turn(.34,y0,3.249,[(0,.072),(.131,.12),(.19,.071),(.24,.083),(.44,.012)],CAP,8)
+            a=rng.uniform(-pi,pi)
+            x=.206+rng.random()**3*.49
+            h=rng.uniform(.006,.01)
+            t=y+rng.uniform(-.29,.29)
+            r=rng.uniform(.028,.078)
+            c,s=r*cos(a),r*sin(a)
+            k=len(m.p)
+            for u,w,lift in ((0,0,.003),(.42,.155,.004),(.5,0,.008),(.57,-.17,.002),(1,0,.014)):
+                m.p.append((x+c*u-s*w,t+s*u+c*w,h+lift))
+            color=rng.choice(("30_98_78_39","30_121_77_35","30_53_62_33"))
+            m.face((k,k+1,k+2,k+3),color)
+            m.face((k+2,k+1,k+4,k+3),color)
 
 
-def framed(m,a,b,low,high,lights):
-    # Build in the plane of each light, including the two angled oriel returns.
-    origin=V((*a,low))
-    w=V((*b,low))-origin
-    length=w.length
-    u=w.normalized()
-    n=V((u.y,-u.x,0))
-    def rail(d,z,depth,height,mat):
-        m.loft([[origin+u*y+n*x+V((0,0,h)) for x,h in
-                ((d-depth,z),(d,z),(d,z+height),(d-depth,z+height))]
-                for y in (-.064,length+.064)],mat)
-    for j in range(lights+1):
-        x,y,_=origin+w*(j/lights)
-        m.turn(x,y,low-.106,[(0,.108),(.14,.106),(.207,.069),(high-low,.069),(high-low+.08,.106)],OAK,8)
-    rail(.127,-.158,.251,.18,OAK)
-    rail(.138,high-low-.027,.234,.135,WALNUT)
-    rail(.063,(high-low)*.63,.084,.078,WALNUT)
-    for s in (-1,1):
-        for i in range(-8,15):
-            bottom=max(0.,-i*.28)
-            end=min(length,(high-low)/1.62-i*.28)
-            if end-bottom<.02: continue
-            path=[origin+n*.014+u*(t if s>0 else length-t)+V((0,0,1.62*(i*.28+t)))
-                  for t in (bottom,end)]
-            m.tube(path,.012,LEAD,4,False,n)
-
-
-def bay(m):
-    outline=[(0,-.29),(1.08,.47),(1.08,2.73),(0,3.49)]
-    # A carved apron and oak entablature wrap around all three sides.
-    for z,d,spread,mat in [(3.83,.153,.13,WALNUT),(3.978,.09,.165,OAK),(4.05,.524,.012,WALNUT),
-                          (4.532,.066,.18,OAK),(6.61,.254,.04,OAK),(6.851,.153,.23,WALNUT)]:
-        m.loft([[(x+spread,1.6+(y-1.6)*(1+spread*.54),h) for x,y in outline]+
-                [(-.036,3.49+spread,h),(-.036,-.29-spread,h)] for h in (z,z+d)],mat)
-    for j,(a,b) in enumerate(zip(outline,outline[1:])):
-        framed(m,a,b,4.69,6.59,4 if j==1 else 2)
-        v=V((*b,0))-V((*a,0))
-        norm=V((v.y,-v.x,0)).normalized()
-        for i in range(4 if j==1 else 2):
-            c=V((*a,4.288))+v*((i+.5)/(4 if j==1 else 2))+norm*.055
-            for r,k,mat in ((.234,0,OAK),(.203,4,"33_149_102_65"),(.065,0,BRASS)):
-                m.tube([c+(V((0,0,sin(t)))+v.normalized()*cos(t))*(r*(.82+.18*cos(k*t)))
-                        for t in circle(28)],.022,mat,5,True,norm)
-    for y in (.44,1.1,1.69,3.03):
-        m.tablet(.588,y,3.691,1.36,.213,.173,WALNUT)
-        # Lift the two braces over the carved door hood.
-        lift=.37 if y>1.5 else 0.
-        path=[(.07,y,3.039+lift),(.31,y,3.145+lift),(.56,y,3.344+lift*.77),
-              (.772,y,3.567+lift*.32),(1.039,y,3.74)]
-        m.tube(path,[.138,.112,.093,.125,.155],OAK,8,False,(0,1,0))
-        m.turn(1.127,y,3.48,[(0,.044),(.106,.117),(.172,.091),(.221,.118)],OAK,8)
-    for y in (-4.74,-.372,3.69,4.82):
-        m.tablet(.033,y,3.6,.303,.255,7.4,WALNUT)
-        for s in (-1,1):
-            if abs(y+s*1.07)<5:
-                m.tube([(.076,y,8.82),(.076,y+s*1.07,10.44)],.123,OAK,4)
-    for z in (.19,3.76,6.68,10.53):
-        if z<1.:
-            for y,d in ((-1.94,6.12),(4.34,1.32)): m.tablet(.047,y,z,.289,d,.247,ASH)
-        else: m.tablet(.058,0,z,.283,10.,.237,WALNUT)
-    for low,high in ((.92,2.56),(4.69,6.59)):
-        framed(m,(.025,-3.12),(.025,-1.36),low,high,3)
-        m.tablet(.06,-2.24,low-.233,.502,2.184,.168,ASH)
-        for y in (-3.257,-1.223):
-            m.tablet(.03,y,low-.094,.256,.181,high-low+.247,CAP)
-        # Trefoil frieze and sloping drip cap over the glass.
-        for z,w,h,mat in ((.086,.32,.131,SHADE),(.207,.37,.074,ASH),(.268,.44,.061,CAP)):
-            m.tablet(.102,-2.24,high+z,w,2.287,h,mat)
-        for i in range(11):
-            y=-3.21+.194*i
-            m.rosette(.272,y,high+.148,.077,3,CAP,.167,16)
-        for s in (-1,1):
-            y=-2.24+s*1.19
-            m.turn(.202,y,low-.27,[(0,.063),(.162,.094),(.251,.056),
-                   (high-low+.312,.056),(high-low+.352,.104),
-                   (high-low+.47,.086),(high-low+.64,.012)],ASH,8)
-
-
-def heather(m):
-    # A glazed stoneware jar with individually curved sprays of bell heather.
-    x,y=.46,3.96
-    m.turn(x,y,-.015,[(0,.17),(.04,.185),(.06,.175),(.225,.265),(.34,.283),
-                     (.412,.223),(.452,.198),(.47,.234),(.509,.217),(.509,.19),
-                     (.441,.173)],"35_86_105_95",28)
-    for level,r in ((.06,.19),(.337,.282),(.375,.251),(.466,.23)):
-        m.tube([(x+r*cos(a),y+r*sin(a),level+.005) for a in circle(32)],
-               .007,"35_150_128_83",6,True,(0,0,1))
-    m.turn(x,y,.439,[(0,.178),(.012,.178)],"33_49_39_30",15)
-    rng=Random(827)
-    leaves=("30_51_69_35","30_78_98_50","30_62_87_52","30_96_116_69")
-    petals=("31_138_78_133","31_201_138_182","31_167_112_174","31_96_64_135")
-    for a in circle(64):
-        r=rng.uniform(.065,.384)
-        h=rng.uniform(.88,1.18)-r*.77
-        bend=rng.uniform(.017,.079)
-        start=rng.uniform(.022,.11)
-        knots=(0,.16,.36,.64,1.)
-        path=[V((x+(start+(r-start)*t)*cos(a),y+(start+(r-start)*t)*sin(a),
-                 .442+(h-.442)*sqrt(t)+bend*sin(pi*t))) for t in knots]
-        def shoot(t):
-            k=next(i for i in range(1,len(knots)) if knots[i]>=t)
-            return path[k-1].lerp(path[k],(t-knots[k-1])/(knots[k]-knots[k-1]))
-        m.tube(path,[.006,.006,.005,.003,.001],leaves[0],4,False,(0,0,1))
-        for j in range(11):
-            t=.117+.075*j
-            p=shoot(t)
-            v=a+j*2.4
-            d=V((cos(v),sin(v),rng.uniform(-.28,.78)))*rng.uniform(.045,.096)*(1.13-t*.65)
-            w=V((-sin(v),cos(v),0))*rng.uniform(.008,.017)*(1.15-.7*t)
-            # Fold each blade around its central vein.
-            base=len(m.p)
-            b=p+d*.43+V((0,0,.012))
-            m.p.extend([p,b-w,b+V((0,0,.006)),b+w,p+d])
-            tone=rng.choice(leaves)
-            m.face((base,base+1,base+2),tone)
-            m.face((base,base+2,base+3),tone)
-            m.face((base+1,base+4,base+2),tone)
-            m.face((base+2,base+4,base+3),tone)
-        if rng.random()>.24:
-            for j in range(6):
-                p=shoot(.62+j*.074)
-                d=V((cos(a+2.4*j),sin(a+2.4*j),1))
-                m.tube([p,p+d*.011,p+d*.018],[.006,.013,.007],rng.choice(petals),5,False,(0,0,1))
+def facade(m):
+    courses(m)
+    lights(m)
+    drain(m)
+    InnBay.bay(m)
 
 
 def chair(m,x,y,yaw):
@@ -308,10 +309,15 @@ def supper(m):
     return obj
 
 
+def inn():
+    result={}
+    for name,make in (("MoonInn",facade),("InnDoor",InnDoor.door),("InnRoof",InnRoof.roof),
+                      ("InnGarden",InnGarden.garden),("InnStores",yard),("InnWalk",walk)):
+        carving=Carving()
+        make(carving)
+        result[name]=[carving.finish(name)]
+    return result
+
+
 def build():
-    inn=Carving()
-    courses(inn)
-    door(inn)
-    bay(inn)
-    heather(inn)
-    return {"MoonInn":[inn.finish("MoonInn")], "Supper":[supper(Carving())]}
+    return {**inn(), "Supper":[supper(Carving())]}

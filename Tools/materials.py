@@ -114,6 +114,8 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
     shader.set_editor_property("additional_outputs", outputs)
     for i, (label, node_type) in enumerate(inputs.items()):
         node = edit.create_material_expression(mat, node_type, -900, 190*i)
+        if node_type == ue.MaterialExpressionTextureCoordinate and label=="Finish":
+            node.set_editor_property("coordinate_index",1)
         if node_type == ue.MaterialExpressionTextureObject:
             node.set_editor_property("texture", images[label])
             if label in scans:
@@ -185,12 +187,15 @@ obj=ue.MaterialExpressionTextureObject
 coord=ue.MaterialExpressionTextureCoordinate
 source("Twill",FOREST.parent/"Workshop"/"WyndTwill.png",False,"/Game/Surfaces")
 source("Peel",FOREST.parent/"Workshop"/"OrchardSkin.png",True,"/Game/Surfaces")
-build("M_Supper", {"Coord":coord,"Twill":obj,"OakColor":obj,"OakNormal":obj,
-                   "Peel":obj,"Paint":ue.MaterialExpressionVertexColor,
-                   "Pos":ue.MaterialExpressionWorldPosition},
-      [("Bump",kind.CMOT_FLOAT3,mp.MP_NORMAL),("Occlusion",kind.CMOT_FLOAT1,mp.MP_AMBIENT_OCCLUSION),
+finishes=[("Bump",kind.CMOT_FLOAT3,mp.MP_NORMAL),("Occlusion",kind.CMOT_FLOAT1,mp.MP_AMBIENT_OCCLUSION),
        ("Rough",kind.CMOT_FLOAT1,mp.MP_ROUGHNESS),("Metal",kind.CMOT_FLOAT1,mp.MP_METALLIC),
-       ("Spec",kind.CMOT_FLOAT1,mp.MP_SPECULAR),("Glow",kind.CMOT_FLOAT3,mp.MP_EMISSIVE_COLOR)],tangent=True)
+       ("Spec",kind.CMOT_FLOAT1,mp.MP_SPECULAR),("Glow",kind.CMOT_FLOAT3,mp.MP_EMISSIVE_COLOR)]
+timber={"Coord":coord,"OakColor":obj,"OakNormal":obj,"Paint":ue.MaterialExpressionVertexColor,
+        "Pos":ue.MaterialExpressionWorldPosition}
+build("M_Supper", {**timber,"Peel":obj,"Twill":obj},finishes,tangent=True)
+build("M_Inn", {**timber,"Finish":coord,"RockColor":obj,"RockNormal":obj,
+                "LichenColor":obj,"LimeColor":obj,"LimeNormal":obj,
+                "Eye":ue.MaterialExpressionCameraVectorWS},finishes,tangent=True)
 source("Needles",FOREST.parent/"Silva"/"PineBranch.png",False)
 build("M_Branch", {"Coord":coord,"Needles":obj,"Position":ue.MaterialExpressionWorldPosition},
       [("Coverage",kind.CMOT_FLOAT1,mp.MP_OPACITY_MASK),("LeafNormal",kind.CMOT_FLOAT3,mp.MP_NORMAL),
