@@ -1,0 +1,27 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "Survey.h"
+#include "GroundsMode.generated.h"
+
+UCLASS()
+class AGroundsMode : public AGameModeBase
+{
+    GENERATED_BODY()
+public:
+    AGroundsMode();
+    virtual void StartPlay() override;
+    void SetNight(bool bNight);
+    bool IsNight() const { return bMoonlit; }
+    const TArray<Survey::FTownPlot>& TownPlots() const { return Plots; }
+private:
+    TArray<Survey::FTownPlot> Plots;
+    void BuildWorld();
+    bool bMoonlit = false;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> SkyMaterial;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> GlassMaterial;
+    UPROPERTY() TObjectPtr<class UDirectionalLightComponent> Sun;
+    UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Haze;
+    UPROPERTY() TObjectPtr<class USkyLightComponent> SkyLight;
+};

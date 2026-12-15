@@ -1,0 +1,138 @@
+"""Rebuild editable Blender sources and hand their evaluated mesh data to UE.
+
+The working Blender scene is a staging artifact and all model dimensions are metres.
+No startup scripts or downloaded code are required. See docs/architecture.md.
+"""
+import sys
+import struct
+import re
+from math import cos, sin, pi, tau
+from pathlib import Path
+import bpy
+from mathutils import Vector as V
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE))
+import Keep
+
+OUT=HERE.parent / "Saved" / "Dev" / "Workshop"
+SOURCES=OUT.parent / "ForestSources"
+OUT.mkdir(parents=True,exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.context.preferences.filepaths.save_version=0
+bpy.context.preferences.edit.use_global_undo=False
+
+def raven():
+    """Hooded stone raven on an octagonal fluted corbel. Model faces local +X."""
+    m=Keep.Carving()
+    dark,light,brass='17_92_93_96','17_126_122_117','1_193_148_82'
+    m.turn(0,0,-.015,[(0,.226),(.035,.24),(.056,.24),(.085,.208),(.095,.213),(.112,.21),
+                        (.14,.178),(.216,.16),(.23,.186),(.25,.193),(.277,.174)],light,16,.075)
+    def body(rings,mat):
+        m.loft([[(x+r*cos(a),s*sin(a),z) for a in Keep.circle(20)] for x,z,r,s in rings],mat)
+    body([(-.075,.248,.02,.031),(-.046,.26,.104,.087),(-.015,.304,.125,.103),(.012,.393,.14,.121),
+          (.042,.506,.123,.108),(.049,.578,.105,.088),(.078,.646,.101,.094),(.104,.691,.09,.081),
+          (.099,.727,.069,.061),(.103,.752,.033,.031),(.103,.755,.015,.011)],dark)
+    m.tube([(.144,0,.688),(.205,0,.684),(.271,0,.673),(.303,0,.652),(.306,0,.636)],
+           [.047,.041,.026,.011,.002],dark,12,False,(0,1,0))
+    for side in (-1,1):
+        m.tube([(.134,side*.072,.696),(.134,side*.088,.696),(.134,side*.091,.696)],
+               [.017,.013,.003],brass,10,False,(0,0,1))
+        for i in range(8):
+            y=side*(.111-i*.0045)
+            m.tube([(.044-i*.012,y,.522-i*.012),(-.051,y*1.19,.443-i*.017),
+                    (-.128-i*.004,y,.344-i*.015),(-.218-i*.006,y*.48,.262-i*.015)],
+                   [.017,.028,.018,.003],dark if i%2 else '17_104_105_106',8,False,(0,1,0))
+        for i in range(3):
+            y=side*(.067+.028*(i-1))
+            m.tube([(.023,y,.332),(.069,y,.267),(.155,y,.255),(.166,y,.238)],
+                   [.018,.012,.01,.004],light,8,False,(0,1,0))
+    return m.finish("Watchman")
+
+def natural(scene,prefix,slot,width):
+    """Centre the scanned models individually, preserving the original UV channels."""
+    path=SOURCES/scene/(scene+"_2k.gltf")
+    before=set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(path), import_pack_images=False)
+    source=sorted([o for o in set(bpy.data.objects)-before if o.type=="MESH"],key=lambda o:o.name)
+    assert len(source)==(4 if prefix=="Fern" else 6), (path,len(source))
+    result={}
+    for i,o in enumerate(source):
+        name=prefix+chr(ord("A")+i)
+        mesh=o.data
+        mesh.transform(o.matrix_world)
+        lo=[min(v.co[k] for v in mesh.vertices) for k in range(3)]
+        hi=[max(v.co[k] for v in mesh.vertices) for k in range(3)]
+        extent=max(hi[j]-lo[j] for j in (0,1))
+        center=V(((lo[0]+hi[0])*.5,(lo[1]+hi[1])*.5,lo[2]))
+        for vert in mesh.vertices:
+            vert.co=(vert.co-center)*(width/extent)
+        o.parent=None
+        o.matrix_world.identity()
+        o.location=(0.,0.,0.)
+        o.rotation_mode="XYZ"
+        o.rotation_euler=(0.,0.,0.)
+        o.scale=(1.,1.,1.)
+        o.name=name
+        for mat in mesh.materials:
+            mat["blackthorn_slot"]=slot
+        result[name]=[o]
+    return result
+
+def export(name,objects):
+    # Stream geometry directly to Unreal's editor module. Keep face material IDs
+    # and tint intact without relying on the FBX importer to guess axis or units.
+    positions,indices=bytearray(),bytearray()
+    slots=[]
+    bpy.context.view_layer.update()
+    graph=bpy.context.evaluated_depsgraph_get()
+    for original in objects:
+        obj=original.evaluated_get(graph)
+        mesh=obj.to_mesh()
+        mesh.transform(obj.matrix_world)
+        mesh.calc_loop_triangles()
+        offset=len(positions)//12
+        for vertex in mesh.vertices:
+            positions.extend(struct.pack("<3f",*vertex.co))
+        uv=mesh.uv_layers.active
+        for face in mesh.loop_triangles:
+            if face.area < 1.e-11: continue
+            mat=mesh.materials[face.material_index] if mesh.materials else None
+            label=mat.get("blackthorn_slot",mat.name.split(".")[0]) if mat else '13_128_126_119'
+            label={"fern_02":"Fern","rock_moss_set_01":"MossRock"}.get(label,label)
+            match=re.fullmatch(r"(\d+)_(\d+)_(\d+)_(\d+)",label)
+            slot="Moor" if match else label
+            if slot not in slots: slots.append(slot)
+            if match: code,r,g,b=map(int,match.groups())
+            else: r,g,b=255,255,255
+            indices.extend(struct.pack("<4B",slots.index(slot),r,g,b))
+            for corner in reversed(face.loops):
+                k=mesh.loops[corner].vertex_index
+                if match: u,v=code,0.
+                else:
+                    u,v=uv.data[corner].uv
+                    v=1.-v
+                indices.extend(struct.pack("<Iff",offset+k,u,v))
+        obj.to_mesh_clear()
+    assert len(positions) and len(indices)
+    with (OUT/(name+".btk")).open("wb") as stream:
+        stream.write(struct.pack("<4I",0x314b5442,len(positions)//12,len(indices)//40,len(slots)))
+        for label in slots: stream.write(struct.pack("<32s",label.encode("ascii")))
+        stream.write(positions)
+        stream.write(indices)
+    print("MODEL",name,len(indices)//40,slots,flush=True)
+
+kit=Keep.build()
+kit["Watchman"]=[raven()]
+kit.update(natural("fern_02","Fern","Fern",.90))
+kit.update(natural("rock_moss_set_01","MossRock","MossRock",2.))
+if "--stone-only" not in sys.argv:
+    import Conifers
+    kit.update(Conifers.build())
+
+for i,(key,items) in enumerate(kit.items()):
+    export(key,items)
+    # Separate the assets on a gallery floor for inspection in Blender.
+    for ob in items:
+        if ob.parent is None: ob.location += V(((i%5)*13,(i//5)*14,0))
+bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"Blackthorn.blend"),compress=True)

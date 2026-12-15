@@ -1,0 +1,207 @@
+"""Rebuild the estate materials with UE's Python commandlet."""
+import unreal as ue
+from pathlib import Path
+
+ROOT = Path(__file__).parent
+edit = ue.MaterialEditingLibrary
+mp = ue.MaterialProperty
+kind = ue.CustomMaterialOutputType
+assets = ue.EditorAssetLibrary
+
+
+def surface(name):
+    """Import original artwork with mipmaps for distant surfaces."""
+    path = "/Game/Surfaces/" + name
+    if not assets.does_asset_exist(path):
+        task = ue.AssetImportTask()
+        task.filename = str(ROOT / "Surfaces" / (name + ".png"))
+        task.destination_path = "/Game/Surfaces"
+        task.automated = True
+        task.save = True
+        ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    texture = assets.load_asset(path)
+    assert texture, path
+    texture.set_editor_property("srgb", True)
+    texture.set_editor_property("power_of_two_mode", ue.TexturePowerOfTwoSetting.STRETCH_TO_POWER_OF_TWO)
+    texture.set_editor_property("mip_gen_settings", ue.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)
+    assets.save_loaded_asset(texture)
+    return texture
+
+
+images = {"SkyMap": surface("Overcast"), "Atlas": surface("Estate"), "Leaves": surface("Boxwood")}
+scans = {}
+for region, ref in (("Rock","dark_rock_02"), ("Blocks","mossy_stone_wall"), ("Setts","mossy_cobblestone"),
+                    ("Turf","sparse_grass"), ("Storm","overcast_soil_puresky")):
+    for component in ([""] if region == "Storm" else ["diff"] if region == "Turf" else ["diff","nor_dx","arm"]):
+        key = region + {"diff":"Color","nor_dx":"Normal","arm":"ARM","":""}[component]
+        filename = ref + ("_" + component + "_2k" if component else "")
+        scans[key] = (filename, component in ("nor_dx","arm"))
+
+
+FOREST = ROOT.parent / "Saved" / "Dev" / "ForestSources"
+for region, ref in (("Litter","forest_leaves_02"),("Lime","worn_cracked_plaster"),("Oak","dark_wooden_planks"),
+                    ("Slate","roof_slates_02"),("Lichen","mossy_rock")):
+    for suffix,field in (("diffuse" if region=="Litter" else "diff","Color"),("nor_dx","Normal"),("arm","ARM")):
+        scans[region+field]=(ref+"_"+suffix+"_2k",field!="Color")
+
+
+def import_scans():
+    for key, (name, linear) in scans.items():
+        path = "/Game/Scans/" + name
+        if not assets.does_asset_exist(path):
+            task = ue.AssetImportTask()
+            folder=FOREST if key.startswith(("Litter","Lime","Oak","Slate","Lichen")) else FOREST.parent/"AssetCheck"
+            task.filename = str(folder / (name + ".jpg"))
+            task.destination_path = "/Game/Scans"
+            task.automated = True
+            task.save = False
+            ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+        texture = assets.load_asset(path)
+        assert texture, path
+        texture.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_MASKS if linear else ue.TextureCompressionSettings.TC_DEFAULT)
+        texture.set_editor_property("srgb", not linear)
+        texture.set_editor_property("never_stream", key=="Storm")
+        if key == "Storm":
+            texture.set_editor_property("max_texture_size", 4096)
+        assets.save_loaded_asset(texture)
+        images[key] = texture
+
+
+import_scans()
+
+
+def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=False):
+    path = "/Game/Materials/" + name
+    if assets.does_asset_exist(path):
+        mat = assets.load_asset(path)
+        edit.delete_all_material_expressions(mat)
+    else:
+        mat = ue.AssetToolsHelpers.get_asset_tools().create_asset(
+            name, "/Game/Materials", ue.Material, ue.MaterialFactoryNew())
+    mat.set_editor_property("two_sided", True)
+    if unlit:
+        mat.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_UNLIT)
+    elif name == "M_Leaves" or masked:
+        mat.set_editor_property("blend_mode", ue.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("opacity_mask_clip_value", .28 if name=="M_Branch" else .44)
+        mat.set_editor_property("tangent_space_normal", tangent)
+    else:
+        mat.set_editor_property("tangent_space_normal", tangent)
+    if not unlit:
+        edit.set_material_usage(mat,ue.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    if name == "M_Sky":
+        mat.set_editor_property("is_sky", True)
+    shader = edit.create_material_expression(mat, ue.MaterialExpressionCustom, -450, 0)
+    shader.set_editor_property("description", name)
+    shader.set_editor_property("code", code or (ROOT / (name + ".hlsl")).read_text())
+    shader.set_editor_property("output_type", kind.CMOT_FLOAT3)
+    sockets = []
+    for label in inputs:
+        socket = ue.CustomInput()
+        socket.set_editor_property("input_name", label)
+        sockets.append(socket)
+    shader.set_editor_property("inputs", sockets)
+    outputs = []
+    for label, size, _ in extra:
+        result = ue.CustomOutput()
+        result.set_editor_property("output_name", label)
+        result.set_editor_property("output_type", size)
+        outputs.append(result)
+    shader.set_editor_property("additional_outputs", outputs)
+    for i, (label, node_type) in enumerate(inputs.items()):
+        node = edit.create_material_expression(mat, node_type, -900, 190*i)
+        if node_type == ue.MaterialExpressionTextureObject:
+            node.set_editor_property("texture", images[label])
+            if label in scans:
+                node.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_MASKS
+                                         if scans[label][1] else ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        if node_type == ue.MaterialExpressionScalarParameter:
+            node.set_editor_property("parameter_name", label)
+            node.set_editor_property("default_value", 0.0)
+        assert edit.connect_material_expressions(node, "", shader, label), label
+    assert edit.connect_material_property(shader, "", mp.MP_EMISSIVE_COLOR if unlit else mp.MP_BASE_COLOR)
+    for label, _, prop in extra:
+        assert edit.connect_material_property(shader, label, prop), label
+    assert assets.save_loaded_asset(mat, only_if_is_dirty=False)
+    ue.log("BLACKTHORN_MATERIAL " + path)
+
+
+build("M_Sky", {"Eye": ue.MaterialExpressionCameraVectorWS,
+                "Storm": ue.MaterialExpressionTextureObject,
+                "Moonlight": ue.MaterialExpressionScalarParameter,
+                "SkyMap": ue.MaterialExpressionTextureObject}, unlit=True)
+build("M_Glass", {"Paint": ue.MaterialExpressionVertexColor,
+                  "Style": ue.MaterialExpressionTextureCoordinate,
+                  "TimeSec": ue.MaterialExpressionTime,
+                  "Eye": ue.MaterialExpressionCameraVectorWS,
+                  "Moonlight": ue.MaterialExpressionScalarParameter,
+                  "Pos": ue.MaterialExpressionWorldPosition}, unlit=True)
+build("M_Leaves", {"Paint": ue.MaterialExpressionVertexColor,
+                   "Coord": ue.MaterialExpressionTextureCoordinate,
+                   "Leaves": ue.MaterialExpressionTextureObject},
+      [("Coverage", kind.CMOT_FLOAT1, mp.MP_OPACITY_MASK),
+       ("LeafNormal", kind.CMOT_FLOAT3, mp.MP_NORMAL),
+       ("Reflectance", kind.CMOT_FLOAT1, mp.MP_SPECULAR),
+       ("SurfaceRoughness", kind.CMOT_FLOAT1, mp.MP_ROUGHNESS)])
+build("M_Moor", {"Pos": ue.MaterialExpressionWorldPosition, "Paint": ue.MaterialExpressionVertexColor,
+                 "Style": ue.MaterialExpressionTextureCoordinate, "Eye": ue.MaterialExpressionCameraVectorWS,
+                 "Atlas": ue.MaterialExpressionTextureObject,
+                 **{key: ue.MaterialExpressionTextureObject for key in scans if key != "Storm"}},
+      [("SurfaceNormal", kind.CMOT_FLOAT3, mp.MP_NORMAL),
+       ("Reflectance", kind.CMOT_FLOAT1, mp.MP_SPECULAR),
+       ("Crevices", kind.CMOT_FLOAT1, mp.MP_AMBIENT_OCCLUSION),
+       ("SurfaceRoughness", kind.CMOT_FLOAT1, mp.MP_ROUGHNESS)])
+
+# The workshop uses the original UVs on the scanned botanical assets.
+def source(label, filename, linear):
+    path = "/Game/Scans/" + filename.stem
+    if not assets.does_asset_exist(path):
+        task=ue.AssetImportTask()
+        task.filename=str(filename)
+        task.destination_path="/Game/Scans"
+        task.automated=True
+        task.save=False
+        ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    tex=assets.load_asset(path)
+    assert tex, path
+    tex.set_editor_property("compression_settings",ue.TextureCompressionSettings.TC_MASKS if linear else ue.TextureCompressionSettings.TC_DEFAULT)
+    tex.set_editor_property("srgb",not linear)
+    tex.set_editor_property("never_stream",False)
+    if label=="Needles":
+        tex.set_editor_property("do_scale_mips_for_alpha_coverage",True)
+        tex.set_editor_property("alpha_coverage_thresholds",ue.Vector4(0,0,0,.28))
+    assets.save_loaded_asset(tex)
+    images[label]=tex
+    scans[label]=(filename.stem,linear)
+
+
+obj=ue.MaterialExpressionTextureObject
+coord=ue.MaterialExpressionTextureCoordinate
+source("Needles",FOREST.parent/"Silva"/"PineBranch.png",False)
+build("M_Branch", {"Coord":coord,"Needles":obj,"Position":ue.MaterialExpressionWorldPosition},
+      [("Coverage",kind.CMOT_FLOAT1,mp.MP_OPACITY_MASK),("LeafNormal",kind.CMOT_FLOAT3,mp.MP_NORMAL),
+       ("Rough",kind.CMOT_FLOAT1,mp.MP_ROUGHNESS),("Spec",kind.CMOT_FLOAT1,mp.MP_SPECULAR)],masked=True)
+
+for name,folder,ref in [("MossRock","rock_moss_set_01","rock_moss_set_01"),("Fern","fern_02","fern_02"),
+                        ("FirBark","fir_tree_01","fir_tree_01_bark"),("FirTrunkA","fir_tree_01","fir_tree_01_trunk_a"),
+                        ("FirTrunkB","fir_tree_01","fir_tree_01_trunk_b")]:
+    gl=folder=="fir_tree_01"
+    fern=name=="Fern"
+    channels={"Albedo":"diff","Masks":"arm","Relief":"nor_gl" if gl else "nor_dx"}
+    if fern: channels["Veins"]="alpha"
+    for key,component in channels.items():
+        source(key,FOREST/folder/"textures"/(ref+"_"+component+"_2k.jpg"),key!="Albedo")
+    outputs=[("Bump",kind.CMOT_FLOAT3,mp.MP_NORMAL),("Occlusion",kind.CMOT_FLOAT1,mp.MP_AMBIENT_OCCLUSION),
+             ("Rough",kind.CMOT_FLOAT1,mp.MP_ROUGHNESS)]
+    if fern: outputs.append(("Coverage",kind.CMOT_FLOAT1,mp.MP_OPACITY_MASK))
+    code="""
+float3 base=Albedo.Sample(AlbedoSampler,Coord).rgb;
+float3 masks=Masks.Sample(MasksSampler,Coord).rgb;
+Bump=normalize(Relief.Sample(ReliefSampler,Coord).rgb*2.-1.);
+Occlusion=lerp(.25,1.,masks.r);
+Rough=clamp(masks.g*.87,.36,.93);
+"""
+    if gl: code+="Bump.g*=-1.;\n"
+    if fern: code+="Coverage=Veins.Sample(VeinsSampler,Coord).r; return base*float3(.69,.94,.77);"
+    else: code+="return base*.76;"
+    build("M_"+name,{"Coord":coord, **{key:obj for key in channels}},outputs,code=code,masked=fern,tangent=True)

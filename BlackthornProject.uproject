@@ -1,0 +1,12 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "Blackthorn Project. Explore a towering citadel and its abandoned grounds at dusk.",
+    "Modules": [
+        { "Name": "BlackthornProject", "Type": "Runtime", "LoadingPhase": "Default" }
+    ],
+    "Plugins": [
+        { "Name": "ProceduralMeshComponent", "Enabled": true }
+    ]
+}

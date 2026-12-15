@@ -1,0 +1,14 @@
+/.vs/
+/.idea/
+/.vscode/
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Builds/
+*.sln
+*.slnx
+*.VC.db
+*.suo
+*.user
+__pycache__/

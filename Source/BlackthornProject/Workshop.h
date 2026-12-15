@@ -1,0 +1,30 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "UObject/Object.h"
+#include "Workshop.generated.h"
+
+namespace Masonry
+{
+    // Local transforms use the same metre units as the architectural survey.
+    struct FWorkshop
+    {
+        TMap<FName,TArray<FTransform>> Models;
+        void Add(FName Name, FVector Location, double Yaw=0., FVector Scale=FVector::OneVector)
+        {
+            Models.FindOrAdd(Name).Emplace(FRotator(0.,Yaw,0.).Quaternion(),Location*100.,Scale);
+        }
+        void Submit(AActor* Owner);
+    };
+}
+
+// Called from the editor Python commandlet only. Runtime loads standard UStaticMesh packages.
+UCLASS()
+class UBlackthornForge : public UObject
+{
+    GENERATED_BODY()
+public:
+#if WITH_EDITOR
+    UFUNCTION(BlueprintCallable, Category="Blackthorn")
+    static bool BakeModel(const FString& Filename);
+#endif
+};

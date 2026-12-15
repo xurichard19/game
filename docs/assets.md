@@ -1,0 +1,54 @@
+# Blackthorn Project asset credits
+
+The original masonry, paths, grass and sky use 11 textures from [Poly Haven](https://polyhaven.com/). The artists released these assets under the [CC0 1.0 public domain dedication](https://creativecommons.org/publicdomain/zero/1.0/). See [Poly Haven's license](https://polyhaven.com/license) for details.
+
+| Source | Artists | Files used |
+| --- | --- | --- |
+| [Dark Rock 02](https://polyhaven.com/a/dark_rock_02) | Amal Kumar | 2K color, DirectX normal and ARM |
+| [Mossy Stone Wall](https://polyhaven.com/a/mossy_stone_wall) | Amal Kumar | 2K color, DirectX normal and ARM |
+| [Mossy Cobblestone](https://polyhaven.com/a/mossy_cobblestone) | Son Nguyễn | 2K color, DirectX normal and ARM |
+| [Sparse Grass](https://polyhaven.com/a/sparse_grass) | Amal Kumar | 2K color |
+| [Overcast Soil (Pure Sky)](https://polyhaven.com/a/overcast_soil_puresky) | Jarod Guest and Sergej Majboroda | 8192 x 4096 equirectangular, tonemapped JPEG |
+
+The color and sky textures use sRGB. DirectX normal maps and ARM maps use linear data. ARM stores ambient occlusion in red, roughness in green and metallic in blue.
+
+## Restore the original JPEGs
+
+The imported Unreal textures in `Content/Scans` are ready to play. Only restore the JPEGs if you need the source images to edit or reimport a texture.
+
+From the project root, run this in PowerShell.
+
+```powershell
+.\Tools\DownloadScans.ps1
+```
+
+The [download script](../Tools/DownloadScans.ps1) saves missing JPEGs to `Saved/Dev/AssetCheck` and checks each download against Poly Haven's original MD5 checksum. Existing files stay untouched. The script leaves Unreal assets alone and requires no account or extra software.
+
+## Forest and village sources
+
+The forest, village and cliff materials bring the total to 43 imported textures in `Content/Scans`, including the branch texture rendered in Blender. The [model workflow](architecture.md#rebuilding-the-blender-models) describes how the scans and original geometry become 22 Unreal models.
+
+These additional models and surfaces are also [CC0 assets from Poly Haven](https://polyhaven.com/license). The counts below describe the source models before processing for Unreal.
+
+| Source | Artists | Source material |
+| --- | --- | --- |
+| [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) | Rob Tuytel and Rico Cilliers | Three mature firs, bark and needle textures |
+| [Fern 02](https://polyhaven.com/a/fern_02) | Rob Tuytel and Rico Cilliers | Four fern clumps and a separate frond opacity mask |
+| [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen | Six moss-covered rocks |
+| [Forest Leaves 02](https://polyhaven.com/a/forest_leaves_02) | Rob Tuytel | Moss, twigs and fallen leaves, 3 m per tile |
+| [Mossy Rock](https://polyhaven.com/a/mossy_rock) | Rob Tuytel | Lichen and exposed stone, 3 m per tile |
+| [Dark Wooden Planks](https://polyhaven.com/a/dark_wooden_planks) | Amal Kumar | Weathered boards, 2 m per tile |
+| [Worn Cracked Plaster](https://polyhaven.com/a/worn_cracked_plaster) | Amal Kumar | Aged plaster, 1.8 m per tile |
+| [Roof Slates 02](https://polyhaven.com/a/roof_slates_02) | Rob Tuytel | Overlapping slate courses, 3 m per tile |
+
+### Restore the forest and village sources
+
+To edit these assets in Blender, run the [forest download script](../Tools/DownloadForest.ps1) from the project root. A complete download is about 573 MB. You can skip this step when playing the game.
+
+```powershell
+.\Tools\DownloadForest.ps1
+```
+
+The script restores 48 source files to `Saved/Dev/ForestSources`. It skips existing files and verifies each new file against Poly Haven's MD5 checksum. It leaves Unreal assets unchanged.
+
+Each model folder contains a `.gltf` scene, a `.bin` mesh buffer and a `textures` folder. Keep those together when importing the scene into Blender. The fir shader converts OpenGL normals. Ferns and rocks use the supplied DirectX versions. The five standalone materials in the top-level folder use 2K color, DirectX normal and ARM maps.

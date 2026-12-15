@@ -1,0 +1,235 @@
+// Triangles share a surface shader. UV0 selects a family, UV0.y provides road coverage.
+// Position is in centimetres, so all textures retain their physical scale on differently sized meshes.
+struct Grain {
+    float hash(float2 v) {
+        float3 q=frac(v.xyx*.1031);
+        q+=dot(q,q.yzx+33.33);
+        return frac((q.x+q.y)*q.z);
+    }
+    float n(float2 v) {
+        float2 i=floor(v),f=frac(v);
+        f=f*f*(3.-2.*f);
+        return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),
+                    lerp(hash(i+float2(0,1)),hash(i+1),f.x),f.y);
+    }
+    float lum(float3 c){return dot(c,float3(.2126,.7152,.0722));}
+    float3 plate(Texture2D atlas,SamplerState smp,float2 tile,float2 uv,float2 gx,float2 gy) {
+        // Mirror within one quadrant. Inset for the filter footprint to keep mips from bleeding.
+        float footprint=min(.24,max(length(gx),length(gy))*.65);
+        float2 mirrored=abs(frac(uv*.5)*2.-1.);
+        float2 coord=.5*(tile+lerp(.018+footprint,.982-footprint,mirrored));
+        return atlas.SampleGrad(smp,coord,clamp(.49*gx,-.084,.084),clamp(.49*gy,-.084,.084)).rgb;
+    }
+} g;
+float3 p=Pos*.01;
+float3 dx=ddx(p), dy=ddy(p);
+float3 N=normalize(cross(dx,dy));
+if (dot(N,Eye)<0) N=-N;
+float3 a=abs(N);
+int id=(int)round(Style.x);
+float2 uv=(a.z>.74 || id==3) ? p.xy : float2(a.x>a.y?p.y:p.x,-p.z);
+float2 gx=ddx(uv),gy=ddy(uv);
+float dist=max(length(gx),length(gy));
+float fine=1.-smoothstep(.01,.155,dist);
+float large=g.n(uv*.23)+.43*g.n(uv*1.67)-.715;
+float detail=(g.n(uv*9.1)-.5)+fine*(.56*g.n(uv*28.75)+.42*g.n(uv*87.)-.49);
+float3 base=pow(saturate(Paint.rgb),2.15);
+float h=.002*detail;
+SurfaceRoughness=.81;
+Reflectance=.36;
+Crevices=1.;
+float wet=0.;
+float2 relief=float2(0.,0.);
+if (id==13 || id==14 || id==17 || id==12 || id==18) {
+    // Uninterrupted quarried rock on each hewn block. Shift the cut on each stone.
+    float scale=id==12?.19:(id==13?.39:.55);
+    float2 q=uv*scale+Style.y*float2(.43,.68);
+    float2 sx=gx*scale,sy=gy*scale;
+    float3 stone=RockColor.SampleGrad(AtlasSampler,q,sx,sy).rgb;
+    float2 arm=RockARM.SampleGrad(AtlasSampler,q,sx,sy).rg;
+    float2 bump=RockNormal.SampleGrad(AtlasSampler,q,sx,sy).rg*2.-1.;
+    float2 blockUV=uv*.48;
+    float3 mason=BlocksColor.SampleGrad(AtlasSampler,blockUV,gx*.48,gy*.48).rgb;
+    float2 mortar=BlocksARM.SampleGrad(AtlasSampler,blockUV,gx*.48,gy*.48).rg;
+    float2 seam=BlocksNormal.SampleGrad(AtlasSampler,blockUV,gx*.48,gy*.48).rg*2.-1.;
+    float blocks=id==13?.94:0.;
+    float green=smoothstep(.055,.41,large+.17*detail+.23*(1.-arm.x));
+    if(id==14) green*=.26;
+    if(id==12 || id==17) green*=1.34;
+    float3 damp=lerp(stone*1.64,mason*.86,blocks);
+    float3 lichen=lerp(float3(.18,.25,.062),float3(.053,.11,.021),saturate(2.*large+.46*detail));
+    base*=lerp(damp,lichen*(.46+2.8*g.lum(mason)),saturate(green)*.82)*3.12*(1.+.17*detail);
+    Crevices=lerp(arm.x,mortar.x,blocks);
+    base*=.34+.66*Crevices;
+    relief=lerp(bump,seam,blocks)*float2(1.15,1.15);
+    float basin=.67*g.n(uv*float2(1.21,3.4))+.33*g.n(uv*float2(4.3,5.6))+.05*detail;
+    wet=id==14 && N.z>.81 ? smoothstep(.17,.63,basin+.15*(1.-arm.x)) : 0.;
+    SurfaceRoughness=lerp(arm.y,mortar.y,blocks)*.61+.095+.09*detail+.13*green;
+    Reflectance=.48;
+    if(id==12 || id==17) {
+        float2 q2=uv*.32;
+        float spread=smoothstep(-.09,.47,large+.27*(1.-Crevices)+.13*detail);
+        float3 lich=LichenColor.SampleGrad(AtlasSampler,q2,gx*.32,gy*.32).rgb;
+        float2 n=LichenNormal.SampleGrad(AtlasSampler,q2,gx*.32,gy*.32).rg*2.-1.;
+        float2 am=LichenARM.SampleGrad(AtlasSampler,q2,gx*.32,gy*.32).rg;
+        base=lerp(base,lich*.72,spread*.79);
+        relief=lerp(relief,n,spread);
+        Crevices=lerp(Crevices,am.r,spread);
+        SurfaceRoughness=lerp(SurfaceRoughness,.94*am.g,spread);
+    }
+    h=.002*detail;
+} else
+if(id==0 || id==1 || id==6 || id==21) {
+    bool path=id==6 || id==21;
+    float scale=path?.316:(id==0?.32:.49);
+    float2 q=uv*scale;
+    q.x+=.09*g.n(float2(q.y*.7,17.3));
+    float2 region=path?float2(1,1):float2(0,0);
+    float3 sampleA=g.plate(Atlas,AtlasSampler,region,q,gx*scale,gy*scale);
+    float3 sampleB=g.plate(Atlas,AtlasSampler,region,q*1.043+float2(.32,.51),gx*scale*1.043,gy*scale*1.043);
+    float blend=smoothstep(.28,.69,g.n(uv*.32+3.7));
+    float3 stone=lerp(sampleA,sampleB,blend);
+    float2 fieldUV=uv*.46;
+    float3 scan=path ? SettsColor.SampleGrad(AtlasSampler,fieldUV,gx*.46,gy*.46).rgb :
+                       BlocksColor.SampleGrad(AtlasSampler,fieldUV,gx*.46,gy*.46).rgb;
+    float2 masonry=path ? SettsARM.SampleGrad(AtlasSampler,fieldUV,gx*.46,gy*.46).rg :
+                          BlocksARM.SampleGrad(AtlasSampler,fieldUV,gx*.46,gy*.46).rg;
+    float2 normalRG=path ? SettsNormal.SampleGrad(AtlasSampler,fieldUV,gx*.46,gy*.46).rg :
+                           BlocksNormal.SampleGrad(AtlasSampler,fieldUV,gx*.46,gy*.46).rg;
+    relief=(normalRG*2.-1.)*(path?.88:.62);
+    stone=lerp(stone,scan*(path?.73:1.15),path?.91:(id==0?.73:.19));
+    float l=g.lum(stone);
+    float face=saturate((l-.007)*11.);
+    float rain=g.n(uv*float2(2.1,.15))*.6+g.n(uv*float2(8.,.51))*.4;
+    float ageing=.89+.29*large+.22*rain+.11*detail;
+    float crust=1.-smoothstep(.2,3.3,p.z+large*1.6+rain*.79);
+    if (id==1) stone=.29*stone+.067;
+    base*=lerp(l.xxx,stone,.75)*ageing*(path?8.:9.);
+    if (!path) base*=lerp(float3(1.,1.,1.),float3(.43,.53,.32),crust);
+    h+=.014*face+.022*l;
+    Crevices=(.46+.54*face)*masonry.x;
+    wet=path ? smoothstep(.54,.83,g.n(uv*.81)+.21*large+.19*detail+.14*(1.-face)) : 0.;
+    SurfaceRoughness=path?.525+.12*detail:.82-.18*rain+.13*detail;
+    SurfaceRoughness*=.68+.39*masonry.y;
+    if(id==21) {
+        base*=.81;
+        wet=max(wet,.6*smoothstep(.31,.73,g.n(uv*.42)+.29*large));
+    }
+} else if(id==2) {
+    // Align slate rows with the eaves on both pitches of a roof.
+    float2 right=normalize(float2(N.y,-N.x)+.00001);
+    float3 down=cross(N,float3(right,0.));
+    float2 rate=float2(.335,.39);
+    float2 q=rate*float2(dot(p.xy,right),dot(p,down));
+    float2 sx=rate*float2(dot(dx.xy,right),dot(dx,down));
+    float2 sy=rate*float2(dot(dy.xy,right),dot(dy,down));
+    float3 slate=SlateColor.SampleGrad(AtlasSampler,q,sx,sy).rgb;
+    float2 slateArm=SlateARM.SampleGrad(AtlasSampler,q,sx,sy).rg;
+    relief=(SlateNormal.SampleGrad(AtlasSampler,q,sx,sy).rg*2.-1.)*.63;
+    base*=clamp(lerp(slate,g.lum(slate).xxx,.49)*5.6,.28,2.25)*(.95+.18*large);
+    Crevices=slateArm.x;
+    SurfaceRoughness=lerp(.78,.17+.59*slateArm.y,fine);
+    Reflectance=lerp(.156,.29,fine);
+    h=.013*g.lum(slate);
+} else if(id==19) {
+    float2 q=uv*.55;
+    float3 lime=LimeColor.SampleGrad(AtlasSampler,q,gx*.55,gy*.55).rgb;
+    float2 arm=LimeARM.SampleGrad(AtlasSampler,q,gx*.55,gy*.55).rg;
+    relief=(LimeNormal.SampleGrad(AtlasSampler,q,gx*.55,gy*.55).rg*2.-1.)*.63;
+    base*=lerp(lime,g.lum(lime).xxx,.64)*3.9*(.9+.38*large+.11*detail);
+    Crevices=arm.r;
+    SurfaceRoughness=.3+.65*arm.g;
+    h=.012*g.lum(lime);
+} else if(id==3) {
+    // Break up the regular grid of mirrored grass tiles across the valley.
+    // Broad bends preserve blade size while changing the pattern from above.
+    float broad=g.n(uv*.023)+.37*g.n(uv*.061)-.685;
+    float2 warp=float2(broad,g.n(uv*.036+12.5)-.5);
+    float2 q=uv+.18*large+5.2*warp;
+    float3 moss=g.plate(Atlas,AtlasSampler,float2(0,1),q*.47,gx*.47,gy*.47);
+    moss=lerp(moss,TurfColor.SampleGrad(AtlasSampler,q*.44,gx*.44,gy*.44).rgb*float3(.89,1.33,.88),.67);
+    float3 earth=g.plate(Atlas,AtlasSampler,float2(1,0),q*.44,gx*.44,gy*.44);
+    float field=g.n(uv*.096)+.68*g.n(uv*.037)-.84+.33*broad;
+    float path=smoothstep(.08,.91,Style.y+.32*large+.21*detail);
+    // Carriage tracks slowly diverge on the south approach. Shallow pools break up the road.
+    float track=abs(abs(p.y+.23*g.n(p.xy*.38)) - 1.18);
+    float wheel=(1.-smoothstep(.07,.32,track+detail*.13))*smoothstep(-148.,-99.,p.x)*(1.-smoothstep(-22.,-8.,p.x));
+    float3 heather=lerp(float3(.32,.71,.43),float3(1.06,1.09,.69),saturate(.38+field+large*.44));
+    float3 grass=lerp(moss,g.lum(moss).xxx,.16)*heather;
+    float3 soil=earth*(.94+.31*detail+.21*field)*float3(.96,.995,1.02);
+    float3 rubble=g.plate(Atlas,AtlasSampler,float2(1,1),uv*.33,gx*.33,gy*.33);
+    float rock=smoothstep(.065,.32,1.-a.z+large*.12)*smoothstep(430.,650.,length(p.xy));
+    base=lerp(lerp(grass,soil,path),rubble*.81,rock)*(.93+.39*large+.17*detail);
+    float pool=g.n(uv*float2(.56,1.4))+.45*g.n(uv*float2(.24,.86))-.28*large+wheel*.32;
+    wet=path*smoothstep(.83,1.56,pool+.37*detail);
+    Reflectance=lerp(.095,.29+.17*wet,path);
+    SurfaceRoughness=lerp(.98,.68+.19*detail+.17*large-wheel*.08,path);
+    h=.054*g.lum(base)+.007*detail-.006*wheel;
+    Crevices=.71+.29*saturate(g.lum(base)*9.);
+    // Moss and duff below the tree line, broken up by grass and footpaths.
+    float forest=smoothstep(233.,302.,length(p.xy))*(1.-path)*(1.-smoothstep(564.,692.,length(p.xy)));
+    forest*=1.-smoothstep(142.,168.,-p.y)*(1.-smoothstep(401.,458.,abs(p.x)));
+    if(forest>0.) {
+        float2 litterUV=(uv+warp*5.2)*.333+.056*large;
+        float3 litter=LitterColor.SampleGrad(AtlasSampler,litterUV,gx*.333,gy*.333).rgb;
+        float farField=smoothstep(.054,.26,dist);
+        // At altitude fade regular leaf details into the colour of each stand.
+        litter=lerp(litter,LitterColor.SampleLevel(AtlasSampler,litterUV,10.).rgb,
+                    .89*farField)*(.98+.42*broad);
+        float2 lr=LitterARM.SampleGrad(AtlasSampler,litterUV,gx*.333,gy*.333).rg;
+        float2 nr=LitterNormal.SampleGrad(AtlasSampler,litterUV,gx*.333,gy*.333).rg;
+        float mixAmount=forest*saturate(.79+.59*field+.43*large);
+        base=lerp(base,litter*float3(.82,.89,.68)*(.97+.17*large),mixAmount);
+        relief=(nr*2.-1.)*mixAmount;
+        Crevices=lerp(Crevices,lr.x,mixAmount);
+        SurfaceRoughness=lerp(SurfaceRoughness,lr.g*.77+.12,mixAmount);
+        h=lerp(h,.045*g.lum(litter),mixAmount);
+    }
+} else if(id==4 || id==10 || id==20) {
+    float2 wood=uv*float2(id==10?27.:71.,1.83);
+    float f=wood.x+g.n(uv*float2(3.,1.03))*4.+detail*.18;
+    float fibre=g.n(float2(f,wood.y))*.76+.24*g.n(float2(f*3.5,wood.y));
+    float knot=smoothstep(.07,.41,fibre);
+    float moss=saturate(1.-p.z*.6+large-.18*detail);
+    base*=.56+.84*fibre+.37*large+.22*detail;
+    if(id==10) base=lerp(base,float3(.065,.077,.038),moss*.53);
+    h+=(id==10?.014:.004)*knot;
+    Crevices=.57+.43*knot;
+    SurfaceRoughness=id==10?.875:.68;
+    if(id==20 || id==4) {
+        bool horizontal=Style.y>.5 || a.z>.74;
+        float2 oq=(horizontal?uv:uv.yx)*.52;
+        float2 sx=(horizontal?gx:gx.yx)*.52,sy=(horizontal?gy:gy.yx)*.52;
+        float3 oak=OakColor.SampleGrad(AtlasSampler,oq,sx,sy).rgb;
+        float2 arm=OakARM.SampleGrad(AtlasSampler,oq,sx,sy).rg;
+        float2 grain=OakNormal.SampleGrad(AtlasSampler,oq,sx,sy).rg*2.-1.;
+        relief=(horizontal?grain:grain.yx)*.71;
+        base*=clamp(oak*6.2,.26,2.3);
+        Crevices*=.41+.59*arm.x;
+        SurfaceRoughness=.14+.63*arm.y;
+        h+=.016*g.lum(oak);
+    }
+} else {
+    base*=1.+large*.37+detail*.27;
+    h=.0006*detail;
+    if(id==11) {
+        base*=1.58;
+        Reflectance=.115;
+        SurfaceRoughness=.97;
+    }
+}
+SurfaceRoughness=clamp(lerp(SurfaceRoughness,(id==14?.2:.145)+.054*detail,wet),.09,.99);
+base*=1.-.48*wet;
+// Convert a metre-scale height derivative to a world-space normal. Pooled rain is level.
+float3 r1=cross(dy,N),r2=cross(N,dx);
+float det=dot(dx,r1);
+float3 grad=sign(det)*(ddx(h)*r1+ddy(h)*r2);
+float3 faceNormal=normalize(max(abs(det),1.e-8)*N-grad);
+// Project the measured DirectX normal onto the two material axes.
+float3 U=(a.z>.74 || id==3 || a.x<=a.y) ? float3(1,0,0):float3(0,1,0);
+float3 V=(a.z>.74 || id==3) ? float3(0,1,0):float3(0,0,-1);
+float3 slope=relief.x*U+relief.y*V;
+faceNormal=normalize(faceNormal+slope-dot(slope,N)*N);
+SurfaceNormal=normalize(lerp(faceNormal,N,.19+.744*wet));
+if(id==11) SurfaceNormal=normalize(float3(faceNormal.xy*.39,.88));
+return max(base,.001);

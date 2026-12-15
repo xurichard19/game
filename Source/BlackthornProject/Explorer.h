@@ -1,0 +1,91 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/HUD.h"
+#include "Controls.h"
+#include "Explorer.generated.h"
+
+class USoundWaveProcedural;
+class UCameraComponent;
+
+UCLASS()
+class AWalker : public ACharacter
+{
+    GENERATED_BODY()
+public:
+    AWalker();
+    virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+private:
+    UPROPERTY() TObjectPtr<UCameraComponent> View;
+    UPROPERTY() TObjectPtr<USoundWaveProcedural> Wind;
+    FRandomStream Breeze{941};
+    double AudioTime = 0, StepFraction = 0;
+    float Low = 0, High = 0, Impact = 0;
+};
+
+UCLASS()
+class ARoamController : public APlayerController
+{
+    GENERATED_BODY()
+public:
+    virtual void PlayerTick(float DeltaTime) override;
+    virtual void BeginPlay() override;
+    bool IsMapOpen() const { return Overlay == Roam::EOverlay::Map; }
+    bool IsSettingsOpen() const { return Overlay == Roam::EOverlay::Settings; }
+    bool IsMinimapVisible() const { return bMinimap; }
+    const Roam::FControls& Controls() const { return Preferences; }
+    Roam::EItem Selection() const { return Focused; }
+    double RejectedUntil = -1;
+    bool Travel(FVector2D UV);
+private:
+    Roam::EOverlay Overlay = Roam::EOverlay::None;
+    Roam::FControls Preferences;
+    Roam::EItem Focused = Roam::EItem::Sensitivity;
+    bool bMinimap = true;
+    bool bDragging = false, bSkipLook = false;
+    FVector2D LastPointer = FVector2D::ZeroVector;
+    void SetOverlay(Roam::EOverlay Next);
+    bool FinishTravel(const FVector& Goal, const FRotator& Facing);
+    enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town };
+    bool JumpToLandmark(ELandmark Destination);
+    void TickSettings(float Dt);
+    FString ControlsIni;
+    void LoadControls();
+    void SetLighting(bool bNight);
+    void SaveControls() const;
+    TOptional<FVector2D> InspectionPointer;
+    bool bSettingsCheck = false, bDragCheck = false, bReloadCheck = false;
+    bool bLightingCheck = false;
+    bool bInspect = false;
+    bool bSmoke = false;
+    bool bStairsCheck = false;
+    bool bJumpCheck = false, bCrownCheck = false, bVisitsCheck = false;
+    double JumpOriginZ = 0., JumpApex = 0.;
+    FVector InspectionStart = FVector::ZeroVector;
+    int32 InspectionFrame = 0;
+    void Press(const FKey& Key,bool bDown);
+    void InspectLandmarks(int32 TickIndex);
+    void Inspect();
+};
+
+UCLASS()
+class ASurveyHUD : public AHUD
+{
+    GENERATED_BODY()
+public:
+    virtual void DrawHUD() override;
+    FVector2D ChartOrigin;
+    float ChartSize = 0;
+    FBox2D OverlookLabel{ForceInit};
+    FBox2D GroundsLabel{ForceInit};
+    FBox2D CrownLabel{ForceInit};
+    FBox2D ForestLabel{ForceInit};
+    FBox2D TownLabel{ForceInit};
+private:
+    UPROPERTY() TObjectPtr<UTexture2D> Relief;
+    void CreateRelief();
+    void DrawSettings(const ARoamController& PC);
+};
