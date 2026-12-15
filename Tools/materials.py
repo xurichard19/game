@@ -121,10 +121,15 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
             if label in scans:
                 node.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_MASKS
                                          if scans[label][1] else ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        output = "A" if label=="Exposure" else ""
         if node_type == ue.MaterialExpressionScalarParameter:
             node.set_editor_property("parameter_name", label)
             node.set_editor_property("default_value", 0.0)
-        assert edit.connect_material_expressions(node, "", shader, label), label
+        elif node_type == ue.MaterialExpressionVectorParameter:
+            node.set_editor_property("parameter_name", label)
+            node.set_editor_property("default_value", ue.LinearColor(0.,0.,0.,0.))
+            output = "RGBA"
+        assert edit.connect_material_expressions(node, output, shader, label), label
     assert edit.connect_material_property(shader, "", mp.MP_EMISSIVE_COLOR if unlit else mp.MP_BASE_COLOR)
     for label, _, prop in extra:
         assert edit.connect_material_property(shader, label, prop), label
@@ -132,7 +137,7 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
     ue.log("BLACKTHORN_MATERIAL " + path)
 
 
-build("M_Sky", {"Eye": ue.MaterialExpressionCameraVectorWS,
+build("M_Sky", {"TimeSec": ue.MaterialExpressionTime, "Eye": ue.MaterialExpressionCameraVectorWS,
                 "Observer": ue.MaterialExpressionCameraPositionWS,
                 "Storm": ue.MaterialExpressionTextureObject,
                 "Moonlight": ue.MaterialExpressionScalarParameter,
@@ -140,9 +145,17 @@ build("M_Sky", {"Eye": ue.MaterialExpressionCameraVectorWS,
 build("M_Glass", {"Paint": ue.MaterialExpressionVertexColor,
                   "Style": ue.MaterialExpressionTextureCoordinate,
                   "TimeSec": ue.MaterialExpressionTime,
-                  "Eye": ue.MaterialExpressionCameraVectorWS,
                   "Moonlight": ue.MaterialExpressionScalarParameter,
                   "Pos": ue.MaterialExpressionWorldPosition}, unlit=True)
+build("M_River", {"Paint": ue.MaterialExpressionVertexColor,
+                  "TimeSec": ue.MaterialExpressionTime,
+                  "RainStrength": ue.MaterialExpressionScalarParameter,
+                  **{"Wake"+str(i): ue.MaterialExpressionVectorParameter for i in range(6)},
+                  "Pos": ue.MaterialExpressionWorldPosition},
+      [("SurfaceNormal", kind.CMOT_FLOAT3, mp.MP_NORMAL),
+       ("Reflectance", kind.CMOT_FLOAT1, mp.MP_SPECULAR),
+       ("Crevices", kind.CMOT_FLOAT1, mp.MP_AMBIENT_OCCLUSION),
+       ("SurfaceRoughness", kind.CMOT_FLOAT1, mp.MP_ROUGHNESS)])
 build("M_Leaves", {"Paint": ue.MaterialExpressionVertexColor,
                    "Coord": ue.MaterialExpressionTextureCoordinate,
                    "Leaves": ue.MaterialExpressionTextureObject},
@@ -150,7 +163,7 @@ build("M_Leaves", {"Paint": ue.MaterialExpressionVertexColor,
        ("LeafNormal", kind.CMOT_FLOAT3, mp.MP_NORMAL),
        ("Reflectance", kind.CMOT_FLOAT1, mp.MP_SPECULAR),
        ("SurfaceRoughness", kind.CMOT_FLOAT1, mp.MP_ROUGHNESS)])
-build("M_Moor", {"Pos": ue.MaterialExpressionWorldPosition, "Paint": ue.MaterialExpressionVertexColor,
+build("M_Moor", {"Exposure":ue.MaterialExpressionVertexColor, "Pos": ue.MaterialExpressionWorldPosition, "Observer":ue.MaterialExpressionCameraPositionWS, "Paint": ue.MaterialExpressionVertexColor,
                  "Style": ue.MaterialExpressionTextureCoordinate, "Eye": ue.MaterialExpressionCameraVectorWS,
                  "Atlas": ue.MaterialExpressionTextureObject,
                  **{key: ue.MaterialExpressionTextureObject for key in scans if key != "Storm"}},

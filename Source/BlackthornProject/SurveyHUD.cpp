@@ -9,34 +9,108 @@
 
 void ASurveyHUD::CreateRelief()
 {
-    constexpr int Side=640;
+    // Bake the same terrain, forest, building plots and road clearances that
+    // the walker sees. A single texture then serves both chart and minimap.
+    constexpr int Side=896;
+    // Stand and pasture colour vary over tens of metres. Sample those broad
+    // features once per eight texels, keeping shorelines and streets sharp.
+    constexpr int Step=8,Stride=Side/Step+1;
+    TArray<FVector2D> Cover;
+    Cover.Reserve(Stride*Stride);
+    for(int I=0;I<Stride;I++)
+    for(int J=0;J<Stride;J++)
+    {
+        const FVector2D P=Survey::FromUV({double(J*Step)/Side,double(I*Step)/Side});
+        const double Grass=Survey::Fade(80.,-290.,P.X)*(.64+.5*Survey::Noise(P.X,P.Y,56.));
+        Cover.Emplace(Survey::Canopy(FVector(P,0.)),Grass);
+    }
     TArray<FColor> Data;
     Data.SetNumUninitialized(Side*Side);
-    for (int Row=0;Row<Side;Row++)
-    for (int Col=0;Col<Side;Col++)
+    for(int Row=0;Row<Side;Row++)
     {
-        auto P=Survey::FromUV({(Col+.5)/Side,(Row+.5)/Side});
-        const double X=P.X,Y=P.Y;
-        double Z=Survey::Elevation(X,Y);
-        double Light=Survey::Elevation(X+3,Y-3)-Z;
-        double Tint=Survey::Noise(X,Y,23.)*6+Survey::Noise(X,Y,3.)*6;
-        double Shade=FMath::Clamp(1.03+Z*.009+Light*.14+Tint*.009,.38,1.63);
-        if (FMath::Frac(FMath::Abs(Z)/5.)<.055 && FMath::Abs(Z)>.5) Shade*=.77;
-        const bool Town=Survey::InBurgh(X,Y);
-        if (!Town && P.Size()>262 && Survey::Noise(X,Y,128.)>(.44-.61*Survey::Fade(180,650,P.Size()))) Shade*=.65;
-        FColor Ink=FColor(57*Shade,75*Shade,68*Shade);
-        if (Survey::Path(X,Y)>.18) Ink=FColor(180,157,114);
-        if (Survey::InCanal(X,Y)) Ink=FColor(64,113,139);
-        if (Survey::Court(X,Y)) Ink=FColor(131,126,105);
-        if (Survey::InCastle(X,Y,2)) Ink=FColor(35,33,34);
-        if (Survey::InCastle(X,Y)) Ink=FColor(217,201,159);
-        if (Survey::InCitadel(X,Y)) Ink=FColor(164,149,119);
-        // At this scale the stair is just over one texel wide. Emphasise its
-        // outline so the route remains legible on the moving chart.
-        if (Y>=105.-Survey::StairLength && Y<=105. && FMath::Abs(X-150.)<6.)
-            Ink=FMath::Abs(X-150.)<3. ? FColor(250,217,152) : FColor(39,35,34);
-        Data[Row*Side+Col]=Ink;
+        const double X=Survey::Edge-(Row+.5)*1000./Side;
+        const double Channel=Survey::Channel(X),Radius=Survey::Radius(X);
+        for(int Col=0;Col<Side;Col++)
+        {
+            const double Y=(Col+.5)*1000./Side-Survey::Edge;
+            const double Z=Survey::Elevation(X,Y);
+            const double Bank=FMath::Abs(Y-Channel)-Radius;
+            const double Detail=Survey::Noise(X,Y,3.);
+            const double Ridge=Survey::Elevation(X+2.,Y-2.)-Survey::Elevation(X-2.,Y+2.);
+            double Light=FMath::Clamp(.94+Z*.002+Ridge*.059+Detail*.13,.51,1.45);
+            const double Level=FMath::Frac(FMath::Abs(Z)*.1);
+            if(Level<.063 && FMath::Abs(Ridge)>.21) Light*=.76;
+            const int Index=(Row/Step)*Stride+Col/Step;
+            const double U=(Col%Step+.5)/Step,V=(Row%Step+.5)/Step;
+            const FVector2D Field=FMath::Lerp(
+                FMath::Lerp(Cover[Index],Cover[Index+1],U),
+                FMath::Lerp(Cover[Index+Stride],Cover[Index+Stride+1],U),V);
+            const double Wood=Field.X,Grass=Field.Y;
+            Light*=1.-.19*Wood+.11*Wood*Detail;
+            FColor Ink((81.+Grass*32.-Wood*38.)*Light,(84.+Grass*27.-Wood*14.)*Light,
+                       (74.+Grass*5.-Wood*18.)*Light);
+            if(Survey::Court(X,Y)) Ink=FColor(131,122,99);
+            const double Road=Survey::RoadDistance(X,Y);
+            if(Road<1.38) Ink=Road<.1?FColor(188,164,123):FColor(52,50,43);
+            if(Bank<1.8)
+            {
+                const double Glint=Survey::Fade(-Radius,0.,Bank)*17.+Detail*12.;
+                Ink=Bank>0.?FColor(31,45,44):FColor(30.+Glint,64.+Glint,79.+Glint);
+            }
+            if(Survey::InCastle(X,Y,2.))
+            {
+                // The castle has a square inner keep. The church has a long nave,
+                // a transversal arm, and twin towers beside its west portal.
+                const bool West=Y<0.;
+                double Rim;
+                if(West)
+                {
+                    const double A=FMath::Abs(X-258.),B=FMath::Abs(Y+167.);
+                    Rim=FMath::Min(29.-A,39.-B);
+                    Rim=FMath::Max(Rim,6.-FMath::Sqrt(FMath::Square(A-26.)+FMath::Square(B-37.)));
+                    if(A<17. && B<18.) Rim=FMath::Min(17.-A,18.-B)-2.;
+                }
+                else
+                {
+                    const double A=FMath::Abs(X-123.);
+                    Rim=FMath::Max(FMath::Min(16.-A,44.-FMath::Abs(Y-185.)),
+                                   FMath::Min(29.-A,10.-FMath::Abs(Y-194.)));
+                    if(Y<157.) Rim=FMath::Max(Rim,FMath::Min(23.-A,8.-FMath::Abs(Y-149.)));
+                }
+                if(Rim>=-1.8) Ink=Rim<0.?FColor(32,31,27):Rim<2.?FColor(244,214,154):
+                    (West?Y<-167.:X>123.)?FColor(183,157,112):FColor(133,110,80);
+            }
+            Data[Row*Side+Col]=Ink;
+        }
     }
+    // Highlight the walking circuit. Bridges span the river without a road
+    // underneath, so their banks connect at the same stations as the deck.
+    auto Stroke=[&](FVector2D A,FVector2D B,double Width,bool Bridge)
+    {
+        const FVector2D Delta=B-A;
+        const double Span=Delta.SizeSquared();
+        const int R=FMath::CeilToInt(Width+1.5);
+        const FVector2D Start=Survey::ToUV(A.X,A.Y)*Side,End=Survey::ToUV(B.X,B.Y)*Side;
+        const int LoX=FMath::Max(0,FMath::FloorToInt(FMath::Min(Start.X,End.X))-R);
+        const int LoY=FMath::Max(0,FMath::FloorToInt(FMath::Min(Start.Y,End.Y))-R);
+        const int HiX=FMath::Min(Side-1,FMath::CeilToInt(FMath::Max(Start.X,End.X))+R);
+        const int HiY=FMath::Min(Side-1,FMath::CeilToInt(FMath::Max(Start.Y,End.Y))+R);
+        for(int Row=LoY;Row<=HiY;Row++)
+        for(int Col=LoX;Col<=HiX;Col++)
+        {
+            const FVector2D P=Survey::FromUV({(Col+.5)/Side,(Row+.5)/Side})-A;
+            const double T=FMath::Clamp((P|Delta)/Span,0.,1.);
+            const double Distance=(P-T*Delta).Size();
+            if(Distance<=Width)
+                Data[Row*Side+Col]=Bridge && Distance>Width-1.8?FColor(78,61,40):FColor(239,185,100);
+        }
+    };
+    for(const auto& S:Survey::Streets())
+        if(S.Type==Survey::Main) Stroke(FVector2D(S.A),FVector2D(S.B),2.55,false);
+    Stroke({201.,-120.},{201.,-115.},1.9,false);
+    Stroke({201.,-115.},{298.,-115.},1.9,false);
+    Stroke({120.,-27.},{120.,47.},4.7,true);
+    Stroke({-178.,-22.},{-178.,52.},5.6,true);
     // Paint each roof once, using the same oriented rectangle as its foundation.
     // This leaves the lanes and open ground legible for map travel.
     if (const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>())
@@ -75,7 +149,9 @@ void ASurveyHUD::DrawHUD()
     if (!Full && !PC->IsMinimapVisible()) return;
     if (!Relief) CreateRelief();
     float W=Canvas->SizeX,H=Canvas->SizeY;
-    float S=FMath::Clamp(FMath::Min(W/1280.f,H/720.f),.68f,2.3f);
+    // Size/S stays at least 518 px on the open map even in a narrow window.
+    float S=Full?FMath::Min(2.6f,FMath::Min(W/832.f,H/720.f)):
+        FMath::Clamp(FMath::Min(W/1280.f,H/720.f),.68f,2.3f);
     const FLinearColor Dark(.008f,.013f,.016f,.94f),Gold(.79f,.59f,.29f,1),Ivory(1,.9f,.67f,1);
     auto UV=Survey::ToUV(PC->GetPawn()->GetActorLocation().X*.01,PC->GetPawn()->GetActorLocation().Y*.01);
     float Size=Full?FMath::Min(H*.72f,W*.84f):FMath::Min(146*S,H*.26f);
@@ -102,39 +178,60 @@ void ASurveyHUD::DrawHUD()
     DrawTexture(Relief,L,T,Size,Size,U,V,Span,Span);
     if (Full)
     {
-        Label(TEXT("B L A C K T H O R N    P R O J E C T"),W*.5,T-54*S,1.48f,Ivory);
-        Label(TEXT("CITADEL AND GROUNDS     /     1 KM"),W*.5,T-26*S,.86f,Gold);
+        Label(TEXT("G R E Y W A T E R    V A L E"),W*.5,T-55*S,1.59f,Ivory);
+        Label(TEXT("BLACKTHORN      /      THE TWO BRIDGES WALK"),W*.5,T-26*S,.86f,Gold);
         const bool Bad=PC->RejectedUntil>GetWorld()->TimeSeconds;
         Label(Bad?TEXT("Choose open ground away from walls and trees"):TEXT("Click open ground or a gold destination to travel"),W*.5,T+Size+32*S,1.08f,Ivory);
         Label(TEXT("M   /   ESC    Close map           H    Toggle minimap           N    Day / Night"),W*.5,T+Size+57*S,.86f,Gold);
-        auto Mark=[&](const TCHAR* Name,double X,double Y,float Width)
+
+        // Dock labels in clear margins of the chart. The leader ends track
+        // the actual spawns, including the west end of the upper bridge.
+        const FLinearColor Brass(.39f,.28f,.15f,1.f);
+        FVector2D Cursor;
+        const bool Pointing=PC->GetMousePosition(Cursor.X,Cursor.Y);
+        auto Leader=[&](FVector2D Pin,FVector2D Centre,FLinearColor Ink)
         {
-            auto Pos=Survey::ToUV(X,Y)*Size+ChartOrigin;
-            DrawRect(Dark,Pos.X-Width*.5*S,Pos.Y-10*S,Width*S,20*S);
-            Label(Name,Pos.X,Pos.Y,.95f,Ivory);
+            DrawLine(Pin.X,Pin.Y,Centre.X,Centre.Y,Dark,3*S);
+            DrawLine(Pin.X,Pin.Y,Centre.X,Centre.Y,Ink,S);
+            DrawRect(Dark,Pin.X-4*S,Pin.Y-4*S,8*S,8*S);
+            DrawRect(Ink,Pin.X-2.5*S,Pin.Y-2.5*S,5*S,5*S);
         };
-        Mark(TEXT("The Keep"),64,0,86);
-        Mark(TEXT("East Ridge"),-193,235,93);
-        Mark(TEXT("South Road"),-315,48,102);
-        // Keep all landing points visible while separating the two high terraces.
-        auto Destination=[&](const TCHAR* Name,FVector Point,FVector2D Offset,FBox2D& Bounds)
+        auto Landmark=[&](const TCHAR* Name,FVector2D World,FVector2D At)
         {
-            const FVector2D Pin=Survey::ToUV(Point.X*.01,Point.Y*.01)*Size+ChartOrigin;
-            const FVector2D Centre=Pin+Offset*S;
-            const FVector2D Half(61*S,12*S);
-            Bounds=FBox2D(Centre-Half,Centre+Half);
-            DrawLine(Pin.X,Pin.Y,Centre.X,Centre.Y,Gold,S);
-            DrawRect(Gold,Pin.X-2*S,Pin.Y-2*S,4*S,4*S);
-            DrawRect(Gold,Bounds.Min.X,Bounds.Min.Y,2*Half.X,2*Half.Y);
-            DrawRect(Dark,Bounds.Min.X+S,Bounds.Min.Y+S,2*Half.X-2*S,2*Half.Y-2*S);
-            Label(Name,Centre.X,Centre.Y,1.f,Gold);
+            const FVector2D C=ChartOrigin+At*Size;
+            Leader(Survey::ToUV(World.X,World.Y)*Size+ChartOrigin,C,Ivory);
+            DrawRect(Dark,C.X-51*S,C.Y-10*S,102*S,20*S);
+            Label(Name,C.X,C.Y,.95f,Ivory);
         };
-        Destination(TEXT("C   Crown"),Survey::CrownSpawn(),FVector2D(-48.,-76.),CrownLabel);
-        Destination(TEXT("B   Overlook"),Survey::OverlookSpawn(),FVector2D(29.,-37.),OverlookLabel);
-        Destination(TEXT("G   Grounds"),Survey::SpawnAt(Survey::StartNorth,Survey::StartEast),FVector2D(0.,37.),GroundsLabel);
-        Destination(TEXT("T   Old Town"),Survey::TownPin(),FVector2D(-27.,30.),TownLabel);
-        Destination(TEXT("V   High Wynd"),Survey::WyndSpawn(),FVector2D(0.,37.),WyndLabel);
-        Destination(TEXT("F   Fir Wood"),Survey::ForestPin(),FVector2D(-11.,-34.),ForestLabel);
+        Landmark(TEXT("The Keep"),{258.,-167.},{.143,.252});
+        Landmark(TEXT("St Orra's"),{123.,186.},{.867,.378});
+        auto Destination=[&](const TCHAR* Name,FVector Point,FVector2D At,FBox2D& Bounds)
+        {
+            const FVector2D C=ChartOrigin+At*Size;
+            const FVector2D Half(56*S,13*S);
+            Bounds=FBox2D(C-Half,C+Half);
+            const bool Hover=Pointing && Bounds.IsInside(Cursor);
+            const FLinearColor Accent=Hover?Ivory:Gold;
+            Leader(Survey::ToUV(Point.X*.01,Point.Y*.01)*Size+ChartOrigin,C,Accent);
+            DrawRect(Accent,Bounds.Min.X,Bounds.Min.Y,2*Half.X,2*Half.Y);
+            DrawRect(Hover?FLinearColor(.082f,.068f,.042f):Dark,Bounds.Min.X+S,Bounds.Min.Y+S,
+                     2*Half.X-2*S,2*Half.Y-2*S);
+            Label(Name,C.X,C.Y,1.f,Accent);
+        };
+        Destination(TEXT("Crown"),Survey::CrownSpawn(),{.339,.103},CrownLabel);
+        Destination(TEXT("Fir Wood"),Survey::ForestPin(),{.705,.103},ForestLabel);
+        Destination(TEXT("The Ledge"),Survey::OverlookSpawn(),{.829,.239},OverlookLabel);
+        Destination(TEXT("High Arch"),Survey::ArchSpawn(),{.423,.320},ArchLabel);
+        Destination(TEXT("High Wynd"),Survey::WyndSpawn(),{.153,.514},WyndLabel);
+        Destination(TEXT("Vesper Close"),Survey::TownPin(),{.846,.566},TownLabel);
+        Destination(TEXT("South Ford"),Survey::FordPin(),{.57,.908},FordLabel);
+        Destination(TEXT("Market Bridge"),Survey::MarketSpawn(),{.645,.773},GroundsLabel);
+
+        const float Left=L+.047f*Size, Base=T+.945f*Size, Unit=.1f*Size;
+        DrawRect(Dark,Left-6*S,Base-18*S,2*Unit+12*S,28*S);
+        DrawRect(Ivory,Left,Base,Unit,4*S);
+        DrawRect(Brass,Left+Unit,Base,Unit,4*S);
+        Label(TEXT("200 m"),Left+Unit,Base-8*S,.79f,Ivory);
     }
     else
     {

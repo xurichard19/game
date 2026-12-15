@@ -72,7 +72,7 @@ namespace Masonry
             Rod(P,P+Z*H,R,R,C,Code,Sides);
             Rod(P+Z*H,P+Z*(H+.005),R,0,C,Code,Sides);
         }
-        void Submit(AActor* Owner,UMaterialInterface* Material,bool Collision,bool Shadow=true,bool Landing=false,bool Invisible=false,float MaxDistance=0.f)
+        void Submit(AActor* Owner,UMaterialInterface* Material,bool Collision,bool Shadow=true,bool Landing=false,bool Invisible=false,float MaxDistance=0.f,FName Tag=NAME_None)
         {
             if(!Pos.Num()) return;
             FString Key;
@@ -85,6 +85,7 @@ namespace Masonry
             }
             auto* Mesh=NewObject<UGroundsMesh>(Owner,MeshName);
             Mesh->GeometryKey=Key;
+            if(!Tag.IsNone()) Mesh->ComponentTags.Add(Tag);
             if (Landing) Mesh->ComponentTags.Add(TEXT("OpenGround"));
             Mesh->SetupAttachment(Owner->GetRootComponent());
             Mesh->SetMobility(EComponentMobility::Movable);
@@ -105,11 +106,29 @@ namespace Masonry
     };
 
     struct FWorkshop;
-    void HighWynd(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* Lit,
-        FWorkshop& Kit,TArray<Survey::FTownPlot>& Plots);
-    void Citadel(Batch& Solid,Batch& Detail,Batch& Glow,Batch& CrownGuard);
-    void Burgh(Batch& Solid,Batch& Detail,Batch& Glow,TArray<V>& Lamps,TArray<Survey::FTownPlot>& Plots,FWorkshop& Kit);
-    void Staircase(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Leaves);
-    void Castle(Batch& Solid,Batch& Detail,Batch& Glow,FWorkshop& Kit);
-    void Landscape(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Leaves,FWorkshop& Kit);
+    namespace Understory
+    {
+        double FloorAt(double North,double East,V* Normal=nullptr);
+    }
+    void ValeTerrain(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* Lit,FWorkshop& Kit,
+                     const TArray<Survey::FTownPlot>& Plots);
+    void Wilds(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* Leaves,FWorkshop& Kit,
+               const TArray<Survey::FTownPlot>& Plots);
+
+    // Imported detail never participates in the physics mesh. Keep walkable
+    // treads separate from blocking walls for the map's landing test.
+    struct FVale
+    {
+        FWorkshop& Kit;
+        TArray<Survey::FTownPlot>& Plots;
+        TArray<FVector>& Lights;
+        Batch Floor,Blockers,Trim;
+        void Pave(V A,V B,double Width,bool Steps=false,bool Border=false);
+        void WallRun(V A,V B,bool High=false);
+        void Streets();
+        void Crossings();
+        void Landmarks();
+        void Houses();
+        void StreetLife();
+    };
 }

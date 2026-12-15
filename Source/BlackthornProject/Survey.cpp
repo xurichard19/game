@@ -1,0 +1,330 @@
+#include "Survey.h"
+
+namespace Survey
+{
+    // Survey stations are given as east, south, height from the north-west map corner.
+    // The same polylines cut the hillsides and guide the stones, plots and map.
+    static TArray<FStreet> ReadPlan()
+    {
+        TArray<FStreet> Plan;
+        auto Lane=[&](EWay Type,std::initializer_list<FVector> Stations)
+        {
+            constexpr double Widths[]={3.25,2.56,2.32,1.59,1.26,1.66};
+            FVector Last(0.);
+            bool Start=true;
+            for(FVector P:Stations)
+            {
+                const FVector Here(500.-P.Y,P.X-500.,P.Z);
+                if(!Start) Plan.Add({Last,Here,Type,Widths[Type]});
+                Last=Here;
+                Start=false;
+            }
+        };
+        Lane(Main, {{478,678,10},{472,678,10},{444,688,11},{414,677,13},{397,653,16},{370,637,19},{353,614,27},{322,607,30},{307,586,33},{309,561,40}});
+        Lane(Main, {{309,561,40},{310,548,40.25},{312,524,47},{256,515,48},{250,491,51},{284,475,55},{317,469,64},{333,443,68},{307,432,78},{273,415,82},{247,386,87},{242,361,90},{257,347,93},{302,357,98},{338,346,102},{308,318,114},{290,318,116},{288,310,117},{292,305,119},{314,300,126},{333,287,130}});
+        Lane(Main, {{333,287,130},{380,299,130},{384,303,130},{390,303,130},{398,292,125},{402,290,123},{404,294,122},{409,310,114},{387,326,111},{364,347,100},{400,355,95},{431,344,83},{448,353,81},{452,371,78},{473,380,76}});
+        Lane(Main, {{547,380,76},{568,370,78},{594,369,80},{608,377,81},{627,377,82}});
+        Lane(Main, {{627,377,82},{632,404,82},{639,409,82},{661,426,77},{695,432,74},{724,450,71},{727,466,69},{694,475,59},{647,463,55},{624,470,52},{601,490,43},{608,512,41},{639,518,38},{672,536,34},{686,556,27},{654,582,24}});
+        Lane(Main, {{654,582,24},{632,593,22},{627,613,20},{593,630,17},{580,665,13},{552,678,10}});
+        Lane(Cart, {{0,715,42},{70,709,42},{139,670,43},{185,666,38},{245,681,30},{296,661,24},{335,664,22},{370,637,19}});
+        Lane(Cart, {{354,1000,13},{334,936,14},{342,898,15},{314,853,17},{307,821,19},{327,769,20},{354,746,21},{373,700,18},{397,653,16}});
+        Lane(LaneWay, {{657,739,12},{641,690,9},{606,676,9},{580,665,13}});
+        Lane(Cart, {{1000,816,26},{932,810,22},{848,777,17},{824,748,15},{752,731,14},{710,745,13},{657,739,12}});
+        Lane(Cart, {{923,1000,27},{900,922,23},{889,861,20},{848,777,17}});
+        Lane(LaneWay, {{245,681,30},{222,630,34},{259,600,34},{307,586,33}});
+        Lane(LaneWay, {{307,586,33},{363,574,32},{390,590,27},{419,626,21},{397,653,16}});
+        Lane(LaneWay, {{414,677,13},{426,654,12},{450,642,13},{469,606,13},{467,573,18}});
+        Lane(LaneWay, {{363,574,32},{355,546,38},{375,521,41},{411,526,36},{442,552,27},{431,586,21},{390,590,27}});
+        Lane(LaneWay, {{370,637,19},{384,611,23},{390,590,27}});
+        Lane(LaneWay, {{469,606,13},{431,586,21}});
+        Lane(LaneWay, {{444,688,11},{413,716,14},{373,700,18}});
+        Lane(LaneWay, {{312,524,47},{352,532,43},{355,500,52},{317,469,64}});
+        Lane(LaneWay, {{333,443,68},{353,431,71},{388,412,75},{428,413,74},{452,371,78}});
+        Lane(LaneWay, {{686,556,27},{718,572,28},{726,612,25},{692,639,21},{676,673,16},{641,690,9}});
+        Lane(LaneWay, {{641,690,9},{625,654,11},{593,630,17}});
+        Lane(LaneWay, {{593,630,17},{571,610,17},{577,568,25},{608,512,41}});
+        Lane(LaneWay, {{654,582,24},{632,554,29},{592,547,32}});
+        Lane(LaneWay, {{692,639,21},{651,631,16},{627,613,20}});
+        Lane(LaneWay, {{651,631,16},{641,690,9}});
+        Lane(Cart, {{694,475,59},{709,483,60},{757,493,64},{815,474,66},{845,445,68},{910,461,69},{1000,440,71}});
+        Lane(Cart, {{752,731,14},{791,703,19},{817,666,23},{795,608,32},{813,553,44},{757,493,64}});
+        Lane(LaneWay, {{632,404,82},{647,407,82},{687,410,82},{708,410,82},{718,407,82},{739,406,82},{770,390,74},{787,422,70},{757,493,64}});
+        Lane(Cart, {{139,670,43},{100,614,50},{126,562,56},{162,528,61},{129,488,67},{91,472,71},{78,423,77},{105,379,83},{157,361,89},{147,326,93},{97,304,99},{95,276,102},{130,251,106},{174,234,111},{185,197,115},{223,177,120},{240,200,123},{254,245,128}});
+        Lane(Trail, {{130,251,106},{161,278,104},{187,327,97},{242,361,90}});
+        Lane(Ledge, {{770,390,74},{782,376,81},{783,331,82},{755,322,83},{799,301,86},{851,263,90},{850,224,93},{817,202,97},{771,219,100},{747,198,102},{710,182,105},{660,211,99},{626,244,94},{581,259,90},{577,278,89},{581,323,84},{568,370,78}});
+        Lane(Trail, {{342,898,15},{401,860,13},{423,787,12},{413,716,14}});
+        Lane(Trail, {{185,666,38},{204,736,32},{239,791,27},{307,821,19}});
+        Lane(Trail, {{500,1000,2},{495,939,5},{463,903,10},{401,860,13}});
+        Lane(Trail, {{157,361,89},{190,397,79},{171,453,67},{220,475,58},{250,491,51}});
+        Lane(Trail, {{335,664,22},{325,707,22},{354,746,21}});
+        Lane(Trail, {{900,922,23},{813,898,18},{751,853,16},{724,789,15},{657,739,12}});
+        Lane(Trail, {{771,219,100},{770,147,107},{715,95,116},{696,50,122},{708,0,129}});
+        Lane(Trail, {{851,263,90},{917,286,91},{946,346,81},{914,392,77},{845,445,68}});
+        Lane(Trail, {{130,251,106},{141,195,113},{123,141,125},{54,109,132},{0,114,135}});
+        Lane(Trail, {{580,665,13},{575,716,10},{554,775,8},{571,824,7},{637,855,9},{710,884,12},{751,853,16}});
+        Lane(Trail, {{848,777,17},{871,714,23},{901,667,28},{943,644,32},{1000,629,35}});
+        Lane(Close, {{467,573,18},{442,552,27}});
+        Lane(Close, {{467,573,18},{431,586,21}});
+        Lane(Close, {{469,606,13},{483,637,11},{472,678,10}});
+        Lane(Close, {{419,626,21},{450,642,13}});
+        Lane(Close, {{335,664,22},{322,607,30}});
+        Lane(Close, {{353,614,27},{363,574,32}});
+        Lane(Close, {{256,515,48},{216,566,43},{259,600,34}});
+        Lane(Close, {{373,700,18},{335,664,22}});
+        Lane(Close, {{442,552,27},{400,504,41},{355,500,52}});
+        Lane(Close, {{355,500,52},{388,412,75}});
+        Lane(Close, {{400,504,41},{426,457,58},{428,413,74}});
+        Lane(Close, {{375,521,41},{355,500,52}});
+        Lane(Close, {{571,610,17},{632,593,22}});
+        Lane(Close, {{632,554,29},{639,518,38}});
+        Lane(Close, {{654,582,24},{692,639,21}});
+        Lane(Close, {{571,610,17},{560,650,13},{552,678,10}});
+        Lane(Close, {{718,572,28},{754,547,44},{757,493,64}});
+        Lane(Close, {{726,612,25},{795,608,32}});
+        Lane(Close, {{695,432,74},{718,418,80},{718,407,82}});
+        Lane(Close, {{641,690,9},{681,706,10},{710,745,13}});
+        Lane(Close, {{813,553,44},{866,579,37},{901,667,28}});
+        Lane(Close, {{220,475,58},{191,540,47},{222,630,34}});
+        return Plan;
+    }
+
+    const TArray<FStreet>& Streets()
+    {
+        static const auto Plan=ReadPlan();
+        return Plan;
+    }
+
+    // River cross sections use northing, centreline and half-width. A cubic curve
+    // prevents the current and bank texture from kinking at the survey stations.
+    static FVector River(double X)
+    {
+        static const FVector Bed[]={{-500,33,21},{-444,47,22},{-391,28,19},{-328,-27,20},{-287,-31,19},{-216,7,21},{-178,15,19},{-117,13,16},{-52,21,14},{20,10,12},{68,-3,10},{120,10,8.5},{155,16,8},{230,53,10},{287,67,12},{346,42,13},{385,-11,14},{432,-35,16},{500,-11,17}};
+        constexpr int32 End=UE_ARRAY_COUNT(Bed)-1;
+        int I=0;
+        while(I<End-1 && X>Bed[I+1].X) ++I;
+        const FVector A=Bed[FMath::Max(0,I-1)], B=Bed[I], C=Bed[I+1], D=Bed[FMath::Min(End,I+2)];
+        const double T=FMath::Clamp((X-B.X)/(C.X-B.X),0.,1.);
+        return B+.5*T*(C-A+T*(2.*A-5.*B+4.*C-D+T*(-A+3.*B-3.*C+D)));
+    }
+    double Channel(double X){return River(X).Y+1.1*Noise(X,51.,14.);}
+    double Radius(double X){return River(X).Z+1.4*Noise(X,-27.,12.);}
+    double Water(double X){return (500.+X)*.011+7.18*Fade(-165.,120.,X);}
+    double RiverDistance(double X,double Y){return FMath::Abs(Y-Channel(X))-Radius(X);}
+
+    namespace
+    {
+        struct FCell {float Level=0.f,Clear=128.f;};
+        constexpr int Size=1001;
+        double Hill(double X,double Y)
+        {
+            const double Outer=FMath::Max(FMath::Abs(X),FMath::Abs(Y));
+            const double Rim=Fade(495.,1350.,Outer);
+            const double Rock=Noise(X,Y,45.)*11.+Noise(X,Y,18.)*4.+Noise(X,Y,7.)*1.5;
+            const double Hills=FMath::Max(9.,34.+24.*Noise(X,Y,240.)+9.*Noise(X,Y,79.));
+            const double Bench=FMath::Lerp(130.,82.,Fade(-45.,20.,Y));
+            const double Shelf=Fade(-220.,115.,X);
+            const double Dale=FMath::Lerp(8.+Hills*Fade(46.,346.,FMath::Abs(Y)),Bench,Shelf);
+            double H=Dale+Rock*(.28+Shelf*.63)+Fade(240.,500.,X)*(Hills+28.+46.*Noise(X,Y,153.));
+            if(Rim>0.)
+            {
+                // Broken parallel ridges, with softer shoulders below the rocky tops.
+                // Warp in metres before folding the noise so that channels meet in
+                // shallow saddles instead of making an array of pointed summits.
+                const double U=.81*X+.586*Y+114.*Noise(X,Y,416.);
+                const double V=.81*Y-.586*X+68.*Noise(Y,X,266.);
+                const double Spine=Noise(U,V*.64,368.)+.32*Noise(U,V*.72,123.);
+                const double Ridge=FMath::Clamp(1.-1.53*FMath::Sqrt(.002+Spine*Spine),0.,1.);
+                const double Basin=Noise(X-372.,Y+104.,545.);
+                double Crest=90.+180.*Ridge*Ridge+175.*Basin+41.*Noise(U,V,147.);
+                Crest+=Ridge*(23.*Noise(U,V,70.)+11.*Noise(V,U,39.));
+                H+=Rim*FMath::Max(28.,Crest)+Fade(1380.,1900.,Outer)*(76.+98.*Basin);
+            }
+            return H;
+        }
+
+        // Splat each segment into a one-metre grid once. Queries from the forest,
+        // collision, the chart and the sound system then have constant cost.
+        struct FSurveyGrid
+        {
+            TArray<FCell> Cells;
+            FSurveyGrid()
+            {
+                Cells.SetNum(Size*Size);
+                TArray<FVector2f> Blend;
+                Blend.Init(FVector2f::ZeroVector,Size*Size);
+                for(const FStreet& S:Streets())
+                {
+                    const FVector2D A(S.A),B(S.B),D=B-A;
+                    const double Inv=1./D.SizeSquared();
+                    const auto Lo=[](double a,double b){return FMath::Max(-500,FMath::FloorToInt(FMath::Min(a,b))-61);};
+                    const auto Hi=[](double a,double b){return FMath::Min(500,FMath::CeilToInt(FMath::Max(a,b))+61);};
+                    for(int X=Lo(A.X,B.X);X<=Hi(A.X,B.X);++X)
+                    for(int Y=Lo(A.Y,B.Y);Y<=Hi(A.Y,B.Y);++Y)
+                    {
+                        const FVector2D P(X,Y);
+                        const double T=FMath::Clamp(((P-A)|D)*Inv,0.,1.);
+                        const double Gap=(P-A-T*D).Size()-S.Half;
+                        if(Gap>56.) continue;
+                        const int I=(X+500)*Size+Y+500;
+                        auto& C=Cells[I];
+                        const double Z=FMath::Lerp(S.A.Z,S.B.Z,T);
+                        const float W=float(FMath::Square(1.-Fade(0.,56.,Gap))/(1.+Gap*Gap*.009));
+                        Blend[I]+=FVector2f(W*Z,W);
+                        if(Gap<C.Clear){C.Clear=Gap;C.Level=Z;}
+                    }
+                }
+                for(int X=-500;X<=500;++X)
+                {
+                    const double Flow=Water(X), Mid=Channel(X), Spread=Radius(X);
+                    for(int Y=-500;Y<=500;++Y)
+                    {
+                        const int I=(X+500)*Size+Y+500;
+                        auto& C=Cells[I];
+                        const auto B=Blend[I];
+                        const double R=FMath::Abs(Y-Mid)-Spread;
+                        double H=Hill(X,Y);
+                        if(B.Y>0.) H=FMath::Lerp(H,double(B.X/B.Y),B.Y/(B.Y+.085));
+                        H=FMath::Lerp(double(C.Level),H,Fade(.55,12.,C.Clear));
+                        const double Rise=Fade(-115.,85.,X);
+                        const double Shelf=FMath::Lerp(13.,25.,Rise)+13.*Noise(X,Y,36.)+4.*Noise(X,Y,9.);
+                        double EdgeHeight=Flow-1.8+R*.19;
+                        H=FMath::Lerp(EdgeHeight,FMath::Max(Flow+1.,H),Fade(-2.,FMath::Max(6.,Shelf),R));
+                        // The burgh rises in terraces from the working waterfront. Keep the
+                        // ravine open to the sky between the two bridge abutments.
+                        const double Cross=FMath::Abs(Y-10.);
+                        const double Valley=1.-Fade(63.,188.,X);
+                        const double Terrace=Flow+6.3+FMath::Max(0.,X+138.)*.069+
+                            FMath::Max(0.,R-14.)*(.43+.24*Rise)+2.2*Noise(X,Y,21.);
+                        H=FMath::Lerp(H,FMath::Min(H,Terrace),Valley*Fade(-225.,-136.,X)*(1.-Fade(63.,125.,R)));
+                        const double Quay=FMath::Max(FMath::Abs(X+112.)-56.,FMath::Abs(Y-18.)-34.);
+                        if(Quay<15.) {
+                            const double Walk=10.+(X+178.)*.042;
+                            const double Lip=1.-Fade(-1.,2.2,R);
+                            const double ShelfZ=FMath::Lerp(Walk,Flow+.18*R-1.8,Lip);
+                            H=FMath::Lerp(H,ShelfZ,1.-Fade(0.,14.,Quay));
+                        }
+                        const double Under=Flow-2.+.29*R+3.*Noise(X,Y,9.);
+                        const double Gorge=Fade(13.,110.,X)*(1.-Fade(130.,208.,X));
+                        const double Mouth=FMath::Lerp(34.,26.,Fade(27.,116.,X));
+                        H=FMath::Lerp(H,FMath::Min(H,Under),Gorge*(1.-Fade(Mouth-6.,Mouth+7.,Cross)));
+                        // Drop the hillside on the river side of the cathedral walk.
+                        const double CliffEdge=81.-.089*(X-177.)-Y;
+                        H=FMath::Lerp(H,FMath::Min(H,Flow+13.+.6*R),Fade(2.,13.,CliffEdge)*
+                            Fade(137.,169.,X)*(1.-Fade(219.,252.,X)));
+                        // Soften the abrupt end of the upper terraces above the mills.
+                        const double Bank=Fade(18.,58.,R)*(1.-Fade(64.,117.,R));
+                        H=FMath::Lerp(H,FMath::Min(H,Flow+26.+.30*R+7.*Noise(X,Y,25.)),
+                            Bank*Fade(-122.,-54.,X)*(1.-Fade(-13.,76.,X)));
+                        const double Keep=FMath::Max(FMath::Abs(X-258.)-32.,FMath::Abs(Y+167.)-44.);
+                        const double Yard=FMath::Max(FMath::Abs(X-146.)-23.,FMath::Abs(Y-258.)-18.);
+                        H=FMath::Lerp(H,82.,1.-Fade(1.,9.,Yard));
+                        const double Orra=FMath::Max(FMath::Abs(X-123.)-31.,FMath::Abs(Y-186.)-47.);
+                        H=FMath::Lerp(H,130.,1.-Fade(1.,14.,Keep));
+                        H=FMath::Lerp(H,82.,1.-Fade(1.,12.,Orra));
+                        // Cut a continuous terrace for the last metres of the bridge approach.
+                        const double High=FMath::Max(FMath::Abs(X-120.)-4.,FMath::Abs(Y-10.)-38.);
+                        const double Low=FMath::Max(FMath::Abs(X+178.)-4.8,FMath::Abs(Y-15.)-38.);
+                        if(High<9. && FMath::Abs(Y-10.)>30.)
+                            H=FMath::Lerp(H,76.,Fade(30.,36.,FMath::Abs(Y-10.))*(1.-Fade(0.,7.,High)));
+                        if(X>112. && X<128.)
+                            H=FMath::Lerp(H,FMath::Min(74.5,H),1.-Fade(3.4,7.,FMath::Abs(X-120.)));
+                        if(Low<10. && FMath::Abs(Y-15.)>28.)
+                            H=FMath::Lerp(H,10.,Fade(28.,36.,FMath::Abs(Y-15.))*(1.-Fade(0.,9.,Low)));
+                        // Preserve the surveyed crossfall even in rock cuts near the river.
+                        if(C.Clear<5. && R>2.) H=FMath::Lerp(double(C.Level),H,Fade(.6,5.,C.Clear));
+                        // Open forecourts and garden terraces with level thresholds.
+                        H=FMath::Lerp(H,82.,1.-Fade(0.,6.,FMath::Max(FMath::Abs(Y-185.)-54.,FMath::Abs(X-123.)-35.)));
+                        if(X>=214. && X<=290. && Y>=-214. && Y<=-122.) H=130.;
+                        // Let the burn spread over a shingle bed south of town.
+                        // Both margins of the ford are walkable all the way to the water.
+                        if(X< -225.)
+                        {
+                            const double Ford=1.-Fade(11.,36.,FMath::Abs(X-FordNorth));
+                            const double Grade=Flow-.055+R*(.125-.046*Ford)+
+                                (.06+.14*Fade(1.,9.,R))*Noise(X,Y,6.);
+                            H=FMath::Lerp(H,Grade,(1.-Fade(1.,18.+23.*Ford,R))*
+                                Fade(-225.,-266.,X)*Fade(1.,5.,C.Clear));
+                        }
+                        C.Level=H;
+                    }
+                }
+                WeatherSlopes();
+            }
+
+            // The uphill curves of the cart road can leave steep, isolated cones of
+            // original hillside between road cuts. Relax the interstitial ground on
+            // successively smaller scales, keeping surveyed levels at every path.
+            void WeatherSlopes()
+            {
+                TArray<float> Buffer,Influence;
+                Buffer.SetNumUninitialized(Cells.Num());
+                Influence.SetNumZeroed(Cells.Num());
+                for(int I=0;I<Size;++I)
+                for(int J=0;J<Size;++J)
+                {
+                    const double X=I-500.,Y=J-500.;
+                    const int K=I*Size+J;
+                    const double West=Fade(28.,124.,X)*Fade(-201.,-248.,Y);
+                    const double East=Fade(74.,161.,X)*Fade(271.,320.,Y);
+                    const double North=Fade(305.,368.,X)*Fade(79.,132.,FMath::Abs(Y));
+                    const double Mix=FMath::Max3(West,East,North);
+                    if(Mix>0.) Influence[K]=Mix*Fade(.9,9.,Cells[K].Clear);
+                }
+                for(int Radius:{19,13,9,6,4,2})
+                {
+                    // Separable moving average. The fixed roads constrain each pass.
+                    for(int I=0;I<Size;++I)
+                    {
+                        const FCell* Row=&Cells[I*Size];
+                        double Sum=Radius*Row[0].Level;
+                        for(int J=0;J<=Radius;++J) Sum+=Row[J].Level;
+                        for(int J=0;J<Size;++J)
+                        {
+                            Buffer[I*Size+J]=Sum/(2*Radius+1);
+                            Sum+=Row[FMath::Min(Size-1,J+Radius+1)].Level-Row[FMath::Max(0,J-Radius)].Level;
+                        }
+                    }
+                    for(int J=0;J<Size;++J)
+                    {
+                        const float* Col=&Buffer[J];
+                        double Sum=Radius*Col[0];
+                        for(int I=0;I<=Radius;++I) Sum+=Col[I*Size];
+                        for(int I=0;I<Size;++I)
+                        {
+                            const int K=I*Size+J;
+                            auto& H=Cells[K].Level;
+                            H=FMath::Lerp(H,float(Sum/(2*Radius+1)),Influence[K]*.89f);
+                            Sum+=Col[FMath::Min(Size-1,I+Radius+1)*Size]-Col[FMath::Max(0,I-Radius)*Size];
+                        }
+                    }
+                }
+                for(int K=0;K<Cells.Num();++K)
+                {
+                    if(Influence[K]<.001f) continue;
+                    const double X=K/Size-500.,Y=K%Size-500.;
+                    Cells[K].Level+=Influence[K]*(1.95*Noise(X,Y,13.)+.61*Noise(Y,X,5.));
+                }
+            }
+            double Read(double X,double Y,bool bRoad) const
+            {
+                if(FMath::Abs(X)>500. || FMath::Abs(Y)>500.)
+                {
+                    if(bRoad) return 128.;
+                    const double R=FMath::Max(FMath::Abs(X),FMath::Abs(Y));
+                    const double Border=Read(FMath::Clamp(X,-500.,500.),FMath::Clamp(Y,-500.,500.),false);
+                    return FMath::Lerp(Border,Hill(X,Y),Fade(500.,595.,R));
+                }
+                const int A=FMath::Min(499,FMath::FloorToInt(X)),B=FMath::Min(499,FMath::FloorToInt(Y));
+                auto Row=[&](int X0)
+                {
+                    const auto* P=&Cells[(X0+500)*Size+B+500];
+                    return FMath::Lerp(bRoad?P[0].Clear:P[0].Level,bRoad?P[1].Clear:P[1].Level,Y-B);
+                };
+                return FMath::Lerp(Row(A),Row(A+1),X-A);
+            }
+        };
+        const FSurveyGrid& Grid(){static const FSurveyGrid Value; return Value;}
+    }
+    double Elevation(double X,double Y){return Grid().Read(X,Y,false);}
+    double RoadDistance(double X,double Y){return Grid().Read(X,Y,true);}
+}

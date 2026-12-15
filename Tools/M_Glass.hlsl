@@ -18,47 +18,6 @@ if(abs(Style.x-37.)<.45)
 // edge picks up the sky, fading to a dimmer tail in the direction of fall.
 if(abs(Style.x-29.)<.45)
     return Paint.rgb*lerp(float3(.59,.61,.69),float3(.22,.29,.38),saturate(Moonlight));
-if(abs(Style.x-22.)<.45)
-{
-    // Crossed capillary ripples fade as their wavelengths fall below a pixel.
-    float metres=max(length(ddx(p.xy)),length(ddy(p.xy)));
-    float small=1.-smoothstep(.018,.16,metres);
-    float medium=1.-smoothstep(.15,1.25,metres);
-    float t=TimeSec;
-    float a=sin(dot(p.xy,float2(.74,1.68))+.77*t);
-    float b=cos(dot(p.xy,float2(-4.7,2.53))-.91*t+1.2*a);
-    float c=sin(17.3*p.y+5.2*p.x+2.35*t+1.8*b);
-    float d=cos(27.5*p.x-14.2*p.y-3.1*t+1.9*a);
-    float2 slope=.009*float2(a,-.7*a)+medium*.018*float2(b,.8*b)
-                +small*.012*float2(c+d,c-d);
-    float3 n=normalize(float3(slope,1.));
-    float3 v=normalize(Eye);
-    float3 r=reflect(-v,n);
-    float grazing=pow(1.-saturate(dot(n,v)),4.);
-
-    // Vertex colour records occlusion from the quays and the five bridge arches.
-    float open=saturate(Paint.g*1.46);
-    float shelter=smoothstep(.05,.78,open+.48*slope.y);
-    float night=saturate(Moonlight);
-    float3 deep=lerp(float3(.007,.018,.021),float3(.002,.006,.011),night);
-    float3 horizon=lerp(float3(.36,.312,.265),float3(.048,.083,.137),night);
-    float3 zenith=lerp(float3(.08,.134,.18),float3(.009,.022,.05),night);
-    float3 sky=lerp(horizon,zenith,smoothstep(.0,.6,r.z));
-    float3 water=lerp(deep,sky,(.264+.62*grazing)*shelter);
-
-    // Broad haze along the light path, interrupted by short reflections of the disk.
-    float3 source=normalize(lerp(float3(-.535,-.845,.113),float3(-.517,-.828,.208),night));
-    float3 tint=lerp(float3(1.,.56,.24),float3(.47,.68,1.),night);
-    float2 err=float2(dot(r.xy-source.xy,float2(.847,-.532)),r.z-source.z);
-    float halo=exp(-dot(err*float2(18.,9.),err));
-    float spark=exp(-dot(err*float2(1980.,520.),err));
-    water+=tint*lerp(.9,.31,night)*(.154*halo+spark)*shelter;
-    // Broken highlights below the masonry merge into the warm shards under the lanterns.
-    float edge=4.*open*(1.-open);
-    float wavelet=saturate(.52*a+.32*b*medium+.29*c*small+.28*d*small);
-    water+=edge*wavelet*wavelet*lerp(float3(.033,.028,.021),float3(.007,.014,.022),night);
-    return max(.001,water);
-}
 // Dirt and uneven candle light across individual panes, without animated emissive flicker.
 if (Style.x>15.5 && Style.x<16.5) return .10*pow(saturate(Paint.rgb),2.2);
 if (Style.x>14.5 && Style.x<15.5) {

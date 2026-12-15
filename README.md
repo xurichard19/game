@@ -1,14 +1,12 @@
 # Blackthorn Project
 
-A first-person walk across one square kilometre of deserted castle grounds in a fictional Scottish landscape. Start beside the inn on High Wynd. Follow the wet cobbles through the Gothic arch, then turn back up the staircase on the valley side for the [view from the bridge](docs/views/Bridge.png).
+Explore Greywater Vale, a deserted Scottish castle town built into both sides of a gorge. The first-person walk covers one square kilometre. Begin on Market Bridge and look upstream for the waterwheel, the narrow High Arch, the keep to the west and St Orra's three stone spires to the east.
 
-![A quiet house on High Wynd](docs/views/YardClose.png)
+![Market Bridge and the upper wards](docs/views/ValeMarket.jpg)
 
-Turn left at the starting point. Beside the [iron-bound doors](docs/views/YardDoor.jpg), someone has stacked [split wood](docs/views/YardWood.jpg) under a low shelter. An earthenware basin sits on the [wash stand](docs/views/YardBench.jpg). A tied sack leans against the [cask by the drain](docs/views/YardStores.jpg).
+Follow the gold route on the [map](docs/views/ValeChart.jpg) west through [High Wynd](docs/views/ValeWynd.jpg). The old inn stands on the left below the covered gallery. Climb the hairpins to the keep and turn up the Crown Stair for [the view over the town](docs/views/ValeCrown.jpg). Come back down to cross [High Arch](docs/views/ValeArch.jpg) towards the cathedral. The longer eastern loop leads through Fir Wood and onto [the cliff path](docs/views/ValeLedge.jpg).
 
-Press **V** to return to the inn, **N** for the night view above and **H** to hide the minimap. See the [same doorway at sunrise](docs/views/YardDay.jpg) or [look along the street](docs/views/MoonInn.png). Press **T** to explore the market lane leading to the [chapter house](docs/views/ChapterHouse.png). Press **B** for the stair 134 metres above the valley.
-
-[The Crown](docs/views/Crown.png) · [Rooftop walk](docs/views/Gallery.png) · [Fir Wood](docs/views/Forest.png) · [Old Town](docs/views/OldTown.png) · [Gatehouse](docs/views/Portal.png) · [Map](docs/views/Chart.png) · [Settings](docs/views/Settings.png)
+These 1440p captures show the [moonlit river](docs/views/ValeMoon.jpg), [quayside](docs/views/ValeQuay.jpg), [timber gallery](docs/views/ValeGallery.jpg), [castle gate](docs/views/ValeGate.jpg) and [Crown Stair at night](docs/views/ValeDescent.jpg).
 
 ## Play on Windows
 
@@ -19,12 +17,6 @@ Open **Play.cmd** to start fullscreen at your desktop resolution. Use `.\Play.cm
 | Mouse and WASD | Look and walk |
 | Left Shift | Sprint at twice walking speed |
 | Space | Jump while on the ground |
-| V | Return to High Wynd by the inn |
-| C | Visit the Crown, the highest walkable terrace |
-| B | Return to the stair overlook |
-| G | Return to the grounds on the south road |
-| F | Travel to a clearing in Fir Wood |
-| T | Travel to Vesper Close in Old Town |
 | N | Switch between foggy sunrise and a clearer moonlit night |
 | H | Hide or restore the minimap |
 | M | Open or close the estate map |
@@ -34,9 +26,15 @@ Open **Play.cmd** to start fullscreen at your desktop resolution. Use `.\Play.cm
 
 In **Settings**, drag the sliders for sensitivity (10-300%) and walking speed (2-8 m/s). Choose **Day** or **Night** and set the weather to **After rain**, **Light rain** or **Downpour**. Tab and the arrow keys also work. **Resume** or **Esc** saves settings. **Defaults** restores 100% sensitivity, 5 m/s, Day and After rain.
 
-The sun and moon stay fixed. Preferences persist between launches. Position resets to High Wynd. Reach the Crown by fast travel. Building interiors remain closed and the distant viaduct is scenery.
+The sun and moon stay fixed. Preferences persist between launches. Position resets to Market Bridge. All eight named destinations are accessible on foot. Both bridges are walkable and the buildings remain closed.
 
-![Ferns and scanned rock outcrops below the firs](docs/views/Forest.png)
+## South Ford
+
+Open the map with **M**, select **South Ford** and walk forward to wade across the shallow [shingle bed](docs/views/ValeShore.jpg). Watch the wakes spread downstream as you move. Jump and look down for the returning splash. A short [silent gameplay clip](docs/views/SouthFord.mp4) shows the crossing.
+
+The river slows your pace. The channel has a submerged walking surface, so you can stand in deeper water without swimming. For a way out of the steep gorge, select **South Ford** or **Market Bridge** on the map.
+
+![Ferns and scanned rock outcrops below the firs](docs/views/ValeForest.jpg)
 
 ## Build from source
 

@@ -168,7 +168,7 @@ def export(name,objects):
     # and tint intact without relying on the FBX importer to guess axis or units.
     positions,indices,light=bytearray(),bytearray(),bytearray()
     slots=[]
-    inn=name=="MoonInn" or name=="Crescent" or name.startswith("Inn")
+    inn=name in ("MoonInn","Crescent") or name.startswith(("Inn","Vale"))
     if inn:
         for original in objects: charts(original.data)
     bpy.context.view_layer.update()
@@ -221,6 +221,17 @@ def export(name,objects):
         stream.write(light)
         stream.write(indices)
     print("MODEL",name,faces,slots,flush=True)
+
+if "--vale" in sys.argv:
+    from importlib import import_module
+    selection=sys.argv[sys.argv.index("--vale")+1:]
+    for module in selection or ["ValeKeep","ValeCathedral","ValeHouses","ValeStreet","ValeBridges","ValeCrags","ValeYard","ValeIron","ValeTrade","ValeBanks"]:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        for name,objects in import_module(module).build().items():
+            assert name.startswith("Vale")
+            export(name,objects)
+        bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(module+".blend")),compress=True)
+    sys.exit(0)
 
 if "--inn-only" in sys.argv:
     inn=MoonInn.inn()

@@ -1,157 +1,169 @@
-# Blackthorn Project at runtime
+# Greywater Vale at runtime
 
-This prototype is a local Windows application using Unreal Engine 5.9. All measurements in the layout use metres. North is +X and east is +Y. The player can move 500 metres to either side of the map origin.
+The project runs in Unreal Engine 5.9 on Windows. [Play and build instructions](../README.md) cover the editor module and controls. The engine reads assets from the Unreal packages in `Content`. Blender, the authoring scripts and original downloads are only used to rebuild assets.
 
 ## What happens at launch
 
+The editor opens Unreal's Entry map. `AGroundsMode::StartPlay` builds Greywater Vale, spawns the walker on Market Bridge and sets the camera looking upriver. Press Play to see the settlement in the editor.
+
 ```mermaid
 flowchart TD
-    A["Start Play"] --> B["Build the estate"]
-    B --> C["Terrain and trees"]
-    B --> D["Castle and gardens"]
-    B --> E["Sunrise and fog"]
-    C --> F["Spawn on High Wynd"]
-    D --> F
-    E --> F
-    F --> G["First-person controls"]
-    G --> K["Esc opens settings"]
-    K --> L["Set light, weather and controls"]
-    L --> M["Save and resume"]
-    M --> G
-    G --> H["Open the estate map"]
-    H --> I{"Clear landing?"}
-    I -->|Yes| J["Move to landing"]
-    I -->|No| H
-    J --> G
+    A["Survey roads, heights and river"] --> B["Reserve streets, buildings and bridges"]
+    B --> C["Build terrain, river and banks"]
+    C --> D["Place supplies and finish collision"]
+    D --> E["Plant fields and forest around plots"]
+    E --> F["Register shared meshes and lighting"]
+    F --> G["Spawn on Market Bridge"]
+    A --> H["Draw north-up chart"]
+    D --> H
+    H --> I["Validate map travel"]
+    G --> I
 ```
 
-Unreal loads the engine's Entry map. Our game mode builds the world when play begins. The map in the editor is initially empty. The C++ layout sets positions and builds the main structures. Blender supplies reusable models in `Content/Workshop`.
+The playable square measures 1 km on each side. The north-west corner is the plan origin. Each station in `Survey.cpp` records east, south and height in metres. Height zero is the river outlet at the southern edge. Convert a station to world metres with `X = 500 - south`, `Y = east - 500` and `Z = height`. Thus Market Bridge at plan station (515, 678, 10) has a deck at world position (-178, 15, 10). The spawn position includes clearance for the character capsule. Unreal uses centimetres.
 
-Blackthorn opens in first person on High Wynd. The spawn and the V shortcut both use `Survey::WyndSpawn()` and `Survey::WyndView()`. B still takes you to the original stair overlook.
+## Source guide
 
-| File in Source/BlackthornProject | Responsibility |
+All C++ files below live in [Source/BlackthornProject](../Source/BlackthornProject/).
+
+| Files | Responsibility |
 | --- | --- |
-| `GroundsMode.cpp` | Creates the estate, spawns the first-person character and gives the controller possession |
-| `Survey.h` | One description of the roads, land height, castle footprint and north-up map projections |
-| `Masonry.h` and `GroundsMesh.h` | Collect triangles into batches. Assign collision surfaces a geometry-based identity |
-| `Grounds.cpp` | Composes the estate and changes the sky, key light, ambient fill and mist together on N |
-| `Landscape.cpp` | Builds terrain, trees, hedges, grass, boulders, paving and outer limits |
-| `Castle.cpp` | Places stone halls, tracery, towers, gatehouse, garden walls, lamps and abandoned carts |
-| `Staircase.cpp` | Places the step blocks, ivy, rail and cliffs over a continuous invisible walking surface |
-| `Citadel.cpp` | Builds the high church, flying buttresses, stone ledges, outer turrets and the Crown rooftop terrace |
-| `Workshop.cpp` | Imports Blender geometry in editor builds and places groups of repeated models in the world |
-| `Burgh.cpp` | Builds the town, canal and five bridges. Vesper Close has a separate set of plots and an open bell passage |
-| `HighWynd.cpp` | Places the inn, houses, arch and upper walk. A smooth collision surface supports the individual paving stones |
-| `Weather.cpp` | Draws rain around the walker and checks for overhead cover |
-| `Controls.h` | Shares slider ranges, defaults and screen coordinates between the menu and input code |
-| `Explorer.cpp` | Handles movement, saved preferences, environmental sound, landing validation and test runs |
-| `SurveyHUD.cpp` | Draws the settings panel, shaded maps and the player arrow |
+| `GroundsMode.cpp`, `Grounds.cpp` | Build order, shared materials, lights, fog, post-processing, possession and first view |
+| `Survey.h`, `Survey.cpp` | Street network and grades, watercourse, chart projections, landmark pins and a cached one-metre grid of terrain heights and distance to road edges |
+| `Valley.cpp` | Terrain tiles, distant hills, river surface, banks, outcrops and world limits |
+| `StreetLife.cpp` | Places trades and supplies on level, unobstructed ground. Supplies have simple collision. Smaller clusters blend the walls into the soil. |
+| `Waterfront.cpp`, `RiverWake.cpp` | Measure foot contact, update the water material and integrate the trajectory of each droplet |
+| `Staircase.cpp` | Place paving, discrete stone treads, parapets and continuous walking surfaces along graded routes |
+| `Citadel.cpp` | Both crossings, mill, castle, Crown Stair, cathedral, churchyard and their collision shapes |
+| `Burgh.cpp` | Fixed High Wynd bays, inn, enclosed gallery and seeded plots on the waterfront, in side streets and among the crofts |
+| `Landscape.cpp` | Tree cover, fern and grass placement, rocks, field walls and plot clearance |
+| `Masonry.h`, `GroundsMesh.h` | Batch generated geometry, identify collidable sections and tag surfaces suitable for map travel |
+| `Workshop.h`, `Workshop.cpp` | Editor mesh importer, reduction settings, hierarchical instances and cull distances |
+| `Explorer.cpp`, `Controls.h` | Walk, sprint, jump, audio, landings, preferences and automated camera checks |
+| `SurveyHUD.cpp`, `Weather.cpp` | Shaded maps and settings layout, camera-relative rain and shelter tests |
+| `Traversal.cpp` | Character walking tests for the circuit, Crown Stair and secondary routes in both directions |
 
-The world is generated once per launch with repeatable seeds. Decorative details share mesh sections. Ground, paving and solid obstacles participate in collision. This small prototype keeps the whole site in memory.
+The terrain tiles carry a shared normal field in their vertex colours using shader ID 47. The ground shader blends two vertical rock projections on steep cuts so rock strata continue down the slope. Road junctions use ID 3 and take the surface normal from their own plane.
 
-## Controls
+The survey blends the terrain into the street grades before cutting the river. A road segment stops at each bridge abutment so the gorge stays open. The model supplies the deck and stone detail. A separate surface carries the player. Most scenery instances have collision disabled. The world builder provides simple blockers for buildings and guards at parapets. When moving a wall or opening, check the corresponding collision and chart footprint.
 
-The controller has three states. Walking uses raw mouse motion, with 0.09 degrees per count at 100%. Walking speed defaults to 500 cm/s, and Left Shift doubles the configured value. Space initiates one jump from the ground. The initial vertical speed is 335 cm/s. Releasing and pressing Space again in midair has no effect. The settings panel and map each release the cursor and stop movement. Esc returns from either overlay to walking. Leaving settings saves both sliders, time of day and weather to the `CastleGrounds.Controls` section of the local Unreal game user settings file.
+The western and eastern slopes are smoothed in six passes with the road elevations held fixed. Beyond the playable edge the spacing of the grid increases gradually from 2 m to about 16 m. The terrain and the foliage use the same axis formula. The mesh colour alpha carries the distance to building walls and negative path weights mark wet gravel along the southern bank.
 
-## Map travel
+## Movement and travel
 
-The gold labels call the same landing functions as B, C, F, G, T and V. Fir Wood and Old Town use ordinary ground checks with a fixed view on arrival. The Crown uses a single surveyed landing point and verifies that there is a walkable terrace at the correct height. The jump guards along the parapet do not obstruct the view. H toggles the minimap. The small chart covers 340 metres and follows the player. The open chart covers the entire kilometre. Both show north at the top. A point on the open map becomes a world location using the inverse projection in `Survey.h`.
+The default walking speed is 5 m/s. Left Shift doubles it. Mouse sensitivity defaults to 0.09 degrees per count. Space launches a grounded jump at 400 cm/s for a rise of about 82 cm on flat ground. Opening a menu stops movement. Resuming saves speed, sensitivity, time of day and weather to the `CastleGrounds.Controls` section of Unreal's game user settings.
 
-The controller rejects points outside the estate or inside a castle or canal footprint. It traces vertically to find the uppermost solid surface, checks its ground tag and slope, then tests room for a standing character. A failed check leaves the map open. On success, the walker stops, moves to the new position, looks back toward the castle and closes the map.
+The minimap shows 340 m across. The full chart shows the entire region using the same north-up relief texture. Press **M** and click one of the eight gold labels to travel to a named destination on the [review route](roadmap.md). The Crown landing checks the deck at 179 m. Forest, town and ford pins use the ordinary ground trace.
 
-## Lighting and weather
+For other clicks, the controller checks the map bounds, excludes the main building footprints and rejects river points away from a crossing. A vertical trace must first hit a surface tagged `OpenGround` with a normal Z of at least 0.75. A capsule test checks standing room. A rejected click leaves the map open.
 
-Esc offers three weather settings independent of the time of day. **After rain** is the default and leaves the paving wet. **Light rain** and **Downpour** use one mesh with 530 or 1,900 streaks respectively. The mesh follows the camera while the drops fall in world space. An upward trace checks for cover after 40 cm of movement. Under cover, nearby drops fade and the rain sound softens.
+### River contact
 
-N and the Day / Night buttons call the same controller function. The game mode changes the direction, colour and intensity of one light, updates the two fog layers, changes the cloud dome and recaptures the skylight. The direction of each visible disc is the opposite of the light direction, defined in `Grounds.cpp` and `Tools/M_Sky.hlsl`. These are two fixed states. At the top of the stair the camera focuses on nearby stone. The effect fades out on the descent. On the Crown the focus shifts to distant roofs.
+At **South Ford**, the travel system checks a dry landing west of the crossing. An underwater shelf slopes from the banks to a maximum depth of 80 cm. Feet are checked against the local rippled water line. Entry, strides and landings add impulses to a six-entry ring on the dynamic river material. The projection uses world metres. The reusable spray section holds up to 136 drops. A teleport clears the contact history. Entering the water lowers walking and sprint speed to 59% and replaces dry footfalls with filtered splash sounds. Rain adds smaller rings directly in the shader.
 
-On High Wynd two short-range spotlights cast shadows at the inn and bridge. The smaller lamps use unshadowed fill lights and emissive glass. A post-process volume limits screen-space indirect lighting and higher quality reflections to the lane. The reflections can fade when the light source goes offscreen. No global Lumen or virtual shadow map setting is needed.
+## Light and weather
 
-The paving shares 17 vertices per stone across its 24 triangles. One collision surface carries the walker. The renderer drops the detailed paving beyond 98 metres and retains the continuous bed below. The ivy, planted urns and carved posts share instanced meshes. `WYND_LOAD` measures the street geometry step, excluding the subsequent shared mesh loads. Use the engine's `LogLoad` entries to compare full map and engine startup times.
+**N** switches between foggy sunrise and moonlight. The game updates the directional light, fog layers, sky material, water lighting and skylight capture together. The sun and moon discs in `Tools/M_Sky.hlsl` follow the opposite of the respective light direction in `Grounds.cpp`. Local mist sits above the river. Short-range point lights illuminate the stone near lanterns. Screen-space reflections can disappear when the reflected object leaves the frame.
 
-## Materials
-
-The estate meshes pass material type and road coverage in UV0. The shader projects measured stone and paving maps in world coordinates, blends in grass and rock, and varies surface roughness for pooled water. The imported scans live in `Content/Scans`. See [asset credits and source restoration](assets.md). Separate foliage meshes use UV0 for a masked boxwood texture. The sky projects a cloud panorama, and the glass uses a separate emissive shader.
-
-Shader sources and the optional editor authoring script live in `Tools`. The source images in `Tools/Surfaces` are generated artwork. The project loads their imported copies from `Content/Surfaces` and compiled materials from `Content/Materials`. The script imports missing textures. If you replace an existing source image, reimport its texture in the editor.
-
-To regenerate after editing a shader, close the editor and run the following from the project root using the engine path from the README.
-
-```powershell
-& "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\BlackthornProject.uproject" -run=pythonscript "-script=$PWD\Tools\materials.py" -EnablePlugins=PythonScriptPlugin -nullrhi -unattended
-```
+The weather setting is independent of the hour. **After rain** leaves wet paving. **Light rain** and **Downpour** draw 530 and 1,900 streaks respectively. The moving mesh wraps around the camera. Shelter affects the rain and sound. The walker generates wind, footfalls and rain audio at runtime.
 
 ## Rebuilding the Blender models
 
-The [asset credits](assets.md) list the third-party source files. The steps below are for updating art. Play uses the existing Unreal assets and never runs the authoring scripts.
-
-1. Close the Unreal editor and build the editor module after changing any C++ import code. From the root of the project, use the `$ue` path from the README. Restore missing originals with `.\Tools\DownloadForest.ps1` and `.\Tools\DownloadScans.ps1`.
-2. Generate the branch texture and model collection with Blender. The example uses Blender 5.3. The first command renders the branch texture. Skip that command for geometry-only changes if the texture is already present.
+Run PowerShell from the repository root. Close any editor holding the packages you intend to replace. If C++ changed, build the editor target first as described in the [README](../README.md). The following variables are reused below.
 
 ```powershell
+$ue = if ($env:UE59_ROOT) { $env:UE59_ROOT } else { "$env:ProgramFiles\Epic Games\UE_5.9" }
+$editor = "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+$project = "$PWD\BlackthornProject.uproject"
 $blender = "$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"
+$workshop = "$PWD\Saved\Dev\Workshop"
+```
+
+### Export
+
+[Asset credits](assets.md) list the modules and their outputs. This command rebuilds the Vale collection. To regenerate one module, append its Python module name, for example `-- --vale ValeHouses`. The exporter writes an editable scene per module and one intermediate `.btk` per model under `Saved/Dev/Workshop`. Save manual experiments elsewhere because a rebuild replaces the generated scene.
+
+```powershell
+& $blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python .\Tools\Workshop.py -- --vale
+if ($LASTEXITCODE -ne 0) { throw "Blender export failed" }
+```
+
+Each module returns a dictionary mapping asset names to lists of Blender objects. A `Vale` prefix selects the inn's BTK3 workflow. Model in metres with the origin documented by the module. Use the same transform for all parts of a single building. A tenement's origin is the foot of its street wall facing local +X. Both bridges run along local Y with the deck at zero.
+
+- `Keep.Carving` sweeps sections and profiles, recalculates face normals and triangulates. Use real bevels on edges the player can approach.
+- `Workshop.py` projects UVs in metres, aligns wood grain with the longest axis of a joined timber and traces 20 local rays per vertex out to 19 cm for visibility.
+- A material label such as `32_122_117_108` stores a finish number followed by RGB tint. The importer preserves colour in vertex data, surface coordinates in UV0, and finish plus baked visibility in UV1. This keeps stone, wood, glass and fittings in one material slot.
+- The importer calculates weighted normals and tangents. It builds three detail levels for larger Vale assets and four for pines. House and paving reductions target 32% and 8.5% of the source triangles. Street fittings and paving have separate culling ranges. Verify the transitions at eye level.
+
+### Import
+
+If an HLSL shader changed, rebuild its material before importing dependent meshes. The example updates the shared inn material. Other examples include `M_Moor`, `M_River`, `M_Glass` and `M_Sky`. Separate names with commas and no spaces. The material script imports missing texture assets. Reimport any changed source image into its existing Unreal texture.
+
+```powershell
+$author = @('-run=pythonscript', '-EnablePlugins=PythonScriptPlugin', '-nullrhi', '-unattended')
+$env:BLACKTHORN_MATERIALS = 'M_Inn'
+& $editor $project @author "-script=$PWD\Tools\materials.py"
+$env:BLACKTHORN_MATERIALS = $null
+if ($LASTEXITCODE -ne 0) { throw "Material build failed" }
+```
+
+Import the exported models with the compiled editor module. This example selects the Vale files currently in the staging folder. For a partial rebuild, set `BLACKTHORN_MODELS` to just the freshly exported names, for example `'ValeHouseA,ValeFaceA'`. An empty filter makes the importer read every BTK in the staging folder.
+
+```powershell
+$author = @('-run=pythonscript', '-EnablePlugins=PythonScriptPlugin', '-nullrhi', '-unattended')
+$names = Get-ChildItem -LiteralPath $workshop -Filter 'Vale*.btk' -File
+if (-not $names) { throw "No Vale exports found" }
+$env:BLACKTHORN_MODELS = $names.BaseName -join ','
+& $editor $project @author "-script=$PWD\Tools\ImportWorkshop.py"
+$env:BLACKTHORN_MODELS = $null
+if ($LASTEXITCODE -ne 0) { throw "Mesh import failed" }
+```
+
+Check `BLACKTHORN_BAKE` for the model name, face count, detail levels and `saved 1`. Check that the expected packages changed under `Content/Workshop` or `Content/Materials`. The runtime loads those packages directly.
+
+### Inn, table and forest
+
+The retained High Wynd house uses `-- --inn-only`. Its import filter is `MoonInn,InnDoor,InnGarden,InnRoof,InnStores,InnWalk`. The archived supper table uses `-- --supper-only` and `BLACKTHORN_MODELS=Supper`. Its BTK2 payload uses the colour channels for finish, variation and visibility. Blender produces `WyndTwill.png` and `OrchardSkin.png` during that export.
+
+To rebuild the separate forest collection, restore any missing [source files](assets.md) first. The first command renders the branch texture. Skip it when the existing branch texture suffices. The second command also exports the original workshop models, including the inn. Use a targeted model filter on import.
+
+```powershell
 & $blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python .\Tools\Conifers.py -- bake
 & $blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python .\Tools\Workshop.py
 ```
 
-3. Run the material command above if shaders changed or materials are missing. When replacing the branch image, reimport `Saved/Dev/Silva/PineBranch.png` into its existing texture. Then create the Unreal static meshes.
-
-```powershell
-& "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\BlackthornProject.uproject" -run=pythonscript "-script=$PWD\Tools\ImportWorkshop.py" -EnablePlugins=PythonScriptPlugin -nullrhi -unattended
-```
-
-`Tools/Keep.py` models the gatehouse details, windows, canopy, cornices, cressets and urns. `Tools/Conifers.py` combines scanned trunks with generated branches and a 2048 × 2048 needle atlas. `Tools/Workshop.py` adds the carved ravens and prepares the fern and rock scans. It exports one intermediate `.btk` file per model and writes a gallery scene to `Saved/Dev/Workshop/Blackthorn.blend`. The scripts regenerate that scene, so save any manual edits separately. Final shading and placement happen in Unreal.
-
-The editor importer converts metres to centimetres and preserves triangle material slots, tint and UVs. Each tree gets four levels of detail. At runtime the estate groups repeated meshes into hierarchical instances and uses simplified collision for trunks and boulders. A standalone editor game waits for material compilation on startup to prevent unmasked foliage on a cold cache.
-
-### Inn table and exterior
-
-To rebuild the archived supper table, append `-- --supper-only` to the Blender workshop command. It writes `Supper.blend`, `Supper.btk`, `WyndTwill.png` and `OrchardSkin.png` under `Saved/Dev/Workshop`. Set `BLACKTHORN_MATERIALS=M_Supper,M_Glass` and `BLACKTHORN_MODELS=Supper` for the two Unreal commands. Reimport the twill and skin textures in the editor if their source patterns changed.
-
-Blender settles the cloth and traces short rays to estimate how much light reaches each vertex. The BTK2 stream adds one visibility byte per vertex. Its RGB channels in Unreal store the finish, variation and visibility, with UV0 reserved for the surface pattern. The table and chairs share one material and three levels of detail. Neither the cloth solver nor the ray sampler runs during play.
-
-To rebuild the inn exterior alone, use `-- --inn-only` in Blender. The resulting `MoonInn.blend` includes the six installed meshes. The old table and crescent sign are separate assets and no longer appear on High Wynd. Set `BLACKTHORN_MATERIALS=M_Inn` and `BLACKTHORN_MODELS=MoonInn,InnDoor,InnGarden,InnRoof,InnStores,InnWalk` in the environment for the two Unreal commands. Clear those filters before a full rebuild.
-
-BTK3 extends BTK2 with a finish byte after each triangle's slot and RGB tint. The importer keeps the tint in vertex colour and the surface coordinates in UV0. UV1 carries the finish number and baked visibility. This lets the meshes share a single material while keeping differences between the stone, glazing and metal. The storefront uses simple collision shapes for the steps and objects at walking height.
-
-`Tools/Vesper.py` creates the open rose window, hanging crescent and shuttered casement with the same carving tools as the keep. The close reuses these models via the existing instance groups. Street coordinates are distances along and across a five percent slope. The road, thresholds, arrival marker and ground all use that local frame. Lanterns along the close have a short lighting radius and fade from 66 to 98 metres.
+When changing the needle artwork, reimport `Saved/Dev/Silva/PineBranch.png` into its existing Unreal texture.
 
 ## Checks for a build
 
-Run the offscreen inspection from the project root with the editor module compiled.
+Run the offscreen inspection against the compiled editor module.
 
 ```powershell
 .\Play.cmd inspect 1440p
 ```
 
-The launcher checks `Saved/Logs/Inspection.log` for these results alongside the movement, landing, map, controls, lighting and asset checks.
+Review the log and the frames together. The landmark check tests the landing and time of day. It cannot tell whether a doorway is buried or a tower has vanished behind the camera. The inspection uses disposable control settings.
 
-| Expected log entry | What it checks |
+| Evidence | Meaning |
 | --- | --- |
-| `BLACKTHORN_START PASS` | The walker starts on the ground at High Wynd with the intended view |
-| `BLACKTHORN_WYND PASS` | V returns to High Wynd and the walker reaches the far side of the arch on foot |
-| `BLACKTHORN_BRIDGE PASS` | The walker climbs the return stair from the valley side, turns and reaches the middle of the bridge |
-| `BLACKTHORN_WEATHER PASS` | The keyboard selects Light rain, a click selects Downpour and the saved setting reloads |
-| `BLACKTHORN_PASSAGE PASS` | The walker crosses Vesper Close and reaches the chapter house |
+| `BLACKTHORN_START PASS`, `BLACKTHORN_VISITS PASS` | The walker starts on Market Bridge and completes the camera visits. Inspect each `VALE_VIEW` entry for the corresponding landing. |
+| `DUN_TEST PASS`, `DUN_INPUT` | All eight map labels work, valid ground is reachable, invalid sites are rejected and the map opens and closes. |
+| `BLACKTHORN_JUMP PASS` | The character leaves the ground, reaches the expected height range and lands. |
+| `DUN_SETTINGS PASS`, `DUN_LIGHTING PASS`, `BLACKTHORN_WEATHER PASS` | Keyboard, pointer, menu state and saved preferences agree with the active scene. |
+| `VALE_WATER PASS` | The walker travels to the ford, enters on foot, jumps clear of the water, lands with one splash and returns to a dry bridge. Review `Ripples.png` and `Splash.png`. |
+| `BLACKTHORN_KIT`, `VALE_PLOTS`, `BLACKTHORN_WOODS` | Compare asset and placement counts. Check for zero missing meshes and scan the log for failed material compilation. |
 
-The inspection visits all six landmarks, checks the High Wynd map label, tests a jump and sweeps the Crown parapet. It uses a temporary settings file. Find `HighWynd.png`, `HighWyndNight.png`, `BeyondArch.png`, `Bridge.png`, `Drizzle.png`, `Rain.png` and the other captures in `Saved/Inspection/Saved/Screenshots/WindowsEditor`.
+### Targeted checks
 
-For a repeatable rendering comparison, run the High Wynd benchmark separately. At frame 120 it starts timing a 360-frame nighttime pan. `WYND_BENCH` reports average wall time and the 95th and 99th percentile frame times in milliseconds. Substitute `-WyndStudy` for `-WyndBench` to take four quick stills of the lighting, inn and paving. For the Old Town benchmark use `-TownBench` and look for `TOWN_BENCH`.
-
-Use `-SupperBench` for the same test from the former table position. The log label is `SUPPER_BENCH`. Use `-SupperStudy` for the normal player views at sunrise and night, followed by lower, narrower views around the wash stand. The filenames for this test still match the old table captures. These flags only apply with `-DunInspect`.
-
-Use `-InnBench` for a pan facing the inn from across the lane. The log label is `INN_BENCH`. Use `-InnStudy` for fourteen fixed views of the exterior, including a raised inspection camera for the roof. Individual studies use different lens angles to frame the details.
+Run each command from the repository root. [Play.cmd](../Play.cmd) gives each check its own user directory and log. For example, the study writes `Saved/Logs/Valestudy.log` and puts its chart and screenshots under `Saved/Dev/Valestudy/Saved/Screenshots/WindowsEditor`. The names in [the review route](roadmap.md) match the camera studies.
 
 ```powershell
-& "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\BlackthornProject.uproject" -game -windowed -ResX=2560 -ResY=1440 -ForceRes -RenderOffscreen -DunInspect -WyndBench -NoVSync -NoSound -NoScreenMessages -UseFixedTimeStep -FPS=60 -unattended "-abslog=$PWD\Saved\Logs\Bench.log"
-Select-String -Path .\Saved\Logs\Bench.log -Pattern 'WYND_BENCH|TOWN_BENCH|SUPPER_BENCH|INN_BENCH'
+.\Play.cmd study 1440p
+.\Play.cmd walk
+.\Play.cmd reverse
+.\Play.cmd bench 1440p
 ```
 
-For a fast collision test, use the engine path from the README and run this without rendering. The last check holds sprint and forward for the length of the staircase. Look for `BLACKTHORN_FLIGHT PASS` after the character has reached the valley floor.
-
-```powershell
-& "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\BlackthornProject.uproject" -game -nullrhi -NoSound -unattended -DunSmoke -UseFixedTimeStep -FPS=60 "-abslog=$PWD\Saved\Logs\Traverse.log"
-Select-String -Path .\Saved\Logs\Traverse.log -Pattern 'BLACKTHORN_FLIGHT|(?:DUN|BLACKTHORN)_\w+ FAIL'
-```
-
-For portrait framing, add `-BlackthornPortrait` and set a 900 by 1600 window when running the editor directly in game mode. Compare the [day](views/OverlookPortrait.png) and [night](views/OverlookNightPortrait.png) captures. The fixed clock makes movement tests repeatable. It does not measure real-time frame rates. See the [roadmap](roadmap.md) for the separate visual playtest.
+- **Study** visits the fixed views and exits after the chart. Use `inspect` for the input tests as well. The full run writes a separate `LightingCheck.png` during its lighting check.
+- **Walk** follows the main survey stations on foot, including both bridges. It restarts at the stair junction for the Crown and at the start of disconnected runs of lanes, cart tracks, closes, trails and the ledge. **Reverse** repeats the test in the other direction. Both follow route centerlines and stop three metres inside the map boundary. A failed leg stays failed even when the test resumes from the next point. Check both `VALE_CIRCUIT PASS` and `VALE_WALK PASS`. For a failure, inspect `VALE_LEG FAIL`, `VALE_OBSTACLE` and `VALE_UNDERFOOT`.
+- **Bench** measures three 360-degree pans. It visits High Wynd at night, Market Bridge at sunrise and the Crown at night. After 120 warm-up frames per camera it records 360 wall-clock intervals and prints mean, 95th and 99th percentile frame times in `VALE_BENCH`. The fixed step controls the simulation. Compare wall-clock times on the same hardware, resolution and cache state. `VALE_LOAD` measures world assembly including asset loads. Unreal's `LogLoad` covers broader startup work.

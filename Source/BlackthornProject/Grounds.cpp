@@ -38,7 +38,8 @@ void AGroundsMode::BuildWorld()
     auto* Sky=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Sky.M_Sky"));
     auto* Lit=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Glass.M_Glass"));
     auto* Leaves=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Leaves.M_Leaves"));
-    ensure(Surface && Sky && Lit && Leaves);
+    auto* Water=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_River.M_River"));
+    ensure(Surface && Sky && Lit && Leaves && Water);
     GlassMaterial=UMaterialInstanceDynamic::Create(Lit,Estate);
 
     Batch Dome;
@@ -46,36 +47,53 @@ void AGroundsMode::BuildWorld()
     SkyMaterial=UMaterialInstanceDynamic::Create(Sky,Estate);
     Dome.Submit(Estate,SkyMaterial,false,false);
     FWorkshop Kit;
-    Landscape(Estate,Surface,Leaves,Kit);
-    Staircase(Estate,Surface,Leaves);
-    Batch Solid,Detail,Glow;
-    Castle(Solid,Detail,Glow,Kit);
-    Batch CrownGuard;
-    Citadel(Solid,Detail,Glow,CrownGuard);
-    CrownGuard.Submit(Estate,Surface,true,false,false,true);
-    const V RavenScale(.62,.62,.62);
-    for(double Row:{12.5,25.5}) Kit.Add(TEXT("Watchman"),V(161.4,Row,180.56),180.,RavenScale);
-    for(double Row:{172.5,185.5}) Kit.Add(TEXT("Watchman"),V(Row,1.4,180.56),-90.,RavenScale);
-    Solid.Submit(Estate,Surface,true);
-    Detail.Submit(Estate,Surface,false);
-    Glow.Submit(Estate,GlassMaterial,false,false);
+    const double Began=FPlatformTime::Seconds();
     TArray<V> Lamps;
-    Burgh(Solid,Detail,Glow,Lamps,Plots,Kit);
-    HighWynd(Estate,Surface,GlassMaterial,Kit,Plots);
+    FVale Vale{Kit,Plots,Lamps,{},{},{}};
+    Vale.Streets();
+    Vale.Crossings();
+    Vale.Landmarks();
+    Vale.Houses();
+    ValeTerrain(Estate,Surface,Water,Kit,Plots);
+    Vale.StreetLife();
+    // The sculpted crags have a common eight-by-fourteen metre footprint.
+    // Give the solid core an elliptical collision hull. Small flakes and
+    // projecting ledges stay clear of the walker's capsule.
+    for(const TCHAR* Name:{TEXT("ValeCragA"),TEXT("ValeCragB"),TEXT("ValeCragC")})
+    if(const auto* Formation=Kit.Models.Find(FName(Name)))
+    for(const FTransform& M:*Formation)
+    {
+        const V Centre=M.GetLocation()*.01;
+        const double Gap=Survey::RoadDistance(Centre.X,Centre.Y);
+        if(Gap<3.)continue;
+        auto Layer=[&M](int I,double H)
+        {
+            const double A=I*(UE_DOUBLE_PI/6.);
+            return M.TransformPosition(V(2.55*FMath::Cos(A),4.75*FMath::Sin(A),H)*100.)*.01;
+        };
+        for(int I=0;I<12;++I)
+        {
+            const V A=Layer(I,-8.7),B=Layer(I+1,-8.7),C=Layer(I+1,7.8),D=Layer(I,7.8);
+            Vale.Blockers.Quad(A,B,C,D,Stone);
+            if(I>0 && I<11) Vale.Blockers.Triangle(Layer(0,7.8),D,C,Stone,0);
+        }
+    }
+    Vale.Floor.Submit(Estate,Surface,true,false,true,true);
+    Vale.Blockers.Submit(Estate,Surface,true,false,false,true);
+    Vale.Trim.Submit(Estate,Surface,false);
+    Wilds(Estate,Surface,Leaves,Kit,Plots);
     Kit.Submit(Estate);
-    // Haze catches the lower battlements, leaving the spires in clear air.
-    for(V P:{V(61.,-58.,43.),V(26.,-109.,38.),V(101.,-9.,46.)})
+    UE_LOG(LogTemp,Display,TEXT("VALE_LOAD %.3f seconds including asset loads"),FPlatformTime::Seconds()-Began);
+    // Cool, low banks of mist follow the watercourse below the two bridges.
+    for(V P:{V(-37.,14.,8.),V(73.,3.,28.),V(215.,52.,56.),V(162.,-65.,87.),V(167.,127.,93.),V(169.,55.,84.),V(225.,132.,100.),V(289.,166.,98.),V(78.,-134.,79.)})
     {
         auto* Bank=Place<ULocalFogVolumeComponent>(Estate,P);
-        Bank->SetRelativeScale3D(V(14.));
-        Bank->SetRadialFogExtinction(.023f);
+        Bank->SetRelativeScale3D(P.Y>100.?V(13.,11.,7.):V(18.,16.,7.));
+        Bank->SetRadialFogExtinction(P.Y>100.?1.62f:.34f);
         Bank->SetHeightFogExtinction(0.f);
-        Bank->SetFogAlbedo(FLinearColor(.43f,.55f,.73f));
+        Bank->SetFogAlbedo(FLinearColor(.51f,.59f,.63f));
         Bank->RegisterComponent();
     }
-    Solid.Submit(Estate,Surface,true);
-    Detail.Submit(Estate,Surface,false);
-    Glow.Submit(Estate,GlassMaterial,false,false);
 #if WITH_EDITOR
     // Late-loaded foliage would otherwise draw opaque cards on a cold cache.
     // Leave PIE responsive and only wait during standalone game startup.
@@ -87,7 +105,7 @@ void AGroundsMode::BuildWorld()
 #endif
 
     Sun=Place<UDirectionalLightComponent>(Estate,V(0,0,100));
-    Sun->SetDynamicShadowDistanceMovableLight(29000);
+    Sun->SetDynamicShadowDistanceMovableLight(32800);
     Sun->SetDynamicShadowCascades(4);
     Sun->SetCascadeDistributionExponent(2.45f);
     Sun->SetCascadeTransitionFraction(.27f);
@@ -121,46 +139,20 @@ void AGroundsMode::BuildWorld()
     SetNight(bMoonlit);
 
     // Short-range lamps put warmth on nearby masonry without washing out the silhouette.
-    auto Lamp=[Estate](V Position,float Intensity,float Range)
-    {
-        auto* Light=Place<UPointLightComponent>(Estate,Position);
-        Light->SetIntensity(Intensity);
-        Light->SetAttenuationRadius(Range);
-        Light->SetVolumetricScatteringIntensity(.45f);
-        Light->SetSourceRadius(19.f);
-        Light->SetSourceLength(36.f);
-        Light->SetCastShadows(false);
-        Light->SetLightColor(FLinearColor(1.f,.49f,.18f),false);
-        Light->RegisterComponent();
-    };
-    // Beyond the castle, light alternating stretches of street. The visible lanterns
-    // live in one emissive mesh, with no shadow maps or fog injection per lantern.
     FRandomStream Brightness(753);
-    for (int32 I=0;I<Lamps.Num();I++)
+    for(const V P:Lamps)
     {
-        const V P=Lamps[I];
-        const bool Local=FVector::DistSquared2D(P,Survey::CloseOrigin)<49.*49. &&
-            FMath::Abs((P-Survey::CloseOrigin)|Survey::Across)<4.2;
-        if (!Local && (P.Y< -495. || P.X< -320. || P.X>285. || I%3==2)) continue;
         auto* Light=Place<UPointLightComponent>(Estate,P);
         Light->SetCastShadows(false);
-        Light->SetVolumetricScatteringIntensity(Local?.13f:0.f);
-        Light->SetLightColor(Local?FLinearColor(1.f,.52f,.196f):FLinearColor(1.f,.392f,.085f),false);
-        Light->SetSourceRadius(Local?21.f:63.f);
-        Light->SetAttenuationRadius(Local?569.f:1480.f);
-        Light->SetMaxDrawDistance(Local?9800.f:68000.f);
-        Light->SetMaxDistanceFadeRange(Local?3200.f:18000.f);
+        Light->SetVolumetricScatteringIntensity(.12f);
+        Light->SetLightColor(FLinearColor(1.f,.456f,.164f),false);
+        Light->SetSourceRadius(18.f);
+        Light->SetAttenuationRadius(593.f);
+        Light->SetMaxDrawDistance(11400.f);
+        Light->SetMaxDistanceFadeRange(3600.f);
         Light->SetIntensityUnits(ELightUnits::Lumens);
-        Light->SetIntensity(Local?144.f+54.f*FMath::Cos(P.Y*1.3):Brightness.FRandRange(1950.f,4250.f));
+        Light->SetIntensity(Brightness.FRandRange(130.f,268.f));
         Light->RegisterComponent();
-    }
-    for(double North:{165.55,192.45}) for(double East:{7.72,30.28})
-        Lamp(V(North,East,181.35),2850.f,740.f);
-    for(double Side:{-1.,1.})
-    {
-        for(double XPos:{-101.,-48.,-9.,24.,32.})
-            Lamp(V(XPos,Side*5.4,2.45),3950.f,795.f);
-        Lamp(V(34.4,Side*2.9,2.8),2250.f,675.f);
     }
     auto* Camera=Place<UPostProcessComponent>(Estate,V(0,0,0));
     Camera->bUnbound=true;
@@ -172,7 +164,7 @@ void AGroundsMode::BuildWorld()
     Grade.bOverride_VignetteIntensity=true;
     Grade.VignetteIntensity=.27f;
     Grade.bOverride_BloomIntensity=true;
-    Grade.BloomIntensity=1.03f;
+    Grade.BloomIntensity=.71f;
     Grade.bOverride_LensFlareIntensity=true;
     Grade.LensFlareIntensity=0;
     Grade.bOverride_AmbientOcclusionIntensity=true;
@@ -182,9 +174,11 @@ void AGroundsMode::BuildWorld()
     Grade.bOverride_AmbientOcclusionPower=true;
     Grade.AmbientOcclusionPower=2.05f;
     Grade.bOverride_ScreenSpaceReflectionIntensity=true;
-    Grade.ScreenSpaceReflectionIntensity=80.f;
+    Grade.ScreenSpaceReflectionIntensity=90.f;
+    Grade.bOverride_ScreenSpaceReflectionQuality=true;
+    Grade.ScreenSpaceReflectionQuality=78.f;
     Camera->RegisterComponent();
-    UE_LOG(LogTemp,Display,TEXT("DUN_WORLD Castle grounds ready"));
+    UE_LOG(LogTemp,Display,TEXT("DUN_WORLD Greywater Vale ready"));
 }
 
 void AGroundsMode::SetNight(bool bNight)
@@ -198,21 +192,21 @@ void AGroundsMode::SetNight(bool bNight)
     GlassMaterial->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
     Sun->SetWorldRotation((bNight?FVector(.517,.828,-.208):FVector(.535,.845,-.113)).Rotation());
     Sun->SetLightSourceAngle(bNight?2.8f:5.6f);
-    Sun->SetIntensity(bNight?1.14f:2.95f);
-    Sun->SetLightColor(bNight?FLinearColor(.52f,.69f,.98f):FLinearColor(1.f,.639f,.34f),false);
-    SkyLight->SetIntensity(bNight?3.35f:1.7f);
+    Sun->SetIntensity(bNight?1.14f:2.12f);
+    Sun->SetLightColor(bNight?FLinearColor(.52f,.69f,.98f):FLinearColor(1.f,.83f,.686f),false);
+    SkyLight->SetIntensity(bNight?2.75f:1.36f);
 
     // Ground mist hugs the banks while a thinner veil softens the skyline.
-    Haze->SetRelativeLocation(FVector(0,0,1800.));
-    Haze->SetFogHeightFalloff(.167f);
-    Haze->SetSecondFogDensity(bNight?.025f:.044f);
-    Haze->SetSecondFogHeightOffset(-980.f);
-    Haze->SetVolumetricFogDistance(34000);
+    Haze->SetRelativeLocation(FVector(0,0,4400.));
+    Haze->SetFogHeightFalloff(.042f);
+    Haze->SetSecondFogDensity(bNight?.016f:.034f);
+    Haze->SetSecondFogHeightOffset(-2920.f);
+    Haze->SetVolumetricFogDistance(26800);
     Haze->SetVolumetricFogScatteringDistribution(bNight?.21f:.41f);
-    Haze->SetVolumetricFogExtinctionScale(bNight?.91f:1.06f);
-    Haze->SetFogDensity(bNight?.0255f:.032f);
-    Haze->SetFogInscatteringColor(bNight?FLinearColor(.053f,.076f,.104f):FLinearColor(.173f,.17f,.164f));
-    Haze->SetDirectionalInscatteringColor(bNight?FLinearColor(.056f,.071f,.093f):FLinearColor(.31f,.18f,.083f));
+    Haze->SetVolumetricFogExtinctionScale(bNight?.77f:.98f);
+    Haze->SetFogDensity(bNight?.0265f:.035f);
+    Haze->SetFogInscatteringColor(bNight?FLinearColor(.049f,.075f,.118f):FLinearColor(.194f,.23f,.275f));
+    Haze->SetDirectionalInscatteringColor(bNight?FLinearColor(.056f,.071f,.093f):FLinearColor(.24f,.224f,.198f));
     SkyLight->RecaptureSky();
     UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_SKY %s"),bNight?TEXT("Night"):TEXT("Sunrise"));
 }

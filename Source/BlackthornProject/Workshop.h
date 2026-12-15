@@ -13,6 +13,10 @@ namespace Masonry
         {
             Models.FindOrAdd(Name).Emplace(FRotator(0.,Yaw,0.).Quaternion(),Location*100.,Scale);
         }
+        void Slope(FName Name,FVector Centre,FRotator Rotation,FVector Scale)
+        {
+            Models.FindOrAdd(Name).Emplace(Rotation.Quaternion(),Centre*100.,Scale);
+        }
         void Submit(AActor* Owner);
     };
 }

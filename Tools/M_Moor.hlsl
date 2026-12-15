@@ -25,8 +25,18 @@ float3 p=Pos*.01;
 float3 dx=ddx(p), dy=ddy(p);
 float3 N=normalize(cross(dx,dy));
 if (dot(N,Eye)<0) N=-N;
-float3 a=abs(N);
 int id=(int)round(Style.x);
+// Large terrain tiles carry the common slope across border vertices. Blend
+// back to the real face direction on abrupt cuts such as a ravine lip.
+float range=length(Observer*.01-p);
+float ridge=smoothstep(210.,940.,range);
+bool terrain=id==47;
+if(terrain) {
+    float3 uphill=normalize(Paint.rgb*2.-1.);
+    N=normalize(lerp(N,uphill,lerp(.92*smoothstep(.18,.79,dot(N,uphill)),1.,smoothstep(48.,190.,range))));
+    id=3;
+}
+float3 a=abs(N);
 float2 uv=(a.z>.74 || id==3) ? p.xy : float2(a.x>a.y?p.y:p.x,-p.z);
 float2 gx=ddx(uv),gy=ddy(uv);
 float dist=max(length(gx),length(gy));
@@ -216,18 +226,38 @@ if(id==0 || id==1 || id==6 || id==21) {
     float3 heather=lerp(float3(.32,.71,.43),float3(1.06,1.09,.69),saturate(.38+field+large*.44));
     float3 grass=lerp(moss,g.lum(moss).xxx,.16)*heather;
     float3 soil=earth*(.94+.31*detail+.21*field)*float3(.96,.995,1.02);
-    float3 rubble=g.plate(Atlas,AtlasSampler,float2(1,1),uv*.33,gx*.33,gy*.33);
-    float rock=smoothstep(.065,.32,1.-a.z+large*.12)*smoothstep(430.,650.,length(p.xy));
-    base=lerp(lerp(grass,soil,path),rubble*.81,rock)*(.93+.39*large+.17*detail);
+    float aspect=1.-a.z;
+    float rind=.13*field+.11*large+.055*detail;
+    float highland=smoothstep(149.,267.,p.z+24.*broad);
+    float bedrock=smoothstep(.048,.31,aspect+rind+.14*highland);
+    base=lerp(grass,soil,path)*(.93+.39*large+.17*detail);
+    // Bracken and sedge follow the contours. A second, broad-scale layer
+    // retains colour in the valley when individual stalks fall below a pixel.
+    float drain=g.n(uv*.016+float2(p.z*.058,.61*broad))+.33*g.n(uv*.124);
+    float bracken=smoothstep(.54,1.04,drain+.27*field+.19*detail);
+    base*=lerp(float3(.93,1.,.91),float3(1.41,.91,.77),bracken*(1.-path));
     float pool=g.n(uv*float2(.56,1.4))+.45*g.n(uv*float2(.24,.86))-.28*large+wheel*.32;
     wet=path*smoothstep(.83,1.56,pool+.37*detail);
     Reflectance=lerp(.095,.29+.17*wet,path);
     SurfaceRoughness=lerp(.98,.68+.19*detail+.17*large-wheel*.08,path);
     h=.054*g.lum(base)+.007*detail-.006*wheel;
     Crevices=.71+.29*saturate(g.lum(base)*9.);
+    // Continue the street beneath the modelled courses and through junctions.
+    if(Style.y>1.02) {
+        float join=smoothstep(1.02,1.77,Style.y);
+        float2 street=uv*.46;
+        float3 sets=SettsColor.SampleGrad(AtlasSampler,street,gx*.46,gy*.46).rgb;
+        float2 sn=SettsNormal.SampleGrad(AtlasSampler,street,gx*.46,gy*.46).rg;
+        float2 mask=SettsARM.SampleGrad(AtlasSampler,street,gx*.46,gy*.46).rg;
+        base=lerp(base,sets*(.7+.23*large+.12*detail),join);
+        relief=lerp(relief,(sn*2.-1.)*.81,join);
+        Crevices=lerp(Crevices,mask.r,join);
+        SurfaceRoughness=lerp(SurfaceRoughness,.24+.42*mask.g,join);
+        Reflectance=lerp(Reflectance,.4,join);
+        wet=lerp(wet,smoothstep(.32,.74,pool+.1*detail),join);
+    }
     // Moss and duff below the tree line, broken up by grass and footpaths.
-    float forest=smoothstep(233.,302.,length(p.xy))*(1.-path)*(1.-smoothstep(564.,692.,length(p.xy)));
-    forest*=1.-smoothstep(142.,168.,-p.y)*(1.-smoothstep(401.,458.,abs(p.x)));
+    float forest=max(smoothstep(190.,365.,p.x),smoothstep(244.,414.,abs(p.y))*smoothstep(-185.,110.,p.x))*(1.-path);
     if(forest>0.) {
         float2 litterUV=(uv+warp*5.2)*.333+.056*large;
         float3 litter=LitterColor.SampleGrad(AtlasSampler,litterUV,gx*.333,gy*.333).rgb;
@@ -243,6 +273,70 @@ if(id==0 || id==1 || id==6 || id==21) {
         Crevices=lerp(Crevices,lr.x,mixAmount);
         SurfaceRoughness=lerp(SurfaceRoughness,lr.g*.77+.12,mixAmount);
         h=lerp(h,.045*g.lum(litter),mixAmount);
+    }
+    if(terrain && bedrock>.001) {
+        // Rock layers follow the cliff in both directions. Sampling along
+        // the vertical avoids smearing a horizontal turf scan over a wall.
+        float2 wx=float2(p.y,-p.z)*.239;
+        float2 wy=float2(p.x,-p.z)*.239;
+        float along=smoothstep(.17,.84,a.y/(a.x+a.y+.0001));
+        float2 sx=float2(dx.y,-dx.z)*.239,sy=float2(dy.y,-dy.z)*.239;
+        float2 tx=float2(dx.x,-dx.z)*.239,ty=float2(dy.x,-dy.z)*.239;
+        float3 cliff=lerp(RockColor.SampleGrad(AtlasSampler,wx,sx,sy).rgb,
+                          RockColor.SampleGrad(AtlasSampler,wy,tx,ty).rgb,along);
+        float2 nx=RockNormal.SampleGrad(AtlasSampler,wx,sx,sy).rg*2.-1.;
+        float2 ny=RockNormal.SampleGrad(AtlasSampler,wy,tx,ty).rg*2.-1.;
+        float seam=g.n(float2((p.x+.7*p.y)*.103,p.z*.13)+.13*cliff.r);
+        float2 split=(wx+wy)*float2(.25,.38)+.026*seam;
+        float3 strata=LichenColor.SampleGrad(AtlasSampler,split,(sx+tx)*.35,(sy+ty)*.35).rgb;
+        float seep=smoothstep(.36,.86,seam+.32*a.z+.09*detail);
+        float3 vein=lerp(.66*cliff*float3(.81,.87,1.),strata*.47,seep*.67)*(.66+.68*seam);
+        base=lerp(base,vein,bedrock);
+        relief*=1.-bedrock;
+        N=normalize(N+bedrock*.64*lerp(float3(0.,nx.x,-nx.y),float3(ny.x,0.,-ny.y),along));
+        wet*=1.-bedrock;
+        h*=1.-.95*bedrock;
+        SurfaceRoughness=lerp(SurfaceRoughness,.52+.36*seep,bedrock);
+        Reflectance=lerp(Reflectance,.255,bedrock);
+    }
+    if(terrain) {
+        // The ground carries the footprint of the nearest wall. Shade, foot
+        // traffic and runoff interrupt the green strip around each doorway.
+        float shade=1.-Exposure;
+        float margin=smoothstep(.065,.87,shade+.235*large+.14*detail);
+        base=lerp(base,soil*float3(.73,.78,.73),margin*(1.-.86*path));
+        base*=1.-.46*shade;
+        Crevices*=1.-.43*shade;
+        // Negative road coverage encodes the height above the river bed.
+        float shore=smoothstep(.01,.94,-Style.y+min(.0,.32*large)+.11*detail);
+        if(Style.y<-.001) {
+            float2 stones=p.xy*.87+warp*.17;
+            float3 pebbles=RockColor.SampleGrad(AtlasSampler,stones,gx*.87,gy*.87).rgb;
+            float2 grit=RockNormal.SampleGrad(AtlasSampler,stones,gx*.87,gy*.87).rg*2.-1.;
+            float soaked=smoothstep(.42,.99,-Style.y+.22*large+.22*detail);
+            float3 beach=lerp(soil*.72,pebbles*float3(.84,.78,.69),.69+.21*field);
+            base=lerp(base,beach*(.97-.45*soaked),shore);
+            relief=lerp(relief,grit*.76,shore);
+            SurfaceRoughness=lerp(SurfaceRoughness,.86-.58*soaked,shore);
+            Reflectance=lerp(Reflectance,.24+.19*soaked,shore);
+        }
+        // Large seams run obliquely across the slope. Distance filters out
+        // unresolved detail, especially the tiny bright rims of wet rock.
+        float bedding=.016*(p.x-.43*p.y)+.074*p.z+.21*broad;
+        float trace=g.n(float2(.045*p.x+.027*p.y,bedding));
+        float crag=bedrock*lerp(.29,.97,smoothstep(25.,110.,range));
+        base*=lerp(1.,.65+.68*trace+.22*field,crag);
+        float farRock=smoothstep(430.,840.,range);
+        float granite=saturate(.32*trace+.26*broad+.21*field+.19*a.z+.23);
+        base=lerp(base,float3(.045,.057,.066)*(.42+granite),farRock*.75);
+        float film=smoothstep(.5,.97,drain-.26*broad+.07*detail);
+        float frost=highland*smoothstep(.50,.91,a.z+.28*field)*film;
+        base=lerp(base,float3(.185,.212,.238),frost*.58);
+        SurfaceRoughness=lerp(SurfaceRoughness,.978,smoothstep(61.,362.,range));
+        Reflectance*=1.-.96*smoothstep(37.,198.,range);
+        relief*=1.-ridge;
+        wet*=1.-smoothstep(37.,170.,range);
+        h*=1.-smoothstep(9.,102.,range);
     }
 } else if(id==4 || id==10 || id==20 || id==33) {
     float2 wood=uv*float2(id==10?27.:71.,1.83);

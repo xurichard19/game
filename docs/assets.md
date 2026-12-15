@@ -1,5 +1,30 @@
 # Blackthorn Project asset credits
 
+## Greywater Vale
+
+The [Gothic proposal](design/Greywater-Gothic.html) establishes the layout and four intended views. Its illustrations and the concept studies guide the art direction. The player sees three-dimensional models and terrain built by the project.
+
+Ten [Blender modules](architecture.md#rebuilding-the-blender-models) generate 46 Vale meshes. They use the project's carving tools, material finishes and existing scans. The model names below map to packages under `Content/Workshop`.
+
+| Module | Exports | Details |
+| --- | --- | --- |
+| [ValeKeep.py](../Tools/ValeKeep.py) | `ValeKeep`, `ValeKeepGate`, `ValeKeepWard`, `ValeTurret` | The first three share the gate threshold. The separate round tower repeats down the cliff. |
+| [ValeCathedral.py](../Tools/ValeCathedral.py) | `ValeOrra` with suffixes `West`, `Nave`, `Aisles`, `Bell`, `Spires`, `Cross` | Six parts share the west door origin. |
+| [ValeYard.py](../Tools/ValeYard.py) | `ValeYard` | Churchyard enclosure and weathered markers. Reuses cathedral and street carving routines. |
+| [ValeHouses.py](../Tools/ValeHouses.py) | `ValeHouseA` through `E`, `ValeFaceA` through `E`, `ValeGallery` | Each house and matching detail layer share a street datum. The gallery spans the upper floors. |
+| [ValeStreet.py](../Tools/ValeStreet.py) | `ValePaveA`, `ValePaveB`, `ValeTreadA`, `ValeTreadB`, `ValeWall`, `ValeWallHigh` | Cambered paving, worn steps and coping stones. |
+| [ValeBridges.py](../Tools/ValeBridges.py) | `ValeMarketBridge`, `ValeHighArch`, `ValeMill` | Low crossing, Gothic span and wheel mill. The mill origin is at the waterline. |
+| [ValeIron.py](../Tools/ValeIron.py) | `ValeRail`, `ValeMooring` | Forged rails along Crown Stair and iron-bound oak moorings fitted to quay height. |
+| [ValeCrags.py](../Tools/ValeCrags.py) | `ValeCragA`, `ValeCragB`, `ValeCragC` | Original basalt outcrops. Blender joins fractured blocks and reduces the eroded surface before export. |
+| [ValeTrade.py](../Tools/ValeTrade.py) | `ValeCart`, `ValeStall`, `ValeWell`, `ValeCooper`, `ValeWoodpile`, `ValeTrough`, `ValeShingle` | Carts, covered pitches, wells, barrels, log stores, water troughs and hanging signs. |
+| [ValeBanks.py](../Tools/ValeBanks.py) | `ValeRush`, `ValeDrift`, `ValeGravel` | Reed stands, fallen branches and shingle. Place at grade and align gravel with the terrain normal. |
+
+[River shading](../Tools/M_River.hlsl) uses the scene's lighting and screen-space reflections. Each bank and the bridge cast a soft shadow into the animated ripples through the green vertex channel. Blue stores the influence of the bank rocks. The upper half of red marks spray particles, with the three colour channels carrying their normals.
+
+The Vale kit uses [M_Inn.hlsl](../Tools/M_Inn.hlsl). Finish 43 controls wet flags. Finishes 45 and 46 add masonry joints and overlapping slates to large surfaces. The shader combines measured UVs with world-position variation so adjacent instances can weather differently. The inn door, shutters and lantern also supply reusable modelling routines for the houses.
+
+## Landscape textures
+
 The original masonry, paths, grass and sky use 11 textures from [Poly Haven](https://polyhaven.com/). The artists released these assets under the [CC0 1.0 public domain dedication](https://creativecommons.org/publicdomain/zero/1.0/). See [Poly Haven's license](https://polyhaven.com/license) for details.
 
 | Source | Artists | Files used |
@@ -26,9 +51,9 @@ The [download script](../Tools/DownloadScans.ps1) saves missing JPEGs to `Saved/
 
 ## Forest and village sources
 
-The forest, village and cliff materials bring the total to 43 imported textures in `Content/Scans`, including the branch texture rendered in Blender. The [model workflow](architecture.md#rebuilding-the-blender-models) combines scans and original geometry into 42 Unreal models in `Content/Workshop`. The rose window, shutters and moon sign in Vesper Close are original Blender pieces.
+The forest, village and cliff materials bring the total to 43 imported textures in `Content/Scans`, including the branch texture rendered in Blender. [Conifers.py](../Tools/Conifers.py) combines scanned trunks with generated branches. [Workshop.py](../Tools/Workshop.py) also prepares the scanned fern clumps and moss-covered rocks. The project retains the original 42 workshop models alongside the Vale collection.
 
-High Wynd uses fifteen original models. Two more, the crescent sign and supper table, remain available for reuse. `Tools/Workshop.py` runs the following Blender scripts during asset preparation.
+The original High Wynd house still uses `MoonInn`, `InnDoor`, `InnRoof`, `InnGarden`, `InnStores` and `InnWalk`. Other parts of the original workshop, including [Vesper.py](../Tools/Vesper.py) and the earlier inn sign, remain available for reuse. The following table covers their source scripts.
 
 | Script | Models | Use |
 | --- | --- | --- |

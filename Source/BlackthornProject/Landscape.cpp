@@ -1,71 +1,84 @@
 #include "Masonry.h"
 #include "Workshop.h"
 #include "Survey.h"
-#include "Components/BoxComponent.h"
+#include "Math/RotationMatrix.h"
+
+// Broad canopy from the survey with irregular lower margins in the cold
+// gullies. Open both approaches to the upper bridge and the cliff stair.
+double Survey::Canopy(FVector P)
+{
+    const double A=P.X,B=P.Y;
+    const double Ward=FMath::Max(FMath::Abs(A-228.)-102.,FMath::Abs(B+163.)-102.);
+    const double Town=FMath::Max(FMath::Abs(A+37.)-228.,FMath::Abs(B-2.)-267.);
+    const double LedgeGap=FMath::Max(FMath::Abs(A-205.)-31.,FMath::Abs(B-99.)-46.);
+    const double Fringe=FMath::Min3(Ward,Town,LedgeGap);
+    if(Fringe<=0.) return 0.;
+    auto Bell=[&](double U,double W,double Depth,double Width)
+    {
+        return FMath::Exp(-FMath::Square((A-U)/Depth)-FMath::Square((B-W)/Width));
+    };
+    const double Crag=FMath::Max(Bell(172.,-175.,213.,152.),Bell(135.,160.,127.,125.));
+    const double Banks=.90*Fade(168.,403.,A)+.95*Fade(230.,411.,B)*Fade(-127.,91.,A)
+        +.68*Fade(252.,484.,-B)*Fade(-412.,34.,A)+.52*Bell(44.,-319.,162.,74.)
+        +.64*Bell(334.,105.,115.,147.)+.48*Bell(74.,373.,315.,182.);
+    const double Scar=.35*Noise(A,B,65.)+.21*Noise(A,B,23.)+.14*Noise(A,B,185.);
+    const double FirWood=Fade(72.,27.,FVector::Dist2D(P,FVector(289.,160.,0.)));
+    // A belt of woodland climbs behind the lower pasture. Cut four irregular
+    // fingers into the cropped grass, preserving the long view up the river.
+    const double Southern=.86*Fade(432.,593.,-A)+.65*Bell(-358.,-348.,67.,88.)
+        +.67*Bell(-314.,325.,74.,58.)+.54*Bell(-407.,109.,56.,46.)+.57*Bell(-309.,-77.,57.,37.);
+    return Fade(0.,36.,Fringe)*FMath::Max(FirWood,FMath::Clamp(Banks+Southern+Scar-.13-.71*Crag,0.,1.));
+}
 
 namespace Masonry
 {
-    namespace
+    namespace Understory
     {
-        // UV0.x selects the bark, vegetation and natural rock surfaces in M_Moor.
-        constexpr int TreeBark=10, Foliage=11, Outcrop=12;
+        using Survey::Fade;
+        using Survey::Noise;
+        constexpr int TreeBark=10, Foliage=11, FieldStone=17;
         constexpr double Circle=UE_DOUBLE_PI*2.;
-
-        double Grid(int K)
-        {
-            if(FMath::Abs(K)<=252) return K*2.;
-            double R=FMath::Abs(K)-252.;
-            return FMath::Sign(K)*(504.+R*2.+R*R*.24);
-        }
 
         V Radial(double Angle)
         {
             return V(FMath::Cos(Angle),FMath::Sin(Angle),0);
         }
 
-        double RidgeHeight(double A,double B)
+        // Follow the actual triangles from Valley.cpp, including the expanding
+        // pitch on the backdrop. Interpolating the unmeshed hill instead can put
+        // roots metres above a distant crest or suspend grass at a track edge.
+        double FloorAt(double A,double B,V* Normal)
         {
-            double Rise=Survey::Elevation(A,B);
-            const double Range=FMath::Sqrt(A*A+B*B);
-            if(Range<=555.) return Rise;
-            // Long eroded shoulders behind the glen. Beyond 1 km the coarser
-            // elevation grid needs long wavelengths to keep the skyline rounded.
-            const double Fold=Survey::Noise(A,B,585.)*78.;
-            const double Valley=.38+.62*Survey::Fade(64.,670.,FMath::Abs(B+.62*A));
-            const double Hills=165.+126.*Survey::Noise(A+Fold,B,515.)+
-                46.*Survey::Noise(A,B-Fold,270.)+34.*Survey::Noise(A,B,132.)
-                +8.*Survey::Noise(A,B+Fold,75.);
-            return FMath::Lerp(Rise,Valley*Hills,Survey::Fade(555.,925.,Range));
-        }
-
-        // Sample the same triangle the character stands on, including between grid vertices.
-        double FloorAt(double A, double B)
-        {
-            if(A*A+B*B>550.*550. || FMath::Abs(A)>504 || FMath::Abs(B)>504)
+            auto Interval=[](double P,double& Low,double& High)
             {
-                // Hills use a coarser quadratic mesh. Interpolate the actual
-                // triangle, otherwise trees can float above steep ridge lines.
-                auto Cell=[](double P)
+                if(FMath::Abs(P)<=500.)
                 {
-                    if(FMath::Abs(P)<=504.) return FMath::FloorToInt(P*.5);
-                    const double R=(FMath::Sqrt(1.+.24*(FMath::Abs(P)-504.))-1.)/.24;
-                    return FMath::FloorToInt(FMath::Sign(P)*(252.+R));
-                };
-                const int I=Cell(A),J=Cell(B);
-                const double A0=Grid(I),A1=Grid(I+1),B0=Grid(J),B1=Grid(J+1);
-                const double U=(A-A0)/(A1-A0),W=(B-B0)/(B1-B0);
-                return RidgeHeight(A0,B0)*(1.-FMath::Max(U,W))+RidgeHeight(A1,B1)*FMath::Min(U,W)
-                    +(U>W?RidgeHeight(A1,B0)*(U-W):RidgeHeight(A0,B1)*(W-U));
-            }
-            if (FMath::Abs(A-12.)+FMath::Abs(B)*1.18 < 96.) return 0.;
-            const double U=FMath::FloorToDouble(A*.5)*2., W=FMath::FloorToDouble(B*.5)*2.;
-            const double Tx=(A-U)*.5, Ty=(B-W)*.5;
-            double H=Survey::Elevation(U,W)*(1.-FMath::Max(Tx,Ty))+Survey::Elevation(U+2,W+2)*FMath::Min(Tx,Ty);
-            H+=Tx>Ty?Survey::Elevation(U+2,W)*(Tx-Ty):Survey::Elevation(U,W+2)*(Ty-Tx);
-            return H;
+                    Low=2.*FMath::FloorToDouble(P*.5);
+                    High=Low+2.;
+                    return;
+                }
+                const double D=FMath::FloorToDouble((FMath::Sqrt(1.+.045*(FMath::Abs(P)-500.))-1.)/.045);
+                Low=500.+2.*D+.045*D*D;
+                High=Low+2.+.045*(D+D+1.);
+                if(P<0.) {const double L=Low; Low=-High; High=-L;}
+            };
+            auto Vertex=[](double U,double W)
+            {
+                return Survey::Elevation(U,W)-.104*Survey::Path(U,W);
+            };
+            double A0,A1,B0,B1;
+            Interval(A,A0,A1);
+            Interval(B,B0,B1);
+            const double U=(A-A0)/(A1-A0),W=(B-B0)/(B1-B0);
+            const double H0=Vertex(A0,B0),H1=Vertex(A1,B1);
+            const double Middle=U>W?Vertex(A1,B0):Vertex(A0,B1);
+            const double Rise=U>W?Middle-H0:H1-Middle;
+            const double Run=U>W?H1-Middle:Middle-H0;
+            if(Normal) *Normal=V(-Rise/(A1-A0),-Run/(B1-B0),1.).GetSafeNormal();
+            return H0+Rise*U+Run*W;
         }
 
-        // Consecutive rings share vertices along curved branches and yew hedges.
+        // Consecutive rings share vertices along curved branches and stones.
         void Stitch(Batch& Mesh,int Sides)
         {
             const int Start=Mesh.Pos.Num()-Sides*2;
@@ -79,14 +92,14 @@ namespace Masonry
         struct Flora
         {
             FRandomStream Rng;
-            Batch Sprays;
+            Batch* CrownLeaves=nullptr;
             explicit Flora(int Seed):Rng(Seed) {}
             double Unit() { return Rng.FRand(); }
             double Range(double A,double B) { return A+(B-A)*Unit(); }
 
             // Bottom-centred branch texture. Each spray has its own outward angle
             // and a dark root, so a hedge catches a soft rim of light at the tips.
-            void Spray(V Stem,V Growth,double Width,FColor Tip)
+            void Spray(Batch& Sprays,V Stem,V Growth,double Width,FColor Tip)
             {
                 const V Axis=Growth.GetSafeNormal();
                 V Across=(Axis^Rng.VRand()).GetSafeNormal();
@@ -101,32 +114,6 @@ namespace Masonry
                 Sprays.Push(Stem+Edge,N,Shadow,1,1.);
                 Sprays.Push(Stem-Edge,N,Shadow,0,1.);
                 Sprays.Indices.Append({I,I+2,I+1,I,I+3,I+2});
-            }
-
-            void StoneMass(Batch& Rock,V P,double R,double Aspect)
-            {
-                V U=Radial(Unit()*Circle), W=Z^U;
-                const double Tall=R*Range(.42,.95);
-                const double Slant=Range(-.39,.39);
-                const int Sides=R>.35?10:6;
-                const int BaseTone=Rng.RandRange(68,113);
-                for(int J=0;J<4;J++)
-                {
-                    const double Width=J==0?.74:(J==1?1.:(J==2?.77:.5));
-                    const double High=J==0?-1.55:(J==1?.02:(J==2?.74:.96));
-                    const int Tone=BaseTone+6*J;
-                    for(int I=0;I<Sides;I++)
-                    {
-                        double Angle=Circle*I/Sides+Range(-.085,.085);
-                        V D=Radial(Angle);
-                        V Q=P+R*(U*(D.X*Width*Range(.85,1.25)+High*Slant)
-                            +W*D.Y*Width*Aspect*Range(.84,1.16))+Z*Tall*(High+.12*D.X+Range(-.09,.09));
-                        Rock.Push(Q,(Q-P).GetSafeNormal(),FColor(Tone,Tone+3,Tone-2),Outcrop);
-                    }
-                    if(J) Stitch(Rock,Sides);
-                }
-                int Cap=Rock.Push(P+R*U*Slant+Z*Tall,Z,FColor(BaseTone+17,BaseTone+22,BaseTone+16),Outcrop);
-                for(int I=0;I<Sides;I++) Rock.Indices.Append({Cap,Cap-Sides+(I+1)%Sides,Cap-Sides+I});
             }
 
             // A lobed trunk that narrows and bends along a continuous centre line.
@@ -174,8 +161,19 @@ namespace Masonry
                     return;
                 }
 
-                // Leave most of the crown bare. Attach the remaining autumn leaves
-                // directly to branch joints, where the wood still reads from afar.
+                // Sheltered trees retain clusters of russet-green leaves.
+                // Exposed boles have lost all but a few to the prevailing wind.
+                if(CrownLeaves)
+                {
+                    const double Size=FMath::Clamp(Length*1.25,.39,1.03);
+                    const int Tint=Rng.RandRange(145,214);
+                    for(int I=0;I<7;++I)
+                    {
+                        V Dir=(Tangent*.45+Rng.VRand()+Z*.18).GetSafeNormal();
+                        Spray(*CrownLeaves,FMath::Lerp(Point,SideRoot,Unit()),Dir*Size,
+                              Size*Range(.72,1.17),FColor(Tint,Tint-17,Tint-42));
+                    }
+                }
                 for(int I=0;I<2;I++)
                 {
                     V A=I?Point:SideRoot;
@@ -194,7 +192,7 @@ namespace Masonry
 
             void Oak(Batch& Solid,Batch& Branches,double A,double B,double H,bool Close)
             {
-                V P(A,B,FloorAt(A,B));
+                V P(A,B,FloorAt(A,B)-.11);
                 const double R=H*Range(.023,.036);
                 const double Twist=Range(.42,1.06);
                 const double Heading=Range(0.,Circle);
@@ -203,7 +201,7 @@ namespace Masonry
                 FColor WoodTone(Tone,Tone-8,Tone-14);
                 // Flare the bole into anchored roots, then taper towards the crown.
                 V Last=P;
-                constexpr int Sides=14;
+                constexpr int Sides=20;
                 for(int J=0;J<=12;J++)
                 {
                     double T=double(J)/12., Radius=R*(1.-.77*T+.95*FMath::Exp(-T*20.));
@@ -221,10 +219,10 @@ namespace Masonry
                         double Elev=Range(.46,.85)+T*.19;
                         V Aim=(Radial(Heading+J*2.399)+Z*Elev).GetSafeNormal();
                         double Length=H*Range(.151,.226);
-                        Limb(Branches,Last,Aim,Length,Radius*.61,Close?5:3,WoodTone);
+                        Limb(Branches,Last,Aim,Length,Radius*.61,Close?4:3,WoodTone);
                     }
                 }
-                Limb(Branches,Last-Z*.06,(Z+Lean*.24).GetSafeNormal(),H*.147,R*.28,Close?5:3,WoodTone);
+                Limb(Branches,Last-Z*.06,(Z+Lean*.24).GetSafeNormal(),H*.147,R*.28,Close?4:3,WoodTone);
                 for(int I=0;I<7;I++)
                 {
                     V D=Radial(Heading+I*2.399);
@@ -234,32 +232,9 @@ namespace Masonry
                 }
             }
 
-            // Broken limbs settle independently at both ends on uneven ground.
-            void Deadwood(Batch& Mesh,V P)
-            {
-                V Along=Radial(Unit()*Circle), Side=Z^Along;
-                const double Length=Range(1.6,4.8), Width=Length*Range(.025,.058);
-                V End=P+Along*Length;
-                if(FMath::Max(FMath::Abs(End.X),FMath::Abs(End.Y))>499. ||
-                    Survey::Path(End.X,End.Y)>.01 || Survey::InBurgh(End.X,End.Y)) return;
-                P.Z=FloorAt(P.X,P.Y)+Width*.63;
-                End.Z=FloorAt(End.X,End.Y)+Width*.24;
-                const V N=(End-P).GetSafeNormal();
-                Mesh.Rod(P,End,Width,Width*.57,Bark,TreeBark,9);
-                Mesh.Rod(P,P-N*.022,Width,0.,FColor(127,96,59),Wood,9);
-                Mesh.Rod(End,End+N*.031,Width*.57,0.,FColor(99,74,42),Wood,9);
-                for(int I=0;I<5;I++)
-                {
-                    V Root=FMath::Lerp(P,End,Range(.11,.97));
-                    V Tip=Root+(Side*(I%2?-.68:.68)+N*Range(.32,.91)+Z*Range(.05,.54))*Width*Range(1.8,4.8);
-                    Mesh.Rod(Root,Tip,Width*.36,Width*.093,Bark,TreeBark,5);
-                }
-            }
-
-
             // Overlap a loose core of upright branches with a second ring
             // of splayed, wind-combed tips instead of enclosing the shrub in a shell.
-            void Bush(V P,double D,double W,double Height,int Count)
+            void Bush(Batch& Sprays,V P,double D,double W,double Height,int Count)
             {
                 const int Tone=Rng.RandRange(167,210);
                 const double Start=Circle*Unit();
@@ -269,447 +244,651 @@ namespace Masonry
                     V Reach(Face.X*D,Face.Y*W,0.);
                     double Rad=FMath::Sqrt(Unit());
                     V Stem=P+Reach*(Rad*.47);
+                    Stem.Z=FloorAt(Stem.X,Stem.Y)-.065;
                     V Growth=Reach*(Rad*.65)+Z*(Height*Range(.83,1.18)*(1.-.28*Rad*Rad));
                     const int Tint=Tone+Rng.RandRange(-15,30);
-                    Spray(Stem,Growth,FMath::Min((D+W)*.67,Height)*Range(.67,1.08),FColor(Tint,Tint,Tint-21));
+                    Spray(Sprays,Stem,Growth,FMath::Min((D+W)*.67,Height)*Range(.67,1.08),FColor(Tint,Tint,Tint-21));
                 }
             }
 
-            // A spreading interior and fine tips grow from a common spine.
-            void Yew(Batch& Solid,V P,double H)
+            // Turf grows in runners. A dark base on each tapered blade
+            // holds the shadows even after the smaller instanced plants fade out.
+            void Grass(Batch& Mesh,V P,V Normal,double H,double Heath)
             {
-                Solid.Round(P,.17,1.18,Bark,TreeBark,8);
-                const double Heading=Unit()*Circle;
-                const double BaseWidth=Range(.98,1.36);
-                const V Tilt=Radial(Heading)*Range(.11,.35);
-                const V Root=P+Z*.23;
-                constexpr int Count=175;
-                for(int J=0;J<Count;J++)
+                const int Tone=Rng.RandRange(72,109);
+                const int Straw=FMath::RoundToInt(Heath*32.);
+                const FColor Blade(Tone-19+Straw,Tone,Tone-43);
+                const FColor Tip(Tone+Straw,Tone+15,Tone-25);
+                const V Wind(.26,.11,0.);
+                for(int I=0;I<5;I++)
                 {
-                    double T=J/double(Count);
-                    V Face=Radial(Heading+2.39996*J+Range(-.26,.26));
-                    V Spine=Root+Z*(H*.82*T)+Tilt*T;
-                    double Radius=BaseWidth*Range(.69,1.13)*(.23+.77*FMath::Cos(T*1.51));
-                    V Arm=Face*Radius+Z*Range(.21,.54);
-                    int Tone=Rng.RandRange(149,204)+int(T*20.);
-                    Spray(Spine,Arm,Range(.66,1.11),FColor(Tone-5,Tone,Tone-6));
-                    Spray(Spine+Arm*.58,Arm*.42+Z*Range(.36,.71),Range(.47,.94),FColor(Tone+10,Tone+16,Tone));
-                }
-            }
-
-            void Gardens(Batch& Solid)
-            {
-                for(double Side:{-1.,1.})
-                for(double A:{-78.,-28.})
-                {
-                    double Span=A<-60?39.:26.;
-                    for(double B:{12.,39.})
-                    {
-                        for(double Q=-Span*.5+.99;Q<Span*.5-.72;Q+=.55)
-                            Bush(V(A+Q,B*Side,.81),.49,.53,Range(.79,1.03),31);
-                    }
-                    for(double B:{20.,31.})
-                    {
-                        for(double Q=-Span*.5+3.;Q<Span*.5-2.;Q+=1.25)
-                        for(double Offset:{-1.34,0.,1.34})
-                            Bush(V(A+Q,B*Side+Offset,.41),.79,.91,Range(.61,1.06),27);
-                        for(int I=-2;I<=2;I++)
-                        {
-                            V Root(A+I*.175*Span,B*Side,.36);
-                            Yew(Solid,Root,Range(3.6,6.8));
-                        }
-                    }
-                }
-            }
-            void Tuft(Batch& B,V P,double Size,bool Close)
-            {
-                // Tufts lean into the prevailing wind. A mid-point gives each blade an arc.
-                int Tone=Rng.RandRange(96,146);
-                V Drift(.08,.09,0);
-                int Count=Close?8:5;
-                for(int K=0;K<Count;K++)
-                {
-                    V Fan=Radial(Unit()*Circle);
-                    V Toe=P+Fan*Range(.01,.135)-Z*.026;
-                    V Blade=(Fan^Z)*Range(.007,.019);
-                    V H=Z*Size*Range(.7,1.12);
-                    V Bent=(Fan*Range(.13,.78)+Drift)*Size;
-                    V Tip=Toe+H+Bent;
-                    FColor Paint(Tone+9,Tone,Tone-44);
-                    if(!Close) B.Triangle(Toe-Blade,Toe+Blade,Tip,Paint,Foliage);
-                    else
-                    {
-                        V Mid=Toe+H*.66+Bent*.26;
-                        int I=B.Push(Toe-Blade,Z,FColor(58,59,32),Foliage);
-                        B.Push(Toe+Blade,Z,FColor(58,59,32),Foliage);
-                        B.Push(Mid+Blade*.61,Z,Paint,Foliage);
-                        B.Push(Mid-Blade*.61,Z,Paint,Foliage);
-                        B.Push(Tip,Z,FColor(Tone+26,Tone+17,Tone-21),Foliage);
-                        B.Indices.Append({I,I+2,I+1,I,I+3,I+2,I+3,I+4,I+2});
-                    }
-                }
-            }
-
-            // Vines follow the flat faces of the stonework. Branches share a root,
-            // thin as they spread up the wall, and trail over the projecting plinth.
-            void Climber(Batch& Wood,V Root,V Out,double Tall,double Spread,double Plinth)
-            {
-                V Along=Z^Out;
-                auto Offset=[&](double T)
-                {
-                    return Out*(.038+Plinth*(1.-Survey::Fade(1.21,1.53,T)));
-                };
-                const int Shoots=FMath::Max(4,FMath::RoundToInt(Spread*5.));
-                for(int J=0;J<Shoots;J++)
-                {
-                    const double Side=Range(-1.,1.);
-                    double Length=Tall*Range(.65,1.04)*(1.-.66*FMath::Abs(Side));
-                    double Turn=Range(0.,Circle);
-                    V Previous=Root+Offset(0.);
-                    for(double H=.07;H<Length;H+=Range(.086,.164))
-                    {
-                        double T=H/Length;
-                        double Width=Spread*Side*FMath::Sin(1.94*T)+FMath::Min(.21*Spread,.28)*FMath::Sin(H*1.7+Turn)*T;
-                        V P=Root+Z*H+Along*Width+Offset(H);
-                        Wood.Rod(Previous,P,.017-.011*T,.015-.011*T,Bark,TreeBark,4);
-                        Previous=P;
-                        int Colour=Rng.RandRange(128,202);
-                        V Reach=Along*Range(-.24,.24)+Z*Range(.15,.37)+Out*Range(.01,.11);
-                        Spray(P,Reach,Range(.22,.45),FColor(Colour-9,Colour,Colour-20));
-                    }
-                }
-            }
-
-            void ReclaimStone(Batch& Details)
-            {
-                for(double Side:{-1.,1.})
-                {
-                    // West and east wings, then the wall on either side of the gate.
-                    for(double North:{-3.8,3.,18.4,25.2,33.5})
-                        Climber(Details,V(North,46.5*Side,.06),-Y*Side,Range(4.2,15.),Range(1.6,4.1),.3);
-                    for(double East:{11.9,16.1,22.5,27.4,34.})
-                        Climber(Details,V(45.,East*Side,.06),-X,Range(6.,18.),Range(1.5,3.7),.3);
-                    Climber(Details,V(35.845,4.66*Side,.06),-X,Side<0?7.84:3.21,.49,.02);
-                    for(double North:{-97.5,-58.5,-41.,-15.})
-                    {
-                        if(Unit()<.25) continue;
-                        Climber(Details,V(North-.86,12.*Side,0.),-X,Range(1.18,2.24),.64,0.);
-                    }
-                    for(double North:{-92.,-75.,-67.,-34.,-21.})
-                        Climber(Details,V(North,11.41*Side,0.),-Y*Side,Range(.7,1.44),1.7,0.);
-                }
-                // Low growth and windblown litter collect around the walls, leaving
-                // the exposed centre of the court and the door threshold clear.
-                for(int I=0;I<2450;I++)
-                {
-                    double Side=I%2?1.:-1.;
-                    double Depth=FMath::Square(Unit())*2.75;
-                    V P=I%3?V(44.6-Depth,Side*Range(10.,37.),.061)
-                           :V(Range(-5.,35.),Side*(46.1-Depth),.061);
-                    if(Depth<.72 && Unit()<.6)
-                        Tuft(Details,P,Range(.12,.54),true);
-                    else
-                    {
-                        V Rib=Radial(Unit()*Circle)*Range(.053,.114);
-                        V Twin=(Z^Rib)*.54;
-                        Details.Quad(P-Rib+Z*.005,P+Twin+Z*.018,P+Rib+Z*.004,P-Twin+Z*.027,
-                            FColor(Rng.RandRange(85,148),Rng.RandRange(46,79),24),Foliage);
-                    }
-                }
-            }
-
-            void Verge(Batch& Scatter)
-            {
-                // Build denser bands of sod, russet litter and loose gravel along the avenue.
-                for(int I=0;I<10000;I++)
-                {
-                    double A=Range(-142.,-9.);
-                    double B=Range(3.5,10.5)*(I%2?1.:-1.);
-                    if(Survey::Path(A,B)>.65) continue;
-                    V Base(A,B,FloorAt(A,B));
-                    double Patch=Survey::Noise(A,B,4.);
-                    Tuft(Scatter,Base,Range(.16,.44)*(1.+.46*Patch),true);
-                    if(Unit()<.11 && Patch>-.25)
-                        Bush(Base-Z*.035,.26,.23,Range(.17,.36),9);
-                    if(Unit()<.055) StoneMass(Scatter,Base,Range(.055,.24),Range(.5,.98));
-                }
-                for(int I=0;I<4200;I++)
-                {
-                    double A=Range(-132.,-8.2);
-                    double B=Range(-7.,7.);
-                    double K=FMath::Abs(B);
-                    if(K<2.9 && Unit()>.13) continue;
-                    V P(A,B,FloorAt(A,B));
-                    if(Unit()<.51)
-                    {
-                        StoneMass(Scatter,P-Z*.006,Range(.018,.072),Range(.45,.87));
-                        continue;
-                    }
-                    V Rib=Radial(Unit()*Circle)*Range(.028,.095);
-                    V Wing=(Rib^Z)*.43;
-                    FColor Paint(Rng.RandRange(97,140),Rng.RandRange(58,89),26);
-                    Scatter.Quad(P-Rib+Z*.013,P+Wing+Z*.024,P+Rib+Z*.011,P-Wing+Z*.018,Paint,Foliage);
+                    const V D=Radial(Circle*Unit());
+                    const V Toe=P+(D-Z*((D|Normal)/Normal.Z))*Range(.01,.13)-Z*.058;
+                    const V Wide=(Z^D)*Range(.004,.012);
+                    const V Reach=Z*(H*Range(.68,1.25)), Bend=(D*Range(.16,.63)+Wind)*H;
+                    const V Mid=Toe+Reach*.67+Bend*.27;
+                    int A=Mesh.Push(Toe-Wide,Z,FColor(41,46,24),Foliage);
+                    Mesh.Push(Toe+Wide,Z,FColor(41,46,24),Foliage);
+                    Mesh.Push(Mid+Wide*.75,Z,Blade,Foliage);
+                    Mesh.Push(Mid-Wide*.75,Z,Blade,Foliage);
+                    Mesh.Push(Toe+Reach+Bend,Z,Tip,Foliage);
+                    Mesh.Indices.Append({A,A+2,A+1,A,A+3,A+2,A+3,A+4,A+2});
                 }
             }
         };
 
-        bool ClearSpot(double A,double B)
+        // Keep gardens and inhabited plots clear without scanning every house for
+        // every stem. Two-metre cells have an extra half diagonal of clearance.
+        struct GardenMask
         {
-            for(V P:{V(330,260,0),V(-330,-222,0),V(-380,321,0),V(318,-224,0),V(-156,126,0)})
-                if(FMath::Square(A-P.X)+FMath::Square(B-P.Y)<64.) return true;
-            return false;
-        }
+            static constexpr int Side=501;
+            TArray<uint8> Occupied;
+            static int Cell(double Coord)
+            {
+                return FMath::Clamp(FMath::RoundToInt((Coord+Survey::Edge)*.5),0,Side-1);
+            }
+            explicit GardenMask(const TArray<Survey::FTownPlot>& Plots)
+            {
+                Occupied.SetNumZeroed(Side*Side);
+                for(const auto& Plot:Plots)
+                {
+                    const double R=Plot.HalfDepth+Plot.HalfWidth+6.;
+                    const V Across=Z^Plot.Face;
+                    for(int I=Cell(Plot.Origin.X-R);I<=Cell(Plot.Origin.X+R);I++)
+                    for(int J=Cell(Plot.Origin.Y-R);J<=Cell(Plot.Origin.Y+R);J++)
+                    {
+                        const V D=V(2.*I-Survey::Edge,2.*J-Survey::Edge,0.)-Plot.Origin;
+                        if(FMath::Abs(D|Plot.Face)<Plot.HalfDepth+4. && FMath::Abs(D|Across)<Plot.HalfWidth+4.)
+                            Occupied[I*Side+J]=1;
+                    }
+                }
+            }
+            bool Clear(V P,double Margin) const
+            {
+                return FMath::Max(FMath::Abs(P.X),FMath::Abs(P.Y))<Survey::Edge &&
+                    !Occupied[Cell(P.X)*Side+Cell(P.Y)] &&
+                    Survey::RoadDistance(P.X,P.Y)>Margin &&
+                    Survey::RiverDistance(P.X,P.Y)>6.+Margin &&
+                    !Survey::InCastle(P.X,P.Y,4.+Margin) && !Survey::Court(P.X,P.Y) &&
+                    !(FMath::Abs(P.X-146.)<29. && FMath::Abs(P.Y-258.)<22.) &&
+                    !(FMath::Abs(P.X+328.)<14. && Survey::RiverDistance(P.X,P.Y)<21.);
+            }
+        };
 
         struct Woodland
         {
             FWorkshop& Kit;
-            Flora Canopy{1620}, Undergrowth{5021}, Minerals{808};
-            Batch Obstacles;
-            // Keep small procedural details in 100 m patches for frustum culling.
-            Batch Litter[100];
-            int Trees=0, Ferns=0, Rocks=0;
+            GardenMask Site;
+            Flora Canopy{1620},Bracken{5021},Minerals{808},Crofts{4211},Fallow{7661};
+            Batch Obstacles,FieldWalls,Thorns,Branches;
+            Batch Litter[100],Sprays[100];
+            int Trees=0,Ferns=0,Rocks=0,Tufts=0;
 
-            explicit Woodland(FWorkshop& InKit) : Kit(InKit) {}
+            Woodland(FWorkshop& InKit,const TArray<Survey::FTownPlot>& Plots)
+                :Kit(InKit),Site(Plots) {}
 
-            static bool Inside(V P)
-            {
-                return FMath::Max(FMath::Abs(P.X),FMath::Abs(P.Y))<Survey::Edge;
-            }
-
-            static bool Open(V P)
-            {
-                return Inside(P) && !Survey::InBurgh(P.X,P.Y) && Survey::Path(P.X,P.Y)<.01;
-            }
-
-            Batch& Patch(V P)
+            static int Patch(V P)
             {
                 const int I=FMath::Clamp(FMath::FloorToInt((P.X+Survey::Edge)*.01),0,9);
                 const int J=FMath::Clamp(FMath::FloorToInt((P.Y+Survey::Edge)*.01),0,9);
-                return Litter[I*10+J];
+                return I*10+J;
             }
 
-            void Boulder(V P,double R)
+            void Boulder(V P,double Size)
             {
+                // The six scans measure two metres across at unit scale, but have
+                // quite different heights. Fit the collision to each scan.
                 static const FName Stones[]={TEXT("MossRockA"),TEXT("MossRockB"),TEXT("MossRockC"),
                                              TEXT("MossRockD"),TEXT("MossRockE"),TEXT("MossRockF")};
-                if(Rocks>=3000 || !Open(P) || ClearSpot(P.X,P.Y) || Survey::InCastle(P.X,P.Y,12.) ||
-                    (P.X>118. && P.X<235. && P.Y>-139. && P.Y<120.)) return;
-                for(int I=0;I<8;I++)
-                {
-                    const V Rim=P+Radial(I*Circle/8.)*(R+.25);
-                    if(!Open(Rim)) return;
-                }
-                const double Height=R*Minerals.Range(.65,1.18);
-                P.Z=FloorAt(P.X,P.Y)-.16*Height;
-                Kit.Add(Stones[Minerals.Rng.RandRange(0,5)],P,Minerals.Range(0.,360.),V(R,R*Minerals.Range(.81,1.09),Height));
-                ++Rocks;
-                if(R<.33) return;
-                const V Rim=P+Z*(Height*.68);
-                Obstacles.Rod(P-Z*.6,Rim,R*.81,R*.61,FColor::White,Outcrop,8);
-                Obstacles.Rod(Rim,P+Z*Height*.85,R*.61,0.,FColor::White,Outcrop,8);
+                static constexpr double Heights[]={.874,.773,1.043,1.662,.804,.915};
+                if(!Site.Clear(P,1.12*Size+.43)) return;
+                const int Id=Minerals.Rng.RandRange(0,5);
+                const double Scale=Size*Minerals.Range(.71,1.21);
+                const double H=Scale*Heights[Id];
+                V N;
+                P.Z=FloorAt(P.X,P.Y,&N)-.31*H;
+                if(N.Z<.64) return;
+                const V Axis=(N+Z*.18).GetSafeNormal();
+                const auto Face=FRotationMatrix::MakeFromZX(Axis,Radial(Circle*Minerals.Unit()));
+                Kit.Slope(Stones[Id],P,Face.Rotator(),V(Size,Size*Minerals.Range(.82,1.1),Scale));
+                Rocks++;
+                if(H<.36 || Size<.32) return;
+                const V Rim=P+Axis*(H*.62);
+                Obstacles.Rod(P-Axis*.35,Rim,Size*.75,Size*.56,FColor::White,FieldStone,8);
+                Obstacles.Rod(Rim,P+Axis*H*.9,Size*.56,0.,FColor::White,FieldStone,8);
             }
 
-            void Outcrops()
+            void Fronds(V P,double Size)
             {
-                // Cluster long, low ridges of glacial debris outside the avenue.
-                for(int K=0;K<242;K++)
-                {
-                    V Centre=Radial(Minerals.Unit()*Circle)*Minerals.Range(144.,570.);
-                    const V Long=Radial(Minerals.Range(-.55,.4));
-                    for(int J=0;J<7;J++)
-                    {
-                        V P=Centre+Long*Minerals.Range(-8.,8.)+(Long^Z)*Minerals.Range(-2.,2.);
-                        Boulder(P,Minerals.Range(.34,2.25));
-                    }
-                }
-            }
-
-            void Fern(V P,double Size)
-            {
-                static const FName Fronds[]={TEXT("FernA"),TEXT("FernB"),TEXT("FernC"),TEXT("FernD")};
-                if(Ferns>=25000 || !Open(P)) return;
-                P.Z=FloorAt(P.X,P.Y)-.025*Size;
-                Kit.Add(Fronds[Undergrowth.Rng.RandRange(0,3)],P,Undergrowth.Range(0.,360.),
-                    V(Size,Size,Size*Undergrowth.Range(.81,1.29)));
+                static const FName Sprouts[]={TEXT("FernA"),TEXT("FernB"),TEXT("FernC"),TEXT("FernD")};
+                if(!Site.Clear(P,Size*.28)) return;
+                V Normal;
+                P.Z=FloorAt(P.X,P.Y,&Normal)-.04*Size;
+                if(Normal.Z<.51) return;
+                const auto Orientation=FRotationMatrix::MakeFromZX(Normal+Z*.43,Radial(Bracken.Unit()*Circle));
+                Kit.Slope(Sprouts[Bracken.Rng.RandRange(0,3)],P,Orientation.Rotator(),
+                    V(Size,Size,Size*Bracken.Range(.83,1.3)));
                 ++Ferns;
             }
 
-            void GroundCover(V P,bool Dense)
+            void Reed(V P,double Size,double Heath)
             {
-                if(!Open(P)) return;
-                auto& R=Undergrowth;
-                auto& Mesh=Patch(P);
-                const double Vigour=R.Range(.64,1.47);
-                const V Axis=Radial(R.Unit()*Circle);
-                // A crown of fresh fronds spreads along a short underground runner.
-                int Sprouts=Dense?R.Rng.RandRange(2,5):R.Rng.RandRange(3,7);
-                for(int J=0;J<Sprouts;J++)
+                if(!Site.Clear(P,.12)) return;
+                V Normal;
+                P.Z=FloorAt(P.X,P.Y,&Normal);
+                if(Normal.Z<.54) return;
+                // The larger model carries the distant tuft too. Avoid building
+                // a second set of overlapping blades under every instance.
+                if(Bracken.Unit()<.41)
                 {
-                    V Leaf=P+Axis*(J*.37)+(Z^Axis)*R.Range(-.46,.46);
-                    Fern(Leaf,Vigour*R.Range(.56,1.24));
+                    // The Wynd workshop tuft contains individually folded leaves,
+                    // seed heads, flower stems and whorls of grass at arm's reach.
+                    const auto Orientation=FRotationMatrix::MakeFromZX(Normal,Radial(Bracken.Unit()*Circle));
+                    Kit.Slope(TEXT("WyndTuft"),P-Z*.008,Orientation.Rotator(),
+                            V(1.1+Size,1.1+Size,Size*Bracken.Range(5.8,9.)));
+                    Tufts++;
                 }
-                const int Tufts=Dense?13:4;
-                for(int J=0;J<Tufts;J++)
-                {
-                    V Toe=P+Radial(R.Unit()*Circle)*R.Range(.21,1.87);
-                    if(!Open(Toe)) continue;
-                    Toe.Z=FloorAt(Toe.X,Toe.Y);
-                    R.Tuft(Mesh,Toe,Vigour*(J%3?R.Range(.09,.22):R.Range(.25,.48)),Dense);
-                    if(Dense && J%3==0)
-                    {
-                        V Rib=Radial(R.Unit()*Circle)*R.Range(.05,.19);
-                        V Side=(Z^Rib)*.28;
-                        Mesh.Quad(Toe-Rib+Z*.009,Toe+Side+Z*.019,Toe+Rib+Z*.004,
-                                  Toe-Side+Z*.018,FColor(R.Rng.RandRange(81,130),61,31),Foliage);
-                    }
-                }
-                if(R.Unit()<.046 && !ClearSpot(P.X,P.Y)) R.Deadwood(Mesh,P);
+                else Bracken.Grass(Litter[Patch(P)],P,Normal,Size,Heath);
             }
 
-            void Glade(V Centre)
+            void GroundCover(V P,bool NearTrack)
             {
-                // Thicker banks of bracken at the edge of the clearings. Keep
-                // the central landing and the first step out of it free of stems.
-                for(int I=0;I<280;I++)
+                const double Size=Bracken.Range(.69,1.44);
+                const V Axis=Radial(Bracken.Unit()*Circle);
+                const int Count=Bracken.Rng.RandRange(2,NearTrack?6:4);
+                for(int J=0;J<Count;J++)
                 {
-                    const double R=Undergrowth.Range(2.3,37.);
-                    V P=Centre+Radial(Undergrowth.Unit()*Circle)*R;
-                    if(R>3.5) GroundCover(P,true);
-                    else Fern(P,Undergrowth.Range(.53,1.05));
-                    if(I%4==0) Boulder(P,Minerals.Range(.22,1.28));
+                    V Toe=P+Axis*(J*.31)+(Z^Axis)*Bracken.Range(-.5,.5);
+                    Fronds(Toe,Size*Bracken.Range(.53,1.32));
+                }
+                for(int J=0;J<(NearTrack?8:2);J++)
+                {
+                    V Toe=P+Radial(Bracken.Unit()*Circle)*Bracken.Range(.13,2.18);
+                    Reed(Toe,Size*Bracken.Range(.13,.32),.08);
+                }
+                if(NearTrack)
+                {
+                    // Fallen twigs and dry leaves lie on the actual ground triangle.
+                    for(int J=0;J<3;++J)
+                    {
+                        V Toe=P+Radial(Bracken.Unit()*Circle)*Bracken.Range(.15,1.54);
+                        if(!Site.Clear(Toe,.19)) continue;
+                        V Up;
+                        Toe.Z=FloorAt(Toe.X,Toe.Y,&Up)-.006;
+                        if(Up.Z<.81) continue;
+                        const auto Face=FRotationMatrix::MakeFromZX(Up,Radial(Circle*Bracken.Unit()));
+                        Kit.Slope(TEXT("WyndLeaves"),Toe,Face.Rotator(),V(Bracken.Range(.72,1.24)));
+                    }
+                }
+                if(NearTrack && Bracken.Unit()<.42 && Site.Clear(P,.75))
+                {
+                    P.Z=FloorAt(P.X,P.Y)-.1;
+                    Bracken.Bush(Sprays[Patch(P)],P,.7,.65,Size*.65,18);
                 }
             }
 
             void Grove(bool Distant)
             {
-                using namespace Survey;
                 static const FName Conifers[]={TEXT("PineA"),TEXT("PineB"),TEXT("PineC"),TEXT("PineD")};
-                // Jitter one candidate per cell. The second lattice is coarser
-                // beyond the playable boundary, where only the skyline is seen.
-                TArray<V> Sites;
-                const int GridSize=Distant?72:92;
-                const double Spacing=(Distant?1060.:Edge)/GridSize;
-                for(int I=-GridSize;I<GridSize;I++)
-                for(int J=-GridSize;J<GridSize;J++)
+                // Sample the canopy on a jittered lattice. Preserve the dense
+                // stands beside woodland paths when thinning the outer hills.
+                TArray<V> GroveSites,Verge;
+                const int Half=Distant?86:97;
+                const double Pitch=(Distant?1050.:Survey::Edge)/Half;
+                for(int I=-Half;I<Half;I++)
+                for(int J=-Half;J<Half;J++)
                 {
-                    const double A=(I+Canopy.Range(.1,.9))*Spacing;
-                    const double B=(J+Canopy.Range(.1,.9))*Spacing;
-                    V P(A,B,0.);
-                    const double R=P.Size2D();
-                    if(Inside(P)==Distant || R<262. || R>1060. || InBurgh(A,B) ||
-                       Path(A,B)>.01 || ClearSpot(A,B)) continue;
-                    const double Density=Noise(A,B,128.)+.38*Noise(A,B,35.)+.61*Fade(180.,650.,R);
-                    double Chance=(.045+.93*Fade(.09,.56,Density))*Fade(262.,317.,R);
-                    if(!Distant)
+                    const double A=(I+Canopy.Range(.08,.92))*Pitch;
+                    const double B=(J+Canopy.Range(.08,.92))*Pitch;
+                    const V P(A,B,0.);
+                    const double Radius=FMath::Max(FMath::Abs(A),FMath::Abs(B));
+                    if(Distant!=(Radius>=Survey::Edge)) continue;
+                    if(Distant)
                     {
-                        const double Clearing=FMath::Min(FVector::Dist2D(P,V(-380,321,0)),FVector::Dist2D(P,V(330,260,0)));
-                        Chance=FMath::Max(Chance,.99*(1.-Fade(46.,125.,Clearing)));
+                        if(P.Size2D()>1050. || Survey::RiverDistance(A,B)<12.) continue;
+                        const double Weight=Fade(.17,.77,Survey::Canopy(P)+.38*Noise(A,B,132.));
+                        if(Canopy.Unit()>Weight*Fade(1050.,710.,Radius)) continue;
                     }
-                    if(Canopy.Unit()<Chance) Sites.Add(P);
+                    else
+                    {
+                        if(!Site.Clear(P,1.48)) continue;
+                        const double Density=Survey::Canopy(P);
+                        const double Chance=.974*Fade(.15,.74,Density);
+                        if(Canopy.Unit()>Chance) continue;
+                        if(Survey::RoadDistance(A,B)<13.) { Verge.Add(P); continue; }
+                    }
+                    GroveSites.Add(P);
                 }
-                // Thin overfull stands uniformly so one side of the map never
-                // loses all its cover when the instance budget is reached.
-                const int Budget=Distant?13000-Trees:7100;
-                while(Sites.Num()>Budget) Sites.RemoveAtSwap(Canopy.Rng.RandRange(0,Sites.Num()-1),1,EAllowShrinking::No);
-                for(V P:Sites)
+                const int Capacity=Distant?15100:7900;
+                int Slots=FMath::Max(0,Capacity-Trees-Verge.Num());
+                while(GroveSites.Num()>Slots)
+                    GroveSites.RemoveAtSwap(Canopy.Rng.RandRange(0,GroveSites.Num()-1),1,EAllowShrinking::No);
+                GroveSites.Append(Verge);
+                for(V P:GroveSites)
                 {
-                    const double Scale=Canopy.Range(.65,1.48)+.19*Noise(P.X,P.Y,42.);
-                    P.Z=FloorAt(P.X,P.Y)-.14*Scale;
-                    Kit.Add(Conifers[Canopy.Rng.RandRange(0,3)],P,Canopy.Range(0.,360.),V(Scale,Scale,Scale));
+                    V Up;
+                    P.Z=FloorAt(P.X,P.Y,&Up);
+                    // Shallow rooted windbreaks on high ridges give way to tighter
+                    // stands of vigorous, older pines in the shelter of the glens.
+                    if(Up.Z<.69) continue;
+                    const double Shelter=Fade(.63,.98,Up.Z)*Fade(.08,.62,Survey::Canopy(P));
+                    const double Tall=Canopy.Range(.54,1.09)+.29*Shelter+.19*Noise(P.X,P.Y,46.);
+                    const double Spread=Tall*Canopy.Range(.88,1.24)+(Distant?.34:0.);
+                    P.Z-=.21*Tall+.32*(1.-Up.Z);
+                    Kit.Add(Conifers[Canopy.Rng.RandRange(0,3)],P,Canopy.Range(0.,360.),V(Spread,Spread,Tall));
                     ++Trees;
                     if(Distant) continue;
-                    Obstacles.Rod(P-Z*.47,P+Z*5.6,.235*Scale,.146*Scale,Bark,TreeBark,7);
-                    const V Offset=Radial(Undergrowth.Unit()*Circle);
-                    if(Undergrowth.Unit()<.59) GroundCover(P+Offset*Undergrowth.Range(.52,2.95),false);
-                    if(Minerals.Unit()<.22) Boulder(P-Offset*Minerals.Range(1.1,3.2),Minerals.Range(.23,1.48));
+                    Obstacles.Rod(P-Z*.47,P+Z*(5.6*Tall),.23*Spread,.15*Spread,Bark,TreeBark,8);
+                    const V Side=Radial(Bracken.Unit()*Circle);
+                    const bool NearTrack=Survey::RoadDistance(P.X,P.Y)<12.;
+                    if(NearTrack || Bracken.Unit()<.50)
+                        GroundCover(P+Side*Bracken.Range(.58,3.),NearTrack);
+                    if(Fallow.Unit()<(NearTrack?.38:.11))
+                    {
+                        const V Edge=P-Side*Fallow.Range(1.4,3.9);
+                        YoungFir(Edge,Fallow.Range(.12,.39));
+                        if(NearTrack) Thicket(Edge,Z^Side,Fallow.Range(.4,.83));
+                    }
+                    if(Minerals.Unit()<.13)
+                        Boulder(P-Side*Minerals.Range(1.1,3.2),Minerals.Range(.23,1.42));
                 }
             }
 
-            void Plant(AActor* Owner,UMaterialInterface* Surface)
+            // Unbuilt lots behind the tenements transition through pockets of
+            // bramble and young pine to the open forest. Keep the bridge deck,
+            // the two long landmark views and the high cliff walk entirely clear.
+            static bool OpenView(V P)
             {
-                Outcrops();
-                Glade(V(-380.,321.,0.));
-                Glade(V(330.,260.,0.));
+                return (P.X>-229. && P.X<206. && FMath::Abs(P.Y-12.)<57.) ||
+                       (P.X>-65. && P.X<235. && FMath::Abs(P.Y+186.-.077*P.X)<18.) ||
+                       (P.X>90. && P.X<250. && P.Y>42. && P.Y<207.) ||
+                       (P.X>112. && P.X<308. && FMath::Abs(P.Y+115.)<13.);
+            }
+
+            void YoungFir(V P,double H)
+            {
+                if(!Site.Clear(P,FMath::Max(1.2,3.2*H)) || OpenView(P)) return;
+                V Up;
+                P.Z=FloorAt(P.X,P.Y,&Up)-.22*H;
+                if(Up.Z<.79) return;
+                const double Spread=H*Fallow.Range(.99,1.28);
+                Kit.Add(Fallow.Unit()<.56?TEXT("PineC"):TEXT("PineD"),P,Fallow.Range(0.,360.),
+                        V(Spread,Spread,H));
+                if(H>.43) Obstacles.Rod(P-Z*.22,P+Z*(5.6*H),.21*Spread,.14*Spread,Bark,TreeBark,7);
+                ++Trees;
+            }
+
+            // Ground a coppice on the lee of a rock or along a strip of damp earth.
+            // Each lateral shoot tapers away from the parent. Taller trees remain
+            // sparse enough to see the rooftops through their branches.
+            void Thicket(V P,V Along,double Size)
+            {
+                const int Count=Fallow.Rng.RandRange(3,6);
+                for(int J=0;J<Count;++J)
+                {
+                    const double T=J/double(Count);
+                    const V Root=P+Size*(Along*(T*3.4)+(Z^Along)*Fallow.Range(-.58,.58));
+                    const double Radius=Size*(1.-.56*T)*Fallow.Range(.71,1.15);
+                    if(!Site.Clear(Root,Radius+.25)) continue;
+                    V Up;
+                    V Base=Root;
+                    Base.Z=FloorAt(Root.X,Root.Y,&Up);
+                    if(Up.Z<.65) continue;
+                    Fallow.Bush(Sprays[Patch(Base)],Base,Radius,Radius*.84,Radius*Fallow.Range(.78,1.53),
+                                J?16:24);
+                    V Toe=Base+(Z^Along)*(Radius*Fallow.Range(.6,1.5));
+                    Fronds(Toe,Radius*Fallow.Range(.52,.94));
+                    Reed(Toe+Along*.36,Radius*.38,.22);
+                }
+            }
+
+            void Gardens(AActor* Owner,UMaterialInterface* Surface)
+            {
+                int Coppice=0;
+                // Stratify across the whole burgh so each lot is sampled.
+                for(int I=-25;I<27;++I)
+                for(int J=-29;J<29;++J)
+                {
+                    V P((I+Fallow.Unit())*10.,(J+Fallow.Unit())*10.,0.);
+                    if(!Site.Clear(P,1.2)) continue;
+                    V Up;
+                    P.Z=FloorAt(P.X,P.Y,&Up);
+                    if(Up.Z<.60) continue;
+                    const double Growth=Noise(P.X,P.Y,31.)+.4*Noise(P.X,P.Y,11.);
+                    const V Across=Up.Z<.97?(Z^Up).GetSafeNormal():Radial(Circle*Fallow.Unit());
+                    if(Growth>-.12 || Up.Z<.88)
+                        Thicket(P,Across,Fallow.Range(.52,1.36));
+                    if(Up.Z<.9 && Fallow.Unit()<.51)
+                    {
+                        Boulder(P,Fallow.Range(.74,1.48));
+                        Boulder(P+Across*1.32,Fallow.Range(.33,.69));
+                    }
+                    if(Growth<.08 || OpenView(P) || Up.Z<.83 || !Site.Clear(P,3.9)) continue;
+                    if(Coppice<32 && Fallow.Unit()<.17)
+                    {
+                        Fallow.CrownLeaves=&Sprays[Patch(P)];
+                        Fallow.Oak(Thorns,Branches,P.X,P.Y,Fallow.Range(7.4,13.8),false);
+                        Fallow.CrownLeaves=nullptr;
+                        Branches.Submit(Owner,Surface,false,true,false,false,43100.f);
+                        ++Coppice;
+                    }
+                    else if(Growth>.21)
+                    {
+                        YoungFir(P,Fallow.Range(.55,1.15));
+                        YoungFir(P+Across*Fallow.Range(2.9,4.7),Fallow.Range(.26,.65));
+                    }
+                }
+            }
+
+            // Follow the fall line with progressively smaller fragments below the
+            // parent outcrop. Colonise sheltered crevices with low spreading ferns.
+            void Scree()
+            {
+                for(int K=0;K<1400;++K)
+                {
+                    V P(Fallow.Range(-477.,478.),Fallow.Range(-479.,479.),0.);
+                    if(!Site.Clear(P,3.) ||
+                        Survey::RiverDistance(P.X,P.Y)<40. || OpenView(P)) continue;
+                    V Up;
+                    P.Z=FloorAt(P.X,P.Y,&Up);
+                    if(Up.Z<.67 || Up.Z>.965) continue;
+                    const V Down=Up.GetSafeNormal2D(),Along=Z^Down;
+                    const double Size=Fallow.Range(.96,2.23);
+                    Boulder(P,Size);
+                    for(int J=1;J<=3;++J)
+                    {
+                        const V Q=P+Size*(Down*(J*.83)+Along*Fallow.Range(-1.4,1.4));
+                        Boulder(Q,Size*Fallow.Range(.62,1.04)/(1.+J*.68));
+                        Fronds(Q+Along*.59,Fallow.Range(.47,1.38));
+                    }
+                    Thicket(P-Along*Size,-Along,Fallow.Range(.47,1.36));
+                }
+            }
+
+            // Dwarf gorse and windswept grass appear in long drifts around the
+            // moor. Instanced flower heads provide the close detail. The wider
+            // shoots carry the outline beyond the small tuft's cull distance.
+            void Drift(V P,V Along,double Height)
+            {
+                const int Tint=Fallow.Rng.RandRange(154,226);
+                const V Across=Z^Along;
+                const int Count=Fallow.Rng.RandRange(5,12);
+                for(int J=0;J<Count;++J)
+                {
+                    const double T=2.*J/Count-1.;
+                    const double Spread=1.-.64*T*T;
+                    V Root=P+(Along*(T*3.7)+Across*(Spread*Fallow.Range(-1.11,1.11)))*Height;
+                    if(!Site.Clear(Root,.39)) continue;
+                    V N;
+                    Root.Z=FloorAt(Root.X,Root.Y,&N)-.035;
+                    if(N.Z<.78) continue;
+                    const double H=Height*Spread*Fallow.Range(.74,1.13);
+                    Batch& Growth=Sprays[Patch(Root)];
+                    for(int I=0;I<4;++I)
+                    {
+                        const V Face=Radial(1.571*I+Fallow.Range(-.41,.41));
+                        const V Dir=Face*Fallow.Range(.43,.89)+Z*Fallow.Range(.71,1.12)+Along*.25;
+                        Fallow.Spray(Growth,Root,Dir*H,H*Fallow.Range(.78,1.06),FColor(Tint+13,Tint,Tint-61));
+                    }
+                    if(J%3==0)
+                        Reed(Root+Across*.19,H*.86,.81);
+                }
+            }
+
+            void Moor()
+            {
+                // Heather and scree collect in ribbons across the braes, with
+                // fresh growth near the edge of the two woodland tracks.
+                for(int K=0;K<135;K++)
+                {
+                    const V Centre(Minerals.Range(-430.,486.),Minerals.Range(-486.,486.),0.);
+                    if(Survey::Canopy(Centre)<.21) continue;
+                    const V Along=Radial(Minerals.Range(-.55,.42));
+                    for(int J=0;J<8;J++)
+                        Boulder(Centre+Along*Minerals.Range(-8.,8.)+(Z^Along)*Minerals.Range(-2.,2.),
+                                Minerals.Range(.31,2.31));
+                }
+                for(int K=0;K<180;K++)
+                {
+                    const V P=V(289.,160.,0.)+Radial(Bracken.Unit()*Circle)*Bracken.Range(2.,42.);
+                    GroundCover(P,true);
+                    if(K%5==0) Boulder(P,Minerals.Range(.33,1.19));
+                }
+                for(int K=0;K<22200;K++)
+                {
+                    V P(Bracken.Range(-497.,490.),Bracken.Range(-493.,494.),0.);
+                    if(!Site.Clear(P,.32)) continue;
+                    const double Density=Survey::Canopy(P),Distance=Survey::RoadDistance(P.X,P.Y);
+                    if(Density>.42)
+                    {
+                        if(Distance<6. && Bracken.Unit()<.57) GroundCover(P,true);
+                        continue;
+                    }
+                    const double Growth=Noise(P.X,P.Y,24.)+.36*Noise(P.X,P.Y,7.);
+                    if(Growth<-.17 && Distance>5.) continue;
+                    const double Heath=FMath::Clamp(.21+Growth-.36*Density,0.,1.);
+                    for(int J=0;J<4;J++)
+                        Reed(P+Radial(Bracken.Unit()*Circle)*Bracken.Range(0.,1.52),
+                            Bracken.Range(.16,.41)*(1.+.49*Growth),Heath);
+                    if(Growth>.01 && Fallow.Unit()<.44)
+                        Drift(P,Radial(.31+Noise(P.X,P.Y,66.)*.8),Fallow.Range(.28,.68));
+                    if(Growth>.22 && Bracken.Unit()<.18 && Distance>1.4)
+                    {
+                        P.Z=FloorAt(P.X,P.Y)-.16;
+                        Bracken.Bush(Sprays[Patch(P)],P,.89,.86,Bracken.Range(.53,1.15),21);
+                    }
+                }
+            }
+
+            // The eye resolves individual grass stems at the verge, with
+            // patches of heather and bracken between the field boundaries.
+            void Verges()
+            {
+                for(const Survey::FStreet& S:Survey::Streets())
+                {
+                    const V D=S.B-S.A,Across=(Z^D).GetSafeNormal();
+                    const double Length=D.Size2D();
+                    const bool Rural=S.Type==Survey::Cart || S.Type==Survey::Trail || S.Type==Survey::Ledge;
+                    const double Interval=Rural?1.:3.8;
+                    for(double T=0.;T<Length;T+=Interval*Bracken.Range(.46,1.48))
+                    {
+                        const double Side=Bracken.Unit()>.5?1.:-1.;
+                        const V P=S.A+D*(T/Length)+Across*(Side*(S.Half+Bracken.Range(.25,3.7)));
+                        if(!Site.Clear(P,.2))continue;
+                        const double Heath=.35+.59*Noise(P.X,P.Y,12.);
+                        const double H=Bracken.Range(.24,.52)*(Rural?1.:.53);
+                        for(int J=0;J<6;++J)
+                            Reed(P+Radial(Circle*Bracken.Unit())*Bracken.Range(.0,1.39),
+                                H*Bracken.Range(.53,1.2),Heath);
+                        if(Rural && Fallow.Unit()<.72)
+                            Drift(P+Across*Side*Fallow.Range(.13,3.4),D.GetSafeNormal2D(),Fallow.Range(.23,.54));
+                        if(Rural && Bracken.Unit()<.24)
+                        {
+                            if(Heath>.26)
+                                Fronds(P,Bracken.Range(.37,1.34));
+                            else if(Site.Clear(P,.63))
+                                Bracken.Bush(Sprays[Patch(P)],V(P.X,P.Y,FloorAt(P.X,P.Y)-.08),
+                                    .69,.54,Bracken.Range(.32,.76),15);
+                        }
+                    }
+                }
+                // The trees around the priory are old, narrow and wind-shaped.
+                // Keep the cemetery gate, stair and bridge approaches clear.
+                for(int I=0;I<122;++I)
+                {
+                    V P(Bracken.Range(55.,215.),Bracken.Range(87.,253.),0.);
+                    if(!Site.Clear(P,2.8) || P.X<89. || (P.X<163. && P.Y<181.) ||
+                        (P.X<170. && P.Y<237.) || P.X>206.) continue;
+                    V Up;
+                    P.Z=FloorAt(P.X,P.Y,&Up)-.22;
+                    if(Up.Z<.83)continue;
+                    const double Size=Bracken.Range(.74,1.46);
+                    Kit.Add(I%2?TEXT("PineB"):TEXT("PineD"),P,Bracken.Range(-180.,180.),V(.48+.32*Size,.48+.32*Size,Size));
+                    Obstacles.Rod(P-Z*.5,P+Z*5.,.19,.12,Bark,TreeBark,8);
+                    GroundCover(P+X*.87,true);
+                    ++Trees;
+                }
+                for(int I=0;I<3950;++I)
+                {
+                    V P(Bracken.Range(-488.,-248.),Bracken.Range(-422.,399.),0.);
+                    if(!Site.Clear(P,.85) || Noise(P.X,P.Y,30.)<-.14)continue;
+                    if(Bracken.Unit()<.33)
+                    {
+                        P.Z=FloorAt(P.X,P.Y)-.08;
+                        Bracken.Bush(Sprays[Patch(P)],P,1.05,.94,Bracken.Range(.47,1.21),24);
+                    }
+                    for(int J=0;J<12;++J)
+                        Reed(P+Radial(Circle*Bracken.Unit())*Bracken.Range(.3,2.8),Bracken.Range(.21,.61),.57);
+                }
+            }
+
+            // Each field dyke is made from courses of irregular split stones.
+            // The joints run up the slope and each shoulder tapers under its cap.
+            void Slab(V A,V B,double Base,double H,double Radius)
+            {
+                const V Along=B-A, Across=Z^Along.GetSafeNormal2D();
+                const V P=(A+B)*.5+Z*Base;
+                const int Shade=Crofts.Rng.RandRange(91,133);
+                const double Cant=Crofts.Range(-.11,.11);
+                const double Cut=Crofts.Range(.15,.34);
+                const FVector2D Corners[]={{1.,Cut},{.76,1.},{-.69,1.},{-1.,.58},
+                                           {-1.,-.53},{-.82,-1.},{.65,-1.},{1.,-.67}};
+                for(int J=0;J<3;J++)
+                {
+                    const double Height=J==0?-.05:(J==1?.76:1.);
+                    const double Scale=J==0?.88:(J==1?1.:.79);
+                    const int Tone=Shade+8*J;
+                    for(const FVector2D& C:Corners)
+                    {
+                        const V Side=Along*(C.X*.525)+Across*(C.Y*Radius);
+                        V Point=P+Side*(Scale+Crofts.Range(-.06,.057));
+                        Point+=Z*(H*(Height+Cant*C.X)+Crofts.Range(-.021,.021));
+                        const V Normal=(Side.GetSafeNormal2D()+Z*(J==2?1.24:.03)).GetSafeNormal();
+                        FieldWalls.Push(Point,Normal,FColor(Tone,Tone-1,Tone-10),FieldStone);
+                    }
+                    if(J) Stitch(FieldWalls,8);
+                }
+                const int Top=FieldWalls.Push(P+Z*(H+.006),Z,FColor(Shade+20,Shade+19,Shade+12),FieldStone);
+                for(int I=0;I<8;I++) FieldWalls.Indices.Append({Top,Top-8+(I+1)%8,Top-8+I});
+            }
+
+            void Dyke(V Start,V End)
+            {
+                const V U=(End-Start).GetSafeNormal2D(), Side=Z^U;
+                const int Runs=FMath::Max(1,FMath::RoundToInt((End-Start).Size2D()/3.1));
+                auto GroundPoint=[](V P){P.Z=FloorAt(P.X,P.Y);return P;};
+                const double Phase=Crofts.Range(0.,Circle);
+                V A=GroundPoint(Start);
+                for(int K=0;K<Runs;K++)
+                {
+                    const double T=(K+1.)/Runs;
+                    const V B=GroundPoint(FMath::Lerp(Start,End,T)+Side*(FMath::Sin(T*UE_DOUBLE_PI)*
+                        (.77*FMath::Sin(K*.26+Phase)+.23*FMath::Sin(K*.6))));
+                    const V P=(A+B)*.5;
+                    const double Grade=FMath::Abs(B.Z-A.Z);
+                    if(Grade<1.42 && FMath::Abs(FloorAt(P.X,P.Y)-P.Z)<.21 &&
+                       Site.Clear(P,2.52) && Site.Clear(A,1.27) && Site.Clear(B,1.27) && Crofts.Unit()>.061)
+                    {
+                        const bool Broken=Crofts.Unit()<.12;
+                        const double Top=Broken?.54:.88+.115*Noise(P.X,P.Y,12.);
+                        double Base=-.31;
+                        for(int Row=0;Row<(Broken?2:3);Row++)
+                        {
+                            const double H=Row==0?.59:(Row==1 && !Broken?Top-.24-Base:Top-Base);
+                            double S=0.;
+                            while(S<1.)
+                            {
+                                double E=S+Crofts.Range(.17,.29);
+                                if(E>.88) E=1.;
+                                Slab(FMath::Lerp(A,B,S),FMath::Lerp(A,B,E),Base,
+                                     H+Crofts.Range(-.017,.036),Crofts.Range(.36,.44)-.046*Row);
+                                S=E;
+                            }
+                            Base+=H;
+                        }
+                        // Carry the collision along the hill as well. A level box
+                        // would obstruct a jump even at the downhill end.
+                        const V R=Side*.31, Up=Z*(Top-.02);
+                        const V Foot[4]={A-R,B-R,B+R,A+R};
+                        for(int I=0;I<4;I++)
+                        {
+                            const V L=Foot[I],Q=Foot[(I+1)%4];
+                            Obstacles.Quad(L-Z*.43,Q-Z*.43,Q+Up,L+Up,Stone);
+                        }
+                        Obstacles.Quad(A-R+Up,B-R+Up,B+R+Up,A+R+Up,Stone);
+                        if(Crofts.Unit()<.52)
+                        {
+                            const V Root=GroundPoint(P+Side*(Crofts.Unit()<.5?.55:-.55));
+                            Crofts.Bush(Sprays[Patch(P)],Root-Z*.14,.91,.91,Crofts.Range(.91,1.61),33);
+                            for(int J=-2;J<=2;J++) Reed(Root+U*(J*.39),Crofts.Range(.25,.59),.92);
+                        }
+                    }
+                    A=B;
+                }
+            }
+
+            void Fields(AActor* Owner,UMaterialInterface* Surface)
+            {
+                // Survey coordinates in metres east and south of the NW corner.
+                // Boundaries turn at shared field corners. Gaps are cut at tracks.
+                static constexpr int Runs[][4]={
+                    { 20,755,126,719},{126,719,195,744},{195,744,260,812},
+                    {126,719,111,802},{111,802,187,852},{187,852,260,812},
+                    {111,802, 28,844},{ 28,844,126,935},{126,935,187,852},
+                    {300,938,351,882},{351,882,404,849},{351,882,386,961},
+                    {607,803,676,782},{676,782,734,832},{734,832,687,893},
+                    {687,893,610,845},{687,893,730,976},{687,893,800,908},
+                    {869,523,950,535},{950,535,913,626},{913,626,834,607},
+                    {913,626,957,686},{955,692,893,727},{770,463,805,509},
+                    {195,744,238,697},{238,697,292,710},{260,812,275,859},
+                    {275,859,351,882},{275,859,243,929},{243,929,126,935},
+                    {734,832,793,849},{793,849,800,908},{800,908,878,882},
+                    {793,849,803,784},{803,784,892,817},{892,817,929,879}
+                };
+                for(const auto& Run:Runs)
+                {
+                    Dyke(V(500.-Run[1],Run[0]-500.,0.),V(500.-Run[3],Run[2]-500.,0.));
+                    FieldWalls.Submit(Owner,Surface,false,true,false,false,46200.f);
+                }
+
+                // Scattered bare trees keep the lower crofts open to the sky.
+                for(const auto& Run:Runs)
+                {
+                    const V P(500.-Run[1]+Crofts.Range(-3.,3.),Run[0]-500.+Crofts.Range(-3.,3.),0.);
+                    if(!Site.Clear(P,4.) || Crofts.Unit()<.34) continue;
+                    if(Noise(P.X,P.Y,21.)>.05) Crofts.CrownLeaves=&Sprays[Patch(P)];
+                    Crofts.Oak(Thorns,Branches,P.X,P.Y,Crofts.Range(7.2,14.9),Survey::RoadDistance(P.X,P.Y)<12.);
+                    Crofts.CrownLeaves=nullptr;
+                    Branches.Submit(Owner,Surface,false,true,false,false,53000.f);
+                }
+            }
+
+            void Plant(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* Leaves)
+            {
+                const double Begin=FPlatformTime::Seconds();
                 Grove(false);
                 Grove(true);
-                // The scanned models supply the visible silhouettes. Only the
-                // low-cost trunk and rock hulls participate in gameplay collision.
+                Moor();
+                Fields(Owner,Surface);
+                Verges();
+                Gardens(Owner,Surface);
+                Scree();
+                // Instance scans and small plants. Only trunk and rock proxies,
+                // field walls and the boles of the bare trees block the walker.
                 Obstacles.Submit(Owner,Surface,true,false,false,true);
-                for(Batch& PatchMesh:Litter) PatchMesh.Submit(Owner,Surface,false);
-                UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_WOODS %d conifers, %d ferns, %d boulders"),Trees,Ferns,Rocks);
+                Thorns.Submit(Owner,Surface,true);
+                // At a cell corner, the nearest batch centre can still be 71 m away.
+                for(auto& Brush:Sprays) Brush.Submit(Owner,Leaves,false,true,false,false,21200.f);
+                for(auto& Grass:Litter) Grass.Submit(Owner,Surface,false,false,false,false,12700.f);
+                UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_WOODS %d conifers, %d ferns, %d boulders, %d tufts in %.0f ms"),
+                       Trees,Ferns,Rocks,Tufts,(FPlatformTime::Seconds()-Begin)*1000.);
             }
         };
     }
 
-    void Landscape(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Leaves,FWorkshop& Kit)
+    void Wilds(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* Leaves,
+        FWorkshop& Kit,const TArray<Survey::FTownPlot>& Plots)
     {
-        using namespace Survey;
-        Batch Terrain;
-        constexpr int Limit=350, Row=Limit*2+1;
-        for(int I=-Limit; I<=Limit;I++)
-        for(int J=-Limit; J<=Limit;J++)
-        {
-            double A=Grid(I),B=Grid(J);
-            int Vtx=Terrain.Push(V(A,B,Highland(A,B)),Z,FColor::White,Ground,
-                A*A+B*B<570.*570.?Path(A,B):0.);
-            if(I==-Limit || J==-Limit) continue;
-            Terrain.Indices.Append({Vtx-Row-1,Vtx-Row,Vtx,Vtx-Row-1,Vtx,Vtx-1});
-        }
-        Terrain.Submit(Owner,Surface,true,true,true);
-        Batch Paving;
-        Paving.Box(V(22,0,-.14),60,96,.2,FColor(99,98,95),Flagstone);
-        Paving.Submit(Owner,Surface,true,true,true);
-        for(int I=0;I<4;I++)
-        {
-            auto* WallBox=NewObject<UBoxComponent>(Owner);
-            WallBox->SetupAttachment(Owner->GetRootComponent());
-            WallBox->SetBoxExtent(I<2?V(100,51000,50000):V(51000,100,50000));
-            WallBox->SetRelativeLocation((I<2?X:Y)*(I%2?-50100.:50100.));
-            WallBox->SetCollisionProfileName(TEXT("BlockAll"));
-            WallBox->RegisterComponent();
-        }
-
-        Flora Avenue(9731);
-        Batch Hard, Soft;
-        Avenue.Gardens(Hard);
-        Avenue.Sprays.Submit(Owner,Leaves,false);
-        for(auto P:{V(-93,-9,14),V(-87,10,12),V(-31,-9,12),V(-21,10,13),V(-113,-24,18),V(-124,18,15),
-                    V(36,-89,15),V(75,98,13),V(-131,74,12),V(-203,38,12),V(162,-25,17),V(16,91,15)})
-            Avenue.Oak(Hard,Soft,P.X,P.Y,P.Z,P.X>-125 && P.X<-10 && FMath::Abs(P.Y)<25.);
-        Hard.Submit(Owner,Surface,true);
-        Soft.Submit(Owner,Surface,false);
-        Avenue.Verge(Soft);
-        Avenue.Sprays.Submit(Owner,Leaves,false);
-        Soft.Submit(Owner,Surface,false);
-        Flora Ivy(340);
-        Ivy.ReclaimStone(Soft);
-        Ivy.Sprays.Submit(Owner,Leaves,false);
-        Soft.Submit(Owner,Surface,false);
-
-        Woodland(Kit).Plant(Owner,Surface);
-
-        Flora Grass(2380);
-        for(int I=-5;I<5;I++) for(int J=-5;J<5;J++)
-        {
-            Batch Stems;
-            const bool Ridge=(I==-5 || I==-4) && (J==2 || J==3);
-            const int Patches=Ridge?8650:570;
-            for(int K=0;K<Patches;K++)
-            {
-                double A=(I+Grass.Unit())*38.,B=(J+Grass.Unit())*38.;
-                if(InCastle(A,B) || InBurgh(A,B) || InCitadel(A,B) || Court(A,B) || Path(A,B)>.25) continue;
-                double Patch=Noise(A,B,11.);
-                if(!Ridge && Patch<-.31) continue;
-                V Root(A,B,FloorAt(A,B));
-                Grass.Tuft(Stems,Root,Grass.Range(.14,.42)*(1.+.54*Patch),Ridge);
-                if((Patch>.18 || Ridge) && Grass.Unit()<.09)
-                    Grass.Bush(Root-Z*.054,.37,.33,Grass.Range(.24,.54),Ridge?18:12);
-            }
-            Stems.Submit(Owner,Surface,false);
-            if(Grass.Sprays.Pos.Num()>9000) Grass.Sprays.Submit(Owner,Leaves,false);
-        }
-        Grass.Sprays.Submit(Owner,Leaves,false);
+        Understory::Woodland(Kit,Plots).Plant(Owner,Surface,Leaves);
     }
 }
-
-double Survey::Highland(double A,double B){return Masonry::RidgeHeight(A,B);}

@@ -34,7 +34,7 @@ Metal=0.;
 Occlusion=ao;
 Glow=0.;
 
-if(id==32 || id==27 || id==39 || id==43) {
+if(id==32 || id==27 || id==39 || id==43 || id==45 || id==46) {
     // Layer clean fractured stone with flecks of lichen where the joints hold rain.
     bool flags=id==43;
     float2 coord=uv*(flags?.74:.64);
@@ -48,10 +48,13 @@ if(id==32 || id==27 || id==39 || id==43) {
     float damp=flags ? .42+.54*weather : .42*(1.-smoothstep(-.09,.62,height));
     col=tint*(.40+min(lightness*14.,1.28))*(.85+.24*weather+.15*m+.09*n);
     col=lerp(col,float3(.064,.075,.033)*(.44+2.*growth.g),moss*(.21+.86*stain));
-    if(!flags && id==32) {
+    if(id==32 || id==45) {
         // Rain has leached the lower courses, leaving fine dark runs.
         float2 run=float2(dot(p.xy,float2(.95,.312))*8.,p.z*.63);
-        float rain=smoothstep(.46,.91,f.noise(run+.063*weather)+.15*m);
+        float catchment=f.noise(p.xy*.41+.038*p.z)+.37*f.noise(p.xy*1.99+p.z*.058);
+        float runoff=smoothstep(.56,1.12,catchment+.17*m);
+        float rain=smoothstep(.46,.91,f.noise(run+.063*weather)+.15*m)*(.36+.74*runoff);
+        col*=lerp(float3(1.04,1.025,.99),float3(.59,.655,.586),runoff*(.83-.37*ao));
         damp=saturate(damp+.46*rain+.18*(1.-ao));
         col*=lerp(float3(.94,.96,1.),float3(.65,.71,.67),rain);
     }
@@ -60,13 +63,56 @@ if(id==32 || id==27 || id==39 || id==43) {
     Spec=.285+.14*damp;
     Rough=clamp(.732+.084*m+.19*n-.51*damp,.19,.89);
     if(flags) {
-        float pool=smoothstep(.65,.84,weather+.14*m+.22*(1.-ao));
-        Rough=lerp(Rough,.129,pool);
-        slope*=1.-.78*pool;
+        float tide=.71*f.noise(p.xy*float2(.64,1.05)+.17*weather)+.29*f.noise(p.xy*.224+.031*m);
+        float pool=smoothstep(.37,.71,.56*tide+.44*weather+.14*m+.22*(1.-ao));
+        col*=.78-.35*pool;
+        Spec=lerp(.39,.51,pool);
+        Rough=lerp(Rough,.105+.057*weather,pool);
+        slope*=1.-.84*pool;
     }
     if(id==27) {
         col=tint*(.63+6.*lightness);
         Rough=.33+.23*weather;
+    }
+    if(id==45 || id==46) {
+        // Scale the courses in metres, then soften the joints below a pixel.
+        // The broad finish continues around corners behind hand-cut dressings.
+        bool slate=id==46;
+        float2 w=uv+(weather-.5)*float2(.026,.017)+(m*.013+n*.008);
+        float bed=slate?.194:.289;
+        float row=floor(w.y/bed);
+        float offset=f.hash(row.xx+3.27);
+        float breadth=slate?.293:.526+.211*offset;
+        float2 bond=float2(w.x/breadth+offset*5.73,w.y/bed);
+        float shade=f.hash(floor(bond));
+        float2 tile=frac(bond);
+        float2 d=min(tile,1.-tile)*float2(breadth,bed);
+        float joint=slate?.003:.008;
+        float aa=clamp(px*.53,.001,.045);
+        float visible=1.-smoothstep(.036,.147,px);
+        float radius=slate?.006:.012+.025*shade;
+        float edge=radius-length(max(radius-d,0.));
+        float seam=(1.-smoothstep(joint-aa,joint+aa,edge))*visible;
+        float2 chamfer=(1.-smoothstep(.001,.021+aa,d))*sign(tile-.5)*visible;
+        float soot=f.noise(q*.41+.88*weather);
+        if(slate) {
+            // Each overlapping lower lip is weathered on its exposed side.
+            chamfer.y*=tile.y<.5?1.:.2;
+            float overlap=1.-smoothstep(.71,1.,tile.y);
+            col=tint*(.46+min(lightness*6.,.74))*(.82+.37*weather);
+            col*=1.+visible*(overlap*.23-.15+(shade-.5)*.29);
+            slope*=.43;
+            col*=lerp(float3(.76,.81,.85),float3(1.11,1.065,1.),f.noise(p.xy*.079+.01*p.z));
+            Rough=.245+.165*weather+.09*shade+.041*m;
+            Spec=.40;
+        } else {
+            col*=(.77+.36*soot)*(1.+(shade-.5)*.37*visible);
+            col=lerp(col,float3(.095,.094,.083)*(.5+weather),seam*.35);
+        }
+        slope+=chamfer*(slate?.51:.68);
+        col*=1.-seam*.56;
+        Occlusion*=1.-seam*.52;
+        Rough=lerp(Rough,.76,seam*.74);
     }
     if(id==39) {
         float3 lime=LimeColor.Sample(LimeColorSampler,uv*.29).rgb;
@@ -121,7 +167,8 @@ else if(id==23 || id==42) {
     float2 through=pane+.52*ray+ripple;
     float room=.41+.18*sin(through.x*4.+1.45*sin(through.y*2.9))+.125*uneven;
     float flame=pow(saturate(.5+.5*sin(through.x*5.7+1.33*sin(through.y*1.51))),4.);
-    float3 glow=tint*float3(2.12,1.57,1.11);
+    float wick=smoothstep(.062,.23,tint.r);
+    float3 glow=tint*float3(2.3,1.54,.94)*(1.+wick*1.57);
     if(low) {
         float2 shelf=glass+ray*.16+ripple;
         float bottle=frac(shelf.x*5.8)-.5;

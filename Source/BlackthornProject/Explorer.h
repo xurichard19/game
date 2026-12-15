@@ -18,6 +18,9 @@ public:
     AWalker();
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
+    bool InWater() const;
+    void ClearWater();
+    int32 WetFootfalls = 0;
 private:
     UPROPERTY() TObjectPtr<UCameraComponent> View;
     UPROPERTY() TObjectPtr<USoundWaveProcedural> Wind;
@@ -29,6 +32,9 @@ private:
     void UpdateRain(int32 Rain);
     FRandomStream Breeze{941};
     double AudioTime = 0, StepFraction = 0;
+    TSharedPtr<struct FRiverWake> Wave;
+    void UpdateRiver(float Dt,int32 Rain);
+    float Spray = 0.f, Current = 0.f, Bubble = 0.f, Rush = 0.f;
     float Low = 0, High = 0, Impact = 0;
 };
 
@@ -55,7 +61,7 @@ private:
     FVector2D LastPointer = FVector2D::ZeroVector;
     void SetOverlay(Roam::EOverlay Next);
     bool FinishTravel(const FVector& Goal, const FRotator& Facing);
-    enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town, Wynd };
+    enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town, Wynd, Arch, Ford };
     bool JumpToLandmark(ELandmark Destination);
     void TickSettings(float Dt);
     FString ControlsIni;
@@ -68,12 +74,13 @@ private:
     bool bInspect = false;
     bool bSmoke = false;
     bool bStairsCheck = false;
-    bool bJumpCheck = false, bCrownCheck = false, bVisitsCheck = false;
+    bool bFordCheck = false, bJumpCheck = false, bCrownCheck = false, bVisitsCheck = false;
     double JumpOriginZ = 0., JumpApex = 0.;
     FVector InspectionStart = FVector::ZeroVector;
     int32 InspectionFrame = 0;
     void Press(const FKey& Key,bool bDown);
-    void InspectLandmarks(int32 TickIndex);
+    TSharedPtr<struct FValeWalk> WalkCheck;
+    bool CheckWalk(int32 Frame);
     void Inspect();
 };
 
@@ -90,6 +97,8 @@ public:
     FBox2D CrownLabel{ForceInit};
     FBox2D ForestLabel{ForceInit};
     FBox2D TownLabel{ForceInit};
+    FBox2D ArchLabel{ForceInit};
+    FBox2D FordLabel{ForceInit};
     FBox2D WyndLabel{ForceInit};
 private:
     UPROPERTY() TObjectPtr<UTexture2D> Relief;

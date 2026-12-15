@@ -24,17 +24,35 @@ void Masonry::FWorkshop::Submit(AActor* Owner)
         Parts->SetGenerateOverlapEvents(false);
         Parts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Parts->SetStaticMesh(Mesh);
-        if(Name==TEXT("Supper") || Name.StartsWith(TEXT("Inn")) || Name==TEXT("MoonInn"))
+        if(Name.StartsWith(TEXT("Vale")) || Name==TEXT("Supper") || Name.StartsWith(TEXT("Inn")) || Name==TEXT("MoonInn"))
             Parts->SetCastContactShadow(false);
-        if(Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge")))
-            Parts->SetCullDistances(6500,10300);
+        // Subpixel foliage in distant cascades adds unstable speckles to
+        // the high streets. Keep the larger, readable shadows on the ground.
+        if(Name==TEXT("WyndTuft") || Name==TEXT("WyndLeaves") || Name==TEXT("ValeGravel"))
+            Parts->SetCastShadow(false);
+        if(Name.StartsWith(TEXT("ValeFace")))
+            Parts->SetCullDistances(8100,10800);
+        else if(Name.StartsWith(TEXT("ValePave")))
+            Parts->SetCullDistances(10100,13900);
+        else if(Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge")))
+            Parts->SetCullDistances(7500,11900);
+        else if(Name==TEXT("ValeCart") || Name==TEXT("ValeStall") || Name==TEXT("ValeWell"))
+            Parts->SetCullDistances(16700,22000);
+        else if(Name==TEXT("ValeWoodpile") || Name==TEXT("ValeCooper") || Name==TEXT("ValeTrough"))
+            Parts->SetCullDistances(8200,11800);
+        else if(Name==TEXT("ValeDrift"))
+            Parts->SetCullDistances(9600,14800);
+        else if(Name==TEXT("ValeRush"))
+            Parts->SetCullDistances(6900,11100);
+        else if(Name==TEXT("ValeShingle") || Name==TEXT("ValeGravel"))
+            Parts->SetCullDistances(2700,4500);
         else if(Name.StartsWith(TEXT("MossRock")))
             Parts->SetCullDistances(26000,42500);
         else if(Name==TEXT("WyndTuft") || Name==TEXT("WyndLeaves"))
-            Parts->SetCullDistances(2400,3600);
+            Parts->SetCullDistances(3300,5200);
         else if(Name==TEXT("WyndIvy") || Name==TEXT("WyndUrn") || Name==TEXT("Supper") ||
                 Name==TEXT("InnGarden") || Name==TEXT("InnStores"))
-            Parts->SetCullDistances(7300,9700);
+            Parts->SetCullDistances(8500,10900);
         else if(Name==TEXT("WyndLantern") || Name==TEXT("WyndPost") || Name==TEXT("WyndRail"))
             Parts->SetCullDistances(12000,16800);
         Parts->AddInstances(Group.Value,false,false,false);
@@ -172,7 +190,12 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         Src.ReductionSettings.BaseLODModel=0;
         Src.ReductionSettings.PercentTriangles=I==0?1.f:(I==1?.48f:(I==2?(Pine?.17f:.19f):.057f));
         Src.ScreenSize.Default=I==0?1.f:(I==1?(Pine?.36f:(Small?.065f:.18f)):(I==2?(Pine?.155f:.035f):.055f));
-        if(HasFinish && I>0) Src.ScreenSize.Default=I==1?.46f:.16f;
+        if(HasFinish && I>0)
+        {
+            Src.ScreenSize.Default=I==1?.46f:.16f;
+            if(Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValePave")))
+                Src.ReductionSettings.PercentTriangles=I==1?.32f:.085f;
+        }
     }
     Mesh->CreateMeshDescription(0,MoveTemp(Desc));
     Mesh->CommitMeshDescription(0);

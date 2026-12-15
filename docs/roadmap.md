@@ -1,47 +1,98 @@
-# Blackthorn Project
+# Blackthorn Project review route
 
-## Current build 0.9.1
+## Greywater Vale
 
-Press **V** and turn left. The inn is now an unmarked house with an iron drawbolt, timber shutters and a single lamp. Inspect the [doorway](views/YardDoor.jpg), [woodpile](views/YardWood.jpg), [wash stand](views/YardBench.jpg) and [supplies](views/YardStores.jpg). The door remains shut.
+Use the [interactive Gothic proposal](design/Greywater-Gothic.html) or its [full-resolution plate](design/Greywater-Gothic.png) for the intended viewpoints. The [first proposal](design/Greywater-Vale.html) records the original route and terrain study. Distances in those illustrations are design estimates. The active road network, grades and pins live in [the survey](../Source/BlackthornProject/Survey.cpp).
 
-Compare [the old inn](views/InnEntrance.png) with [the house at night](views/YardEntrance.jpg) and [at sunrise](views/YardDay.jpg) from the same position. These review shots use a wider lens than the default player view. On the [way back](views/YardReturn.jpg), look for the iron latch on the [shuttered window](views/YardWindow.jpg).
+Start on Market Bridge. Cross west, climb High Wynd under the enclosed gallery, then take the turns up to the castle ward. The optional Crown Stair on the east flank of the castle climbs 49 m to the overlook. Return to the ward and head down to the High Arch. Cross to St Orra's, explore the churchyard or the ledge through Fir Wood, then descend through Vesper Close and cross the low bridge to complete the circuit.
 
-## The Moon in 0.9
+### Four views to review first
 
-The previous inn had [planters](views/InnGarden.jpg), [carved doors](views/InnDoor.jpg), a [hanging crescent](views/InnSign.jpg) below the [upper bay](views/InnBay.jpg) and a [delivery corner](views/InnStores.jpg) by the [leaded window](views/InnWindow.jpg).
+Run the [camera study](architecture.md#targeted-checks). Compare the same PNGs after each change. Press **M** and click a gold label to travel. Use **H** to hide the minimap when checking a view by hand and **N** to switch the light.
 
-Compare [the previous frontage](views/InnFront-v08.jpg) with [the new frontage](views/InnFront.jpg) from the same spot. The [roof inspection](views/InnRoof.jpg) uses a raised camera over the opposite terrace.
-
-## Inn table in 0.8
-
-The supper table is available as a separate asset. Compare the [old table](views/Table-v07.png) with the [new table](views/Table.png) from the same low camera. The [player view](views/TablePlay.png) uses the normal height and field of view. The [fruit detail](views/Orchard.png) uses a closer inspection lens.
-
-## High Wynd in 0.7
-
-Compare the [0.6 night view](views/HighWyndNight-v06.png) with the [0.7 view](views/HighWyndNight.png). Look for the shadows cast by the chairs, gold trim on the lanterns and standard, water caught between the paving stones and the natural growth along the wall.
-
-Start at the inn on High Wynd. The hand-built terrace faces the citadel across the valley. A stone stair beyond the arch leads up to the bridge. Press **V** to return here or **T** to visit Vesper Close, the market street in Old Town. Both streets use individually placed buildings within the larger procedural town.
-
-Choose the weather in **Esc**. After rain leaves the cobbles wet. Light rain and Downpour add moving drops and rain sound.
-
-The estate keeps its one-kilometre layout. The original 768-step descent leads from the citadel toward the valley. An upper terrace, the Crown, circles the central spire at 179.4 metres. Use **C** or the gold Crown label on the map to get there. **Space** jumps and **Left Shift** sprints.
-
-The castle uses custom Blender stonework, tracery, ornaments and lamps. Scanned fir trunks, ferns, and rocks fill the hills. The village uses weathered beams, slate roofs and plaster walls. The two fixed lighting states remain available through **N** or the Esc menu.
-
-## Art review
-
-| Key | View | Check |
+| Map destination | Capture names | Check at walking height |
 | --- | --- | --- |
-| V | [High Wynd at sunrise](views/HighWynd-v091.jpg), [moonlight](views/HighWyndNight-v091.jpg) and [the inn](views/MoonInn.png) | Walk through the arch. Turn right at the far steps and double back up the stairs. Check the view from the bridge. |
-| C | [Crown at night](views/CrownNight.png) and [gallery at sunrise](views/Gallery.png) | Walk around all four turrets. Check parapet height, rain on the paving and visibility of the roofs below. |
-| F | [Fir Wood](views/Forest.png) and [moonlit wood](views/ForestNight.png) | Walk uphill past the nearest trunks. Look for flat branch edges or distant foliage changing abruptly. |
-| T | [Vesper Close by night](views/OldTown.png) and [sunrise](views/Vesper.png) | Walk under the rose window toward the [chapter house](views/ChapterHouse.png). Check sight lines, stalls and thresholds. |
-| B | [Stair overlook](views/Overlook.png) and [descent](views/Steps.png) | Follow the stair down, then look back toward the [citadel](views/Citadel.png). |
-| G | [South road](views/Arrival.png) and [gate](views/Portal.png) | Approach the gatehouse and inspect stone mouldings, window tracery and lantern cages. |
+| Market Bridge | [`Market`](views/ValeMarket.jpg), [`Moon`](views/ValeMoon.jpg) | Look upstream. Check the mill wheel on the left, the river channel below the pointed arch and separation between the forked keep and three cathedral spires. |
+| High Wynd | [`Wynd`](views/ValeWynd.jpg), `Tenement`, `Door`, [`Gallery`](views/ValeGallery.jpg) | Look above the enclosed passage for the keep. Turn toward the inn and inspect the ironwork, timber grain, shutters and stone at arm's length. |
+| Crown | `Stair`, [`Crown`](views/ValeCrown.jpg), [`Descent`](views/ValeDescent.jpg) | Walk down beside the four turrets. Inspect coping, foot clearance, skyline, mist and the lamps below. |
+| The Ledge | [`Ledge`](views/ValeLedge.jpg), `Spire`, `Gorge` | Approach from the firs. Check the rock opening, the depth of the drop and light passing through the spires. |
 
-## Performance on High Wynd
+### Continue around the region
 
-Each street test uses the same [360-frame night pan](architecture.md#checks-for-a-build) after 120 warm-up frames at 2560 x 1440 on an RTX 4060. The table test pans at player height looking down at the place setting. Each row reports one offscreen run with warm caches, sound and VSync disabled.
+- Select **High Arch**. Compare `Arch` and `ArchNight`. Check the approaches on both banks, then look back from [St Orra's west door](views/ValeSaint.jpg).
+- Select **Fir Wood**. Compare `Forest` with a moving view along the forest edge. Look for abrupt changes in tree density and branch opacity.
+- Select **Vesper Close**. Check `Close` and walk the descending lanes. Look for floating doorsteps, buried windows, repeated frontage details and vegetation crossing the pavement.
+- **M** opens the map. Compare `Chart` with the actual plots and road junctions. Try a bridge deck and an unmarked river point. Only the deck should accept a landing.
+- Check both weather transitions in **Esc**. Walk under the timber gallery in heavy rain, then leave cover and listen for the change in rain volume.
+
+### Check the second pass
+
+- Compare the ridge west of the keep in the [first build](views/FirstWestRidge.jpg) and [current build](views/ValeWestRidge.jpg). Both use the same ground coordinates and camera direction. The player stands at the new ground height. Check the shadows on the near hill, the gap between the tree lines and the distant peaks.
+- Follow [North Pass](views/ValeNorthPass.jpg) to inspect the silhouette of the firs. Walk the [southern cart track](views/ValeSouthCroft.jpg) to check the edge of the pasture.
+- Check the [western bridgehead](views/ValeWestMarket.jpg) and [Vesper Close](views/ValeClose.jpg). Pass the wheel mill on the [quay](views/ValeQuay.jpg) and compare it with the [earlier quay](views/FirstQuay.jpg).
+- Select **South Ford** to reach the [western bank](views/ValeShore.jpg). Walk forward until the first footstep breaks the surface. Point down at your feet and jump. Compare with the [five-second test clip](views/SouthFord.mp4). It uses the in-game camera and controls and has no soundtrack.
+
+### Review after changes
+
+Use the [walk test](architecture.md#targeted-checks) on each route in both directions, then walk along the edges of the affected lanes at regular speed. Review low-angle reflections, stair movement and distant detail transitions while moving. Compare the same camera pans on the same machine before adding more geometry or lights. The measurements in Earlier studies belong to the original map.
+
+### Map travel and jump checks
+
+The input checks at 1280 × 720 and 2560 × 1440 clicked all eight destination labels and confirmed each arrival. The grounded jump rose 81.6 cm on Market Bridge. The walker cleared the water at South Ford and landed with one splash. The next trip to Market Bridge cleared the water effects.
+
+The 1440p offscreen benchmark after the control changes measured 10.53 ms at High Wynd, 11.93 ms on Market Bridge and 11.24 ms at the Crown on average. The corresponding 95th percentiles were 15.52, 18.69 and 14.17 ms. Check Market Bridge against the 16.67 ms target for 60 FPS before adding more lighting cost.
+
+### Second pass results
+
+Both walking runs passed all 274 segments. The 39 camera checks passed along with map travel, jump, settings, weather and lighting. At the ford, the walker entered the stream, waded and landed with a splash. The bridge stayed dry.
+
+At 2560 by 1440 on the same RTX 4060, the denser landscape and longer sightlines increased mean frame times by 1.87 to 3.47 ms compared with the first build. The second pass placed 144,061 instances across 70 shared mesh types with none missing. World assembly took 1.67 seconds after engine startup. The trade pass grouped supplies at doorways, on the quay and off the roadside. The map has 315 reserved plots.
+
+| View | Mean frame time | 95th percentile | 99th percentile |
+| --- | ---: | ---: | ---: |
+| High Wynd at night | 10.45 ms | 15.45 ms | 16.09 ms |
+| Market Bridge at sunrise | 11.77 ms | 18.49 ms | 19.06 ms |
+| Crown at night | 11.23 ms | 14.23 ms | 14.94 ms |
+
+This was one offscreen run of `.\Play.cmd bench 1440p` with DirectX 12. Each camera warmed up for 120 frames and turned through 360 degrees for 360 measured intervals. Market Bridge was the most expensive view. Its 95th percentile exceeded the 16.67 ms budget for a steady 60 FPS. The numbers exclude display presentation.
+
+### First Greywater Vale build
+
+The automated walker reached all 274 route segments in each direction, covering 11.98 km per pass. This checks the centres of the paths. Disconnected runs start separately. The 26 camera landings and checks for map travel, jumping, weather, lighting and saved settings passed. The world loaded all 60 shared mesh types and placed 69,582 instances.
+
+The following numbers come from one offscreen run of `.\Play.cmd bench 1440p` with DirectX 12 on an RTX 4060. Each 360-degree turn used 120 warm-up frames and 360 timed intervals. The world took 1.27 seconds to assemble once the engine had started. Cold startup, shader preparation and display presentation are outside these measurements.
+
+| View | Mean frame time | 95th percentile | 99th percentile |
+| --- | ---: | ---: | ---: |
+| High Wynd at night | 7.87 ms | 12.14 ms | 12.46 ms |
+| Market Bridge at sunrise | 8.30 ms | 14.19 ms | 14.67 ms |
+| Crown at night | 9.36 ms | 12.14 ms | 12.73 ms |
+
+## Earlier studies
+
+### High Wynd in 0.9.1
+
+The unmarked house introduced an iron drawbolt, timber shutters and a single lamp. Detail studies cover the [doorway](views/YardDoor.jpg), [woodpile](views/YardWood.jpg), [wash stand](views/YardBench.jpg) and [supplies](views/YardStores.jpg).
+
+Compare [the old inn](views/InnEntrance.png) with [the house at night](views/YardEntrance.jpg) and [at sunrise](views/YardDay.jpg) from the same position. These review shots use a wider lens than the default player view. The [return view](views/YardReturn.jpg) shows the approach to the [shuttered window](views/YardWindow.jpg).
+
+### The Moon in 0.9
+
+The earlier inn had [planters](views/InnGarden.jpg), [carved doors](views/InnDoor.jpg), a [hanging crescent](views/InnSign.jpg) below the [upper bay](views/InnBay.jpg) and a [delivery corner](views/InnStores.jpg) by the [leaded window](views/InnWindow.jpg).
+
+Compare the [0.8 frontage](views/InnFront-v08.jpg) and [0.9 frontage](views/InnFront.jpg). The [roof inspection](views/InnRoof.jpg) used a raised camera over the opposite terrace.
+
+### Inn table in 0.8
+
+The supper table is available as a separate asset. Compare the [old table](views/Table-v07.png) with the [new table](views/Table.png) from the same low camera. The [player view](views/TablePlay.png) uses normal eye height and field of view. The [fruit detail](views/Orchard.png) uses a closer lens.
+
+### High Wynd in 0.7
+
+Compare the [0.6 night view](views/HighWyndNight-v06.png) with the [0.7 view](views/HighWyndNight.png). The lighting study covered contact shadows near chairs, lantern highlights and standing water between paving stones.
+
+## Historical performance on High Wynd
+
+The original street test used a 360-frame night pan after 120 warm-up frames at 2560 x 1440 on an RTX 4060. The table test panned at player height looking down at the place setting. Each row reports one offscreen run with warm caches, sound and VSync disabled.
 
 | Build | Mean frame time | 95th percentile | 99th percentile | Map load | Engine initialization including map load |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -58,14 +109,6 @@ Each street test uses the same [360-frame night pan](architecture.md#checks-for-
 
 For the 0.9 comparison, we recorded fresh 0.8 results for both cameras before replacing the inn assets. The street pan took an extra 0.47 ms per frame on average. The pan facing the inn from across the lane took an extra 0.36 ms. The new exterior adds 4.75 MB to the Unreal assets on disk.
 
-The table test showed occasional long frames. A repeat run measured 6.21 ms on average and 49.99 ms at the 99th percentile. The street pan did not show that spike. Unreal's CSV profiler traced the long frames to waits on the render thread. With the simulation running in real time and a 100 fps cap, the table pan measured 10.00 ms on average, 10.08 ms at the 95th percentile and 10.12 ms at the 99th. This last run changed both timing settings for the test only. The game's defaults are unchanged.
+The table test showed occasional long frames. A repeat run measured 6.21 ms on average and 49.99 ms at the 99th percentile. The street pan did not show that spike. Unreal's CSV profiler traced the long frames to waits on the render thread. With the simulation running in real time and a 100 fps cap, the table pan measured 10.00 ms on average, 10.08 ms at the 95th percentile and 10.12 ms at the 99th. This last run changed both timing settings for the test only.
 
 The street changes in 0.7 cost 1.17 ms per frame on average in this view and added about 1.2 MB on disk. The table in 0.8 adds another 3.75 MB. Its street result is within 0.12 ms of 0.7. Map load includes about 11 ms to build the street geometry. First launch can take longer while Unreal prepares shaders. Frame times elsewhere on the estate can vary.
-
-## Further work
-
-- Vary the house fronts and road edges along the routes from the close to the canal. Add drains and areas of broken paving.
-- Test frame time, memory and foliage transitions during sustained play before increasing density.
-- Consider an exterior route to the Crown if the terrace should also be reachable on foot.
-
-The walk remains outdoors and free of objectives. Interiors, different regional moods and a continuously changing sky remain open choices.
