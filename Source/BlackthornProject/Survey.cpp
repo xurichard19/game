@@ -305,6 +305,11 @@ namespace Survey
                             }
                             else H=FMath::Lerp(double(C.Level),H,Fade(.6,Shoulder,C.Clear));
                         }
+                        // Keep the banks and low scrub below Market Bridge.
+                        // Ease the recess out beneath the kerbs and the last
+                        // two metres of flags where they meet the road bed.
+                        if(Low<=0. && FMath::Abs(Y-15.)<=37.)
+                            H=FMath::Min(H,9.90-.50*Fade(5.,3.,FMath::Abs(X+178.))*Fade(37.,35.,FMath::Abs(Y-15.)));
                         // Seat the ward's raised walk against the uphill side of
                         // the pack road. Leave a recess under the stone flight.
                         if(X>201 && X<221 && Y>=-190 && Y<=-168)

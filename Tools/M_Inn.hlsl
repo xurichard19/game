@@ -170,25 +170,18 @@ Spec=.29;
         Spec=.29+.16*damp-.12*mat-.21*colony;
     }
     if(flags) {
-        // Water settles in the hollows first. The drier crowns scatter
-        // skylight instead of carrying one unbroken mirror down a stair.
+        // Broad hollows collect a film of water. Keep the pores in the
+        // surface normal without cutting a sharp puddle edge around each one.
         float tide=.71*f.noise(p.xy*float2(.64,1.05)+.14*weather)+.29*f.noise(p.xy*.224+.031*m);
-        float fall=.67*tide+.33*weather+pore+.19*(1.-ao)-.22*growth.g;
-        // Cut a distinct meniscus round the shallow pools. Keep runoff out
-        // of vertical joints and attenuate the edge at grazing distance.
-        float lip=.04+.065*(1.-high);
-        float pool=smoothstep(.504-lip,.504+lip,fall)*smoothstep(.58,.94,abs(Parameters.TangentToWorld[2].z));
-        col*=.32-.204*pool;
+        float fall=.78*tide+.22*weather+.29*pore+.12*(1.-ao)-.16*growth.g;
+        float pool=smoothstep(.33,.69,fall)*smoothstep(.58,.94,abs(Parameters.TangentToWorld[2].z));
+        col*=lerp(.34,.18,pool);
         col=lerp(col,growth*float3(.24,.29,.14),moss*(.13+.49*(1.-ao)));
-        Spec=lerp(.26,.46,pool);
-        Rough=lerp(.465+.16*pore,.058+.076*weather,pool);
-        slope*=1.-.89*pool;
-        // The small sky reflection breaks into slivers on chipped wet
-        // crowns. Keep it visible where SSR loses the source at the horizon.
-        float3 ray=mul(Parameters.TangentToWorld,Eye);
-        float graze=1.-saturate(abs(ray.z)+dot(ray.xy,slope));
-        float glint=smoothstep(.525,.719,fall+.24*dot(ray.xy,relief));
-        Glow=float3(.112,.137,.151)*graze*graze*pool*glint*ao;
+        // Water reflects the actual sky, lamps and surrounding stone.
+        // Broaden distant highlights as the normal detail falls below a pixel.
+        Spec=lerp(.31,.27,pool);
+        Rough=lerp(.418+.095*pore,.102+.045*weather,pool)+.045*(1.-high);
+        slope*=1.-.81*pool;
     }
     if(id==27) {
         col=tint*(.44+.43*cut)*(.83+.31*weather);
