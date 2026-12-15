@@ -2,7 +2,7 @@
 
 First-person exploration game set in Greywater Vale, a deserted Scottish town.
 
-**Tech stack** · C++ · Unreal Engine 5.9 · Blender + Python · Procedural Mesh Component · Lumen · DirectX 12
+C++ · Unreal Engine 5.9 · Blender + Python · Procedural Mesh Component · Lumen · DirectX 12
 
 [Watch the walkthrough (14s)](docs/views/GreywaterWalk.mp4) · [Map](docs/views/ValeChart.jpg) · [Concept art](docs/design/README.md)
 
