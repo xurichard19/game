@@ -113,8 +113,10 @@ void ARoamController::InspectWynd()
         struct FShot {double X,Y,Pitch,Yaw; const TCHAR* Name;};
         constexpr FShot Views[]={
             {1.13,-.03,-3.,0.,TEXT("Bays")},
-            {2.92,-.46,-4.,-11.,TEXT("Inlay")},
-            {3.31,.73,-3.,29.,TEXT("Knives")},
+            {3.79,-1.25,-5.,-14.,TEXT("LongCase")},
+            {3.90,-.18,-6.,14.,TEXT("Compact")},
+            {3.92,1.28,23.,15.,TEXT("Knives")},
+            {3.91,1.01,-16.,16.,TEXT("Sidearm")},
             {1.64,.02,-13.,58.,TEXT("Console")},
             {2.17,.86,-10.,-77.,TEXT("Lockers")},
             {3.88,.07,-8.,180.,TEXT("Return")}

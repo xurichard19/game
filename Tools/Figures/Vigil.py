@@ -30,5 +30,6 @@ cam.data.dof.focus_distance=(cam.location-Vector((.186,-.571,1.245))).length
 cam.data.dof.aperture_fstop=4.5
 sc.cycles.samples=18
 sc.render.resolution_x=1600;sc.render.resolution_y=1000
-sc.render.filepath=str(Path.cwd()/'docs/design/characters/Vigil.png')
+filename='Vigil-v4.png' if 'Grin' in b.data.objects else 'Vigil.png'
+sc.render.filepath=str(Path.cwd()/'docs/design/characters'/filename)
 b.ops.render.render(write_still=True)

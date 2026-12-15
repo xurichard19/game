@@ -77,7 +77,20 @@ Walk up to a street door and face it. Press **E** when its name appears. Turn ba
 
 The smallest room, one door downhill from the inn, is a modern police locker room. Its oak leaf, hinge and street landing match the other nine entrances. The 4.98 by 5.34 m interior has independent fluorescent lighting, [personnel lockers](views/greywater/armory-lockers.jpg), a [duty desk](views/greywater/armory-desk.jpg) and a static display wall. The exterior remains medieval.
 
-To rebuild the armory, compile the editor module, build `M_Armory` and run the Blender exporter with `-- --vale ValeArmory ValeDisplay ValeLockers ValeConsole`. Import `ValeArmory,ValeCabinet,ValeDisplay,ValeLockers,ValeTransitCase,ValeConsole`. Run `.\Play.cmd armory 1440p` for the approach, entry and exit, matching day and night views, a timed pan and six close camera checks. Look for `WYND_ARMORY PASS` in `Saved/Logs/Valearmory.log`.
+#### Armory props
+
+In the Unreal Content Browser, open `Content/Workshop`. Each prop has a centred pivot and three detail levels. Drag it into a scene at unit scale. The cabinet, pegs and numbered labels stay in the room. The four static meshes share `M_Stores` and use local surface coordinates. They have no gameplay logic or skeletal rig.
+
+| Prop | Unreal mesh | Blender source |
+| --- | --- | --- |
+| [Knife](views/greywater/armory-knives.jpg) | `ValeKnife` | [ValeKnife.py](../Tools/ValeKnife.py) |
+| [SMG](views/greywater/armory-compact.jpg) | `ValeCompact` | [ValeCompact.py](../Tools/ValeCompact.py) |
+| [Suppressed pistol](views/greywater/armory-sidearm.jpg) | `ValeSidearm` | [ValeSidearm.py](../Tools/ValeSidearm.py) |
+| [AR](views/greywater/armory-long.jpg) | `ValeLongCase` | [ValeLongCase.py](../Tools/ValeLongCase.py) |
+
+To rebuild, compile the editor module and run `python Tools/WyndSources.py`. Build `M_Armory,M_Stores` and run the Blender exporter with `-- --vale ValeArmory ValeDisplay ValeLockers ValeConsole ValeKnife ValeCompact ValeSidearm ValeLongCase`. Import `ValeArmory,ValeCabinet,ValeDisplay,ValeLockers,ValeTransitCase,ValeConsole,ValeKnife,ValeCompact,ValeSidearm,ValeLongCase`. Run `.\Play.cmd armory 1440p` for entry and exit, matching day and night views, a timed pan and eight camera checks. Look for `WYND_ARMORY PASS` in `Saved/Logs/Valearmory.log`.
+
+#### Wynd construction
 
 `Burgh.cpp` registers a home at the same scaled jamb used to build its approach. Keep the active room above that jamb at 730 m, beyond the chart trace. Its local +X points inside. The entrance plane is X = 0 and the chimney wall is usually X = 6.6. Match the three door and casement positions in `ValeRooms.py` to `FWyndDoor::Jamb` and the window light in `WyndRooms.cpp`. The capsule walks on a continuous floor. The lights, furniture and simple collision boxes belong to the occupied room and are released together. House walking speed is capped at 2.65 m/s.
 

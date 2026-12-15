@@ -55,7 +55,9 @@ Seven Blender modules produce 46 meshes, including four objects from Poly Haven.
 | [ValeRemnants.py](../Tools/ValeRemnants.py) | `ValeWashTub`, `ValeHideFrame`, `ValeDryHerbs`, `ValeDryFish`, `ValeFlaxWheel`, `ValeGrainWeights`, `ValeNightLight` | The two lines hang from the underside of a joist. The tallow light mounts on a wall. |
 | [ValeGoods.py](../Tools/ValeGoods.py) | `ValePail`, `ValeHamper`, `ValeSeaChest`, `ValeOnion` | Recentered on the base with the source scale and mapped surfaces intact. |
 
-The Wynd police armory uses six original meshes. [ValeArmory.py](../Tools/ValeArmory.py) and [ValeDisplay.py](../Tools/ValeDisplay.py) share the door origin. [ValeLockers.py](../Tools/ValeLockers.py) supplies the five lockers and reusable transit case. [ValeConsole.py](../Tools/ValeConsole.py) supplies the desk and noticeboard. [M_Armory.hlsl](../Tools/M_Armory.hlsl) reuses the existing rock, plaster, plank and twill textures with BTK3 visibility. The collection on the wall is a single decorative mesh.
+The Wynd police armory uses ten original meshes. [ValeArmory.py](../Tools/ValeArmory.py) and [ValeDisplay.py](../Tools/ValeDisplay.py) share the door origin. [ValeLockers.py](../Tools/ValeLockers.py) supplies the five lockers and reusable transit case. [ValeConsole.py](../Tools/ValeConsole.py) supplies the desk, chair and noticeboard.
+
+The [four reusable display props](architecture.md#armory-props) use [M_Stores.hlsl](../Tools/M_Stores.hlsl) with ambientCG’s [Metal 009](https://ambientcg.com/view?id=Metal009) brushed metal maps. The cabinet and the props share Rob Tuytel’s [Metal Plate 02](https://polyhaven.com/a/metal_plate_02). [M_Armory.hlsl](../Tools/M_Armory.hlsl) uses Dimitrios Savva’s [Smooth Concrete Floor](https://polyhaven.com/a/smooth_concrete_floor) alongside the existing rock, plaster, plank and twill textures. All three new sets are [CC0](https://creativecommons.org/publicdomain/zero/1.0/). [WyndSources.py](../Tools/WyndSources.py) verifies the downloads. The nine 2K texture packages live under `Content/Scans`.
 
 The [wooden bucket](https://polyhaven.com/a/wooden_bucket_01), [wicker basket](https://polyhaven.com/a/wicker_basket_01), [wooden crate](https://polyhaven.com/a/wooden_crate_02), [yellow onion](https://polyhaven.com/a/yellow_onion) and plank maps are [CC0 from Poly Haven](https://polyhaven.com/license). The bucket and crate retain the original open edges at the ends of fittings and inset panels. Materials use the 1K glTF diffuse, OpenGL normal and packed occlusion, roughness and metal maps. The separate plank scan uses 2K and DirectX normals.
 
@@ -139,6 +141,17 @@ Each model folder contains a `.gltf` scene, a `.bin` mesh buffer and a `textures
 ## Greywater character studies
 
 ### Current sculpt review
+
+[Figures-v4.blend](design/characters/Figures-v4.blend) keeps the angel's mouth relaxed in both poses. The resting figure has closed eyes. The pursuit figure has open marble eyes with glossy black tears flowing from the lower lids. The full poses appear in [Angels](design/characters/Angels-v4.png). The facial detail is visible in [Lament](design/characters/Lament-v4.png) and [Vigil](design/characters/Vigil-v4.png). The standing Watchman remains neutral. Compare the [original expression](design/characters/Neutral-Wynd.png) with the [grin](design/characters/Grin-v4.png) and [doorway view](design/characters/Wynd-v4.png). The grin uses the existing head, deformed lips and eyelids, individual teeth and adjusted facial hair. Both new expressions are static.
+
+To regenerate this version and the low-light portrait from the project root, run the following in PowerShell.
+
+~~~powershell
+& "$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup --python-exit-code 1 -P Tools/Figures/Effigies.py -- --expressions
+& "$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe" -b docs/design/characters/Figures-v4.blend --python-exit-code 1 -P Tools/Figures/Vigil.py
+~~~
+
+### Third study
 
 Open [Figures-v3.blend](design/characters/Figures-v3.blend) in Blender 5.3. The [lineup](design/characters/Figures-v3.png) is the default camera. The two angels and two Watchman poses are independent collections. The doorway pose is off to the right. Select a camera in the Outliner and press Ctrl + Numpad 0 to use it. The source scene includes both concept sheets as packed textures. The Watchman uses the colour portrait, while the marble heads use luminance masks for relief and shading.
 

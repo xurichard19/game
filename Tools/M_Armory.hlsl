@@ -29,15 +29,25 @@ if(id==73 || id==75)
     Rough=.25;
     return .075*tint;
 }
-if(id==79 || id==80)
+if(id==80)
 {
-    // Dirt collects at the skirting. Mid-height paint is worn through
-    // in small patches, with a duller, abraded finish underfoot.
-    float floorWeight=id==80?1.:0.;
-    float age=id==80?.56:1.-smoothstep(.015,.46,uv.y+.147*scuff.x+.068*flake.y);
+    // Use the scan's relative brightness to keep the concrete cool grey.
+    float2 tile=uv*.43;
+    float3 aggregate=FloorColor.SampleGrad(RockColorSampler,tile,.43*dx,.43*dy).rgb;
+    float3 wear=FloorARM.SampleGrad(RockNormalSampler,tile,.43*dx,.43*dy).rgb;
+    float2 finishSlope=FloorNormal.SampleGrad(RockNormalSampler,tile,.43*dx,.43*dy).rg*2.-1.;
+    float grey=dot(aggregate,float3(.35,.53,.12));
+    tint*=clamp(.21+grey*13.,.19,1.29)*lerp(.65,1.,wear.r);
+    Occlusion*=wear.r;
+    slope+=finishSlope*.48;
+    Rough=clamp(wear.g*.69+.035*scuff.x,.36,.77);
+}
+else if(id==79)
+{
+    float age=1.-smoothstep(.015,.46,uv.y+.147*scuff.x+.068*flake.y);
     tint*=clamp(.41+.48*mottling+.23*dirt,.36,1.15)*lerp(1.,float3(.59,.52,.38),age*(1.-dirt*.77));
-    slope+=flake*(.39-.2*floorWeight)+scuff*(.24+.09*floorWeight);
-    Rough=clamp(.76+.08*wash-.15*dirt-.19*floorWeight,.36,.91);
+    slope+=flake*.39+scuff*.24;
+    Rough=clamp(.76+.08*wash-.15*dirt,.36,.91);
 }
 else if(id==81)
 {
@@ -60,12 +70,19 @@ else if(id==70 || id==71 || id==76)
     // Powder coat, blued steel and oxidised perforated sheet. Break up
     // the highlights with brushed scoring and fine scattered pits.
     float scratch=sin(uv.y*4820.+1.3*sin(uv.y*194.))*fine;
-    float abrasion=smoothstep(.30,.56,abs(scuff.x)+abs(flake.y)*.37);
+    float2 panel=uv*.67+float2(.32,.191);
+    float3 worn=PatinaARM.SampleGrad(RockNormalSampler,panel,dx*.67,dy*.67).rgb;
+    float3 patina=PatinaColor.SampleGrad(RockColorSampler,panel,dx*.67,dy*.67).rgb;
+    float2 grain=PatinaNormal.SampleGrad(RockNormalSampler,panel,dx*.67,dy*.67).rg*2.-1.;
+    float abrasion=smoothstep(.26,.86,worn.g+abs(grain.x)*.65);
     Metal=id==71?.58:.075;
     Spec=id==71?.28:.15;
     Rough=clamp((id==71?.41:.52)+.105*dust+.13*(1.-dirt)+.05*scratch-.12*abrasion,.28,.82);
-    tint*=clamp(.61+.24*dirt+.23*mottling+.07*dust,.38,1.12);
-    tint=lerp(tint,float3(.24,.225,.202),abrasion*.17);
+    tint*=clamp(.59+.14*dirt+.13*mottling+.06*dust+patina.g*1.67,.44,1.19);
+    tint=lerp(tint,patina,abrasion*.28);
+    Rough=clamp(Rough+.13*(worn.g-.33),.27,.85);
+    Occlusion*=.65+.35*worn.r;
+    slope+=grain*.27;
     if(id==70 && Paint.b>Paint.r*1.5)
     {
         // The dark enamel on the wall sign has weathered to a matte finish.

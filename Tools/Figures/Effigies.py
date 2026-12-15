@@ -1,7 +1,7 @@
 """Greywater sculpt studies, revision III. Run from the project root in Blender."""
 import sys
 from pathlib import Path
-from math import sin, cos, pi, exp, sqrt
+from math import sin, cos, pi, exp, sqrt, tanh
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import Characters as c
 import Refine as study
@@ -183,17 +183,22 @@ def sleeves(v,g,s,rage):
     fall=grid('Mantle cascade',rows[::-1],stone);fall.modifiers.new('Stone thickness','SOLIDIFY').thickness=.004
 
 
-def carve_head(v,g,rage,test=False):
+def carve_head(v,g,rage,test=False,weeping=False):
+    pursuit=rage
+    if weeping:
+        # Use exactly the same eyelids, cheek and mouth sculpt as Benediction.
+        rage=False
     if test:
         c.locks=lambda parent,male:None
     else:
         from Tresses import tresses
-        c.locks=lambda parent,male:tresses(parent,rage)
+        c.locks=lambda parent,male:tresses(parent,pursuit)
     # Extend the warped mouth with a sculpted lip and recessed lining.
-    study.face(v,g,False,rage,(0,-.31 if rage else 0,1.335 if rage else 1.511))
+    study.face(v,g,False,rage,(0,-.31 if pursuit else 0,1.335 if pursuit else 1.511),open_eyes=weeping)
     head=next(a for a in c.col.objects if a.name.startswith('Visage'))
     parent=head.parent
     parent.rotation_euler=(.005,-.038,-.059) if rage else (.195,.287,.213)
+    if weeping:parent.rotation_euler=(.068,-.047,.032)
     for a in list(c.col.objects):
         if a.name.startswith(('Incisor','Eye','Palate')):b.data.objects.remove(a,do_unlink=True)
     head.modifiers[0].levels=2
@@ -210,7 +215,7 @@ def carve_head(v,g,rage,test=False):
         def ridge(center,w):return exp(-((z-center)/w)**2)
         def width(cx,w):return exp(-((a-cx)/w)**2)
         if not rage:
-            # Flatter closed lids, classical nose, fuller lips, tapered jaw.
+            # Keep the nose, lips and jaw identical for both expressions.
             pt.co.y+=q*(-.0025*ridge(-.004,.008)*width(.028,.012)
                          -.0028*ridge(.016+.003*sin(70*a),.005)*width(.029,.019)
                          -.0043*ridge(-.022,.031)*width(.0,.008)
@@ -221,6 +226,10 @@ def carve_head(v,g,rage,test=False):
             pt.co.z+=q*(.0006*width(.02,.006)*ridge(-.06,.009)-.003*ridge(-.099,.012))
             pt.co.x*=1-.083*q*ridge(-.068,.026)
             att.data[pt.index].value=.41*q*clip((.066-a)*70)*clip((z+.104)*60)*clip((.075-z)*60)
+            if weeping and -.014<z<.018 and abs(a-.029)<.022:
+                weight=q*exp(-((a-.029)/.014)**4)*ridge(.003,.008)
+                pt.co.z+=.0025*weight*(.5+.5*tanh((z+.001)/.0012))
+                att.data[pt.index].value*=1-.9*weight
         else:
             # Sharpen the orbital rim and lift the inner brow in grief.
             pt.co.y+=q*(.003*ridge(.004,.01)*width(.031,.018)
@@ -295,6 +304,9 @@ def carve_head(v,g,rage,test=False):
         if rage:
             o=c.ball('Blind eye',(side*.0286,-.1018,.001),(.0156,.0142,.0137),stone,parent)
             c.ball('Carved glint',(side*.0286,-.1161,.001),(.00135,.00095,.00135),stone,parent)
+        elif weeping:
+            eye=c.ball('Open marble eye',(side*.02885,-.1129,0),(.0154,.015,.0146),stone,parent)
+            eye.modifiers.new('Polished marble','SUBSURF').levels=1
         else:
             eyelid(side)
             c.ball('Closed lid',(side*.0288,-.112,-.002),(.016,.014,.011),stone,parent)
@@ -332,7 +344,7 @@ def carve_head(v,g,rage,test=False):
                         t=p.co[k];p.co[k]=np.sign(t)*abs(t)**.63
                 tooth.rotation_euler.y=.028*i
     # Place the neck independently of the tipped head so it enters the tunic.
-    h=.163 if rage else 0
+    h=.163 if pursuit else 0
     rows=[]
     for z,w,r,y in study.smooth([(1.27,.091,.068,-.013),(1.32,.069,.064,-.018),
                     (1.36,.05,.052,-.028),(1.413,.048,.056,-.031),(1.468,.054,.055,-.034)],10):
@@ -344,11 +356,14 @@ def carve_head(v,g,rage,test=False):
     grid('Throat',rows,stone)
     return parent
 
-def angel(rage,quick=False):
+def angel(rage,quick=False,weeping=False):
     from Vestments import vestments
     c.start('II   Lament' if rage else 'I   Benediction',.15 if rage else -1.31)
     v,g=c.form(False)
-    carve_head(v,g,rage)
+    parent=carve_head(v,g,rage,weeping=weeping)
+    if weeping:
+        from Teardrops import tears
+        tears(parent)
     vestments(rage)
     for s in (-1,1):
         foot=v.copy();foot[:,0]-=s*.062;foot[:,1]-=.018 if s<0 else -.052
@@ -525,10 +540,31 @@ def watch(peek):
             a.data.bevel_resolution=0;a.data.resolution_u=1
 
 
-def presentation():
+def expression_seams():
+    # The neutral head has a longer neck base than the old Lament. Tuck the
+    # extra rings into the separate neck without changing the cheeks or jaw.
+    for group in sc.collection.children:
+        for ob in group.objects:
+            if 'Watchman' not in group.name and ob.name.startswith('Visage'):
+                for p in ob.data.vertices:
+                    w=clip((-p.co.z-.114)/.034)
+                    p.co.z+=.031*w
+                    p.co.y+=.017*w
+            if 'Wynd' in group.name and ob.name.startswith('Crooked sleeve'):
+                for p in ob.data.vertices:
+                    p.co.z-=.034*clip((p.co.z-1.246)/.065)
+            if 'Wynd' in group.name and ob.name.startswith('Kirtle'):
+                for p in ob.data.vertices:
+                    p.co.z-=.032*clip((p.co.z-1.284)/.07)
+
+def presentation(expressions=False):
     marble()
-    angel(False);angel(True)
+    angel(False);angel(True,weeping=expressions)
     watch(False);watch(True)
+    if expressions:
+        from Grin import grin
+        grin()
+        expression_seams()
     cam=studio(False)
     c.light((3.48,-1.12,2.26),42,.97,(1,.78,.59))
     c.light((4.07,1.48,2.35),113,1.29,(.66,.78,1))
@@ -546,15 +582,19 @@ def presentation():
         if persp:
             camera.data.type='PERSP';camera.data.lens=w
         hero.append((name,camera,px,h))
-    shot('Figures-v3',(.4,-8,1.69),(-.114,-.08,.875),3.93,2400,1266)
+    shot('Figures-v4' if expressions else 'Figures-v3',(.4,-8,1.69),(-.114,-.08,.875),3.93,2400,1266)
     shot('Angels',(-.515,-5.53,1.21),(-.561,-.175,.867),60,2220,1380,True)
     shot('Benediction',(-1.116,-1.34,1.46),(-1.31,-.088,1.473),116,1050,1120,True)
-    shot('Lament',(.298,-1.797,1.257),(.197,-.518,1.22),104,1050,1120,True)
+    if expressions:
+        shot('Lament',(.285,-1.797,1.25),(.197,-.518,1.257),112,1050,1120,True)
+        shot('Grin',(3.47,-2.06,1.563),(3.695,-.126,1.557),182,1050,1120,True)
+    else:
+        shot('Lament',(.298,-1.797,1.257),(.197,-.518,1.22),104,1050,1120,True)
     shot('Watchman-v3',(1.079,-1.51,1.58),(1.36,-.075,1.566),108,988,1088,True)
     shot('Wynd-v3',(3.376,-2.6,1.372),(3.73,-.11,1.399),103,960,1024,True)
     sc.camera=cam
     sc.render.resolution_x=hero[0][2];sc.render.resolution_y=hero[0][3]
-    sc.render.filepath='//Figures-v3.png'
+    sc.render.filepath='//'+cam.name+'.png'
     b.ops.object.select_all(action='DESELECT')
     for screen in b.data.screens:
         for area in screen.areas:
@@ -562,16 +602,19 @@ def presentation():
                 sp=area.spaces.active;sp.region_3d.view_perspective='CAMERA'
                 sp.overlay.show_overlays=False;sp.shading.color_type='MATERIAL'
                 sp.shading.show_cavity=True;sp.shading.cavity_type='BOTH'
-    b.ops.wm.save_as_mainfile(filepath=str(out/'Figures-v3.blend'),compress=True)
+    b.ops.wm.save_as_mainfile(filepath=str(out/(cam.name+'.blend')),compress=True)
     for name,camera,w,h in hero:
         sc.camera=camera
         if name=='Angels':
             for group in sc.collection.children:
                 if 'Watchman' in group.name:group.hide_render=True
-        if name=='Watchman-v3':
+        if name in ('Grin','Watchman-v3'):
             for group in sc.collection.children:group.hide_render='Watchman' not in group.name
+        if expressions:
+            if name in ('Watchman-v3','Benediction'):continue
+            if name!='Figures-v4':name=name.removesuffix('-v3')+'-v4'
         render(camera,out/(name+'.png'),w,h)
 if __name__=='__main__':
     if '--preview' in sys.argv:preview()
-    else:presentation()
+    else:presentation('--expressions' in sys.argv)
 

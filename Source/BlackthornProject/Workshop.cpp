@@ -47,7 +47,9 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
             if(Mesh->GetMaterial(Slot)==StoneMaterial->Parent)
                 Parts->SetMaterial(Slot,StoneMaterial);
         const auto* Surface=Mesh->GetMaterial(0);
-        if(Surface && (Surface->GetFName()==TEXT("M_Bothy") || Surface->GetFName()==TEXT("M_Armory")))
+        const bool Stores=Surface && Surface->GetFName()==TEXT("M_Stores");
+        if(Stores) Parts->InstancingRandomSeed=97513;
+        if(Surface && (Stores || Surface->GetFName()==TEXT("M_Bothy") || Surface->GetFName()==TEXT("M_Armory")))
             Parts->SetCullDistances(1100,1500);
         if(Name.StartsWith(TEXT("Pine")) || Name==TEXT("ValeFaceDyeLine") || Name==TEXT("ValeFaceHouseLine"))
         {
@@ -221,7 +223,8 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         Desc.CreateTriangle(Groups[Slot],MakeArrayView(Instances));
     }
     const FName FinishName=Mesh->GetStaticMaterials()[0].MaterialSlotName;
-    const bool Home=FinishName==TEXT("M_Bothy") || FinishName==TEXT("M_Armory");
+    const bool Stores=FinishName==TEXT("M_Stores");
+    const bool Home=FinishName==TEXT("M_Bothy") || FinishName==TEXT("M_Armory") || Stores;
     if(HasFinish && (Home || Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeFace")) ||
                     Name.StartsWith(TEXT("ValeOrra")) || Name==TEXT("ValeGallery") || Name==TEXT("MoonInn")))
     {
@@ -267,6 +270,7 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         if(HasFinish && I>0)
         {
             Src.ScreenSize.Default=Home?(I==1?.098f:.036f):(I==1?.46f:.16f);
+            if(Stores) Src.ScreenSize.Default=I==1?.063f:.022f;
             if(Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValePave")))
                 Src.ReductionSettings.PercentTriangles=I==1?.32f:.085f;
         }

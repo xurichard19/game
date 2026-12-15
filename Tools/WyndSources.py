@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from urllib.request import Request, urlopen
 import wave
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1] / "Saved/Dev/WyndSources"
 GOODS = {"ValePail": "wooden_bucket_01", "ValeHamper": "wicker_basket_01",
@@ -21,7 +22,32 @@ def download(url, path):
     return path
 
 
+def armory():
+    ROOT.mkdir(parents=True, exist_ok=True)
+    # Keep only the three maps used by the material. The archive also
+    # contains files for other DCCs, which aren't part of the build.
+    archive=download("https://ambientcg.com/get?file=Metal009_2K-JPG.zip", ROOT/"Metal009_2K-JPG.zip")
+    if hashlib.sha256(archive.read_bytes()).hexdigest()!="6f79f53d5073e65707c5765316fa9257f4604e1790093be5a51ed8226761a7f0":
+        raise ValueError("Unexpected Metal009 archive")
+    with ZipFile(archive) as pack:
+        for key in ("Color","NormalDX","Roughness"):
+            (ROOT/("Steel_"+key+".jpg")).write_bytes(pack.read("Metal009_2K-JPG_"+key+".jpg"))
+    for name in ("smooth_concrete_floor","metal_plate_02"):
+        manifest=download("https://api.polyhaven.com/files/"+name, ROOT/(name+".json"))
+        info=json.loads(manifest.read_bytes())
+        for key in ("Diffuse","nor_dx","arm"):
+            entry=info[key]["2k"]["jpg"]
+            url=entry["url"]
+            if not url.startswith("https://dl.polyhaven.org/file/ph-assets/"):
+                raise ValueError(url)
+            path=download(url,ROOT/Path(url).name)
+            if hashlib.md5(path.read_bytes()).hexdigest()!=entry["md5"]:
+                raise ValueError(path)
+            print(path.name)
+
+
 def stage():
+    armory()
     (ROOT/"textures").mkdir(parents=True, exist_ok=True)
     for name in [*GOODS.values(), "wood_planks"]:
         manifest = download("https://api.polyhaven.com/files/"+name,

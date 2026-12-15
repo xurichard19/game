@@ -142,7 +142,7 @@ def groom(parent):
     lines('Hair fibres',fine,.000215,c.hair,parent)
     lines('Silver strands',grey,.00017,c.grey,parent)
 original_head=c.head
-def face(v,g,male,rage,pos):
+def face(v,g,male,rage,pos,open_eyes=False):
     original_head(v,g,male,rage,pos)
     o=next(a for a in c.col.objects if a.name.startswith('Visage'))
     if male:
@@ -172,7 +172,7 @@ def face(v,g,male,rage,pos):
             p.co.y+=q*(.005*exp(-((abs(x)-.048)/.014)**2-((z+.032)/.018)**2)
                        -.004*exp(-((abs(x)-.031)/.026)**2-((z-.019-.24*(.042-abs(x)))/.011)**2))
             p.co.x*=1-.086*q*exp(-((z+.077)/.046)**2)
-        else:
+        elif not open_eyes:
             p.co.z-=.0067*q*exp(-((z-.004)/.006)**2-((abs(x)-.029)/.016)**4)
     for l in o.data.loops:
         x,y,z=o.data.vertices[l.vertex_index].co

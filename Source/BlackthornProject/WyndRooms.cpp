@@ -313,6 +313,19 @@ namespace Wynd
             // Keep the swing of the oak door and the centre aisle clear.
             for(const TCHAR* Mesh:{TEXT("ValeArmory"),TEXT("ValeCabinet"),TEXT("ValeDisplay")})
                 Kit.Add(Mesh,{0,0,0});
+            // Each prop has a local pivot and its own mesh. All brackets,
+            // property labels and backing plates stay with ValeDisplay.
+            for(int I=0;I<3;I++)
+            {
+                const double Height=2.056-I*.498;
+                Kit.Add(TEXT("ValeLongCase"),{4.598,-1.492,Height});
+                Kit.Add(TEXT("ValeCompact"),{4.598,0.,Height});
+            }
+            for(int I=0;I<2;I++)
+                for(double Y:{1.17,1.814})
+                    Kit.Add(TEXT("ValeSidearm"),{4.606,Y,1.035+I*.398});
+            for(int I=0;I<6;I++)
+                Kit.Add(TEXT("ValeKnife"),{4.618,1.492+(I-2.5)*.201,1.984});
             Block({4.70,0,0},{.66,5.28,2.93});
             Kit.Add(TEXT("ValeLockers"),{2.84,-2.62,0},-90.);
             Block({2.84,-2.317,0},{3.04,.606,2.46});
@@ -432,14 +445,15 @@ void AGroundsMode::PrepareWynd(FVector Where)
     if(Range>FMath::Square(112.*Survey::WorldScale)) { WyndAssets.Reset(); return; }
     if(WyndAssets || Range>FMath::Square(78.*Survey::WorldScale)) return;
     TArray<FSoftObjectPath> Paths;
-    for(const TCHAR* Key:{TEXT("Bothy"),TEXT("Armory"),TEXT("WyndFlame"),TEXT("ValePail"),TEXT("ValeSeaChest"),
+    for(const TCHAR* Key:{TEXT("Bothy"),TEXT("Armory"),TEXT("Stores"),TEXT("WyndFlame"),TEXT("ValePail"),TEXT("ValeSeaChest"),
                           TEXT("ValeOnion"),TEXT("ValeHamper")})
         Paths.Emplace(FString::Printf(TEXT("/Game/Materials/M_%s.M_%s"),Key,Key));
     for(const TCHAR* Key:{TEXT("RoomLeaf"),TEXT("RoomLeft"),TEXT("RoomMid"),TEXT("RoomRight"),
             TEXT("RoomStone"),TEXT("RoomLime"),TEXT("RoomFlags"),TEXT("RoomJoists"),TEXT("RoomOak"),
             TEXT("Hearth"),TEXT("HearthDress"),TEXT("Trestle"),TEXT("GarretStair"),TEXT("GarretDeck"),
             TEXT("GarretFront"),TEXT("Pail"),TEXT("Hamper"),TEXT("SeaChest"),TEXT("Onion"),
-            TEXT("Armory"),TEXT("Cabinet"),TEXT("Display"),TEXT("Lockers"),TEXT("Console"),TEXT("TransitCase")})
+            TEXT("Armory"),TEXT("Cabinet"),TEXT("Display"),TEXT("Lockers"),TEXT("Console"),TEXT("TransitCase"),
+            TEXT("Knife"),TEXT("Sidearm"),TEXT("Compact"),TEXT("LongCase")})
         Paths.Emplace(FString::Printf(TEXT("/Game/Workshop/Vale%s.Vale%s"),Key,Key));
     Paths.Emplace(TEXT("/Game/Audio/WyndFire.WyndFire"));
     WyndAssets=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));

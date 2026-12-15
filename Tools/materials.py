@@ -279,9 +279,19 @@ build("M_Bothy", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVert
                   "RockColor":obj,"RockNormal":obj,"LimeColor":obj,"LimeNormal":obj,"Twill":obj,
                   **{key:obj for key in scans if key.startswith(("Beam","Rubble","Strata")) and key!="RubbleHeight"}},
       finishes,tangent=True)
-build("M_Armory", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
-                   "LimeColor":obj,"LimeNormal":obj,"RockColor":obj,"RockNormal":obj,
-                   "BeamColor":obj,"BeamNormal":obj,"Twill":obj},finishes,tangent=True)
+if not os.getenv("BLACKTHORN_MATERIALS") or {"M_Armory","M_Stores"}.intersection(os.environ["BLACKTHORN_MATERIALS"].split(",")):
+    for tag,stem in (("Floor","smooth_concrete_floor"),("Patina","metal_plate_02")):
+        for suffix,key in (("diff","Color"),("nor_dx","Normal"),("arm","ARM")):
+            source(tag+key,wynd/(stem+"_"+suffix+"_2k.jpg"),suffix!="diff")
+    for key in ("Color","NormalDX","Roughness"):
+        source("Steel"+key,wynd/("Steel_"+key+".jpg"),key!="Color")
+    surfaces={"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
+              "PatinaColor":obj,"PatinaNormal":obj,"PatinaARM":obj}
+    build("M_Armory", {**surfaces,"FloorColor":obj,"FloorNormal":obj,"FloorARM":obj,
+                       "LimeColor":obj,"LimeNormal":obj,"RockColor":obj,"RockNormal":obj,
+                       "BeamColor":obj,"BeamNormal":obj,"Twill":obj},finishes,tangent=True)
+    build("M_Stores", {**surfaces,"SteelColor":obj,"SteelNormalDX":obj,"SteelRoughness":obj,
+                       "Batch":ue.MaterialExpressionPerInstanceRandom},finishes,tangent=True)
 build("M_WyndFlame", {"Paint":ue.MaterialExpressionVertexColor,"Alpha":ue.MaterialExpressionVertexColor},
       [("Density",kind.CMOT_FLOAT1,mp.MP_OPACITY)],unlit=True,code="Density=Alpha; return Paint.rgb*7.;")
 import sys

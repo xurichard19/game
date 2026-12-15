@@ -48,11 +48,11 @@ def tears(parent):
             t=j/19
             row=[]
             for i in range(91):
-                u=-.877+1.79*i/90
+                u=-.736+1.52*i/90
                 x=side*(29+19*u)
-                rim=4-.4*u+3*(1-u*u)
+                rim=1.03-.4*u+3.85*(1-u*u)
                 q=sin(pi*i/90)**.81
-                w=3.7+.8*sin(8*u+side)+.53*sin(14*u-2*side)+.25*sin(31*u)
+                w=5.45+.8*sin(8*u+side)+.53*sin(14*u-2*side)+.25*sin(31*u)
                 z=rim+q*(t*w-.68)
                 y=depth(x,z)+q*(.92*sin(pi*t)+.44*(1-t))-.12
                 row.append((x*.001,-y*.001,-z*.001))

@@ -237,11 +237,13 @@ if "--vale" in sys.argv:
     church=["ValeSanctuary","ValeRites","ValeSepulchre","ValeProcession"]
     wynd=["ValeRooms","ValeHearth","ValeHousehold","ValeTrades","ValeGarret","ValeRemnants","ValeGoods"]
     armory=["ValeArmory","ValeDisplay","ValeLockers","ValeConsole"]
+    stores=["ValeKnife","ValeSidearm","ValeCompact","ValeLongCase"]
     selection=sys.argv[sys.argv.index("--vale")+1:]
     for module in selection or ["ValeKeep","ValeCathedral","ValeHouses","ValeStreet","ValeBridges","ValeCrags","ValeYard","ValeIron","ValeTrade","ValeBanks",
-                                "ValeLanding","ValeWynd","ValeUnderwood",*church,*wynd,*armory]:
+                                "ValeLanding","ValeWynd","ValeUnderwood",*church,*wynd,*armory,*stores]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        finish="Armory" if module in armory else "Bothy" if module in wynd else "Orra" if module in church else "Inn"
+        finish=next((name for name,group in (("Armory",armory),("Stores",stores),("Bothy",wynd),
+                                             ("Orra",church)) if module in group),"Inn")
         for name,objects in import_module(module).build().items():
             assert name.startswith("Vale")
             export(name,objects,finish)
