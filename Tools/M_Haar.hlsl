@@ -24,13 +24,17 @@ float curl=Cloud.SampleLevel(CloudSampler,q,0).r;
 float detail=Cloud.SampleLevel(CloudSampler,q*2.63+TimeSec*.002,0).r;
 // Shape64 is monochrome. Most of its samples fall between .8 and .96.
 float wisp=smoothstep(.78,.99,.67*curl+.33*detail);
-float density=.28+.86*wisp*wisp;
+float density=.17+1.08*wisp*wisp;
 float nearFade=smoothstep(12.,68.,length(p-Observer*.01));
 // The upper layer breaks against the towers. Its lower fringe stays thin at
 // street level, where a dense slab would obscure the church doorway.
 float upper=smoothstep(64.,106.,Hub.z*.01);
 float lifted=smoothstep(9600.,15100.,Observer.z);
-float tau=mass*Paint.r*density*nearFade*lerp(.72,lerp(.22,1.38,lifted),upper);
-Density=1.-exp2(-tau*lerp(1.36,1.03,Moonlight));
+float tau=mass*Paint.r*density*nearFade*lerp(.85+.54*lifted,lerp(.22,1.21,lifted),upper);
+Density=1.-exp2(-tau*lerp(1.36,1.27,Moonlight));
 float light=.85+.18*wisp+.15*(eye.z+ray.z*mid);
-return lerp(float3(.242,.26,.262),float3(.057,.081,.09),Moonlight)*light;
+// Forward scattering gives a silver edge to backlit fog.
+float3 toLight=lerp(float3(.945,.151,.291),float3(-.807,.359,.469),Moonlight);
+float phase=saturate(dot(toLight,normalize(delta*extent)));
+float3 scatter=lerp(float3(.235,.273,.296),float3(.061,.10,.113),Moonlight);
+return scatter*light+lerp(float3(.168,.119,.072),float3(.044,.063,.067),Moonlight)*phase*phase*phase;

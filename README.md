@@ -4,7 +4,7 @@ Explore Greywater Vale, a deserted Scottish castle town built into both sides of
 
 ![Market Bridge and the upper wards](docs/views/ValeMarket.jpg)
 
-[Watch the 14-second walk](docs/views/GreywaterWalk.mp4) or [compare the four paintings with both builds](docs/design/Compare.html). The [interactive region map](docs/design/Greywater-Gothic.html) shows the original plan.
+[Watch the 14-second walk](docs/views/GreywaterWalk.mp4) or [compare fourteen views before and after the Gothic changes](docs/design/Compare.html). The gallery also includes the four original paintings. The [interactive region map](docs/design/Greywater-Gothic.html) shows the original plan.
 
 Follow the gold route on the [map](docs/views/ValeChart.jpg) west through [High Wynd](docs/views/ValeWynd.jpg). The old inn stands on the left below the covered gallery. Climb the hairpins to the keep and turn up the Crown Stair for [the view over the town](docs/views/ValeCrown.jpg). Continue north off the summit terrace and take the right fork at the saddle. The path curves under a rock overhang facing St Orra's. To go straight there, press **M**, choose **The Ledge** and switch to Day with **N** if needed.
 

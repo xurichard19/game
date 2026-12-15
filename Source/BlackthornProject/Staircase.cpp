@@ -28,7 +28,7 @@ namespace Masonry
         // below it on a switchback. The leading edges stay on the survey grade.
         double Setback(const Survey::FStreet& Street,V Node,V Out)
         {
-            double Cut=.65;
+            double Cut=0.;
             for(const auto& Other:Survey::Streets())
             {
                 if(&Street==&Other || !HasPaving(Other)) continue;
@@ -37,9 +37,13 @@ namespace Masonry
                 else if(Node.Equals(Other.B,.01)) Exit=Other.A;
                 else continue;
                 const double Cos=FMath::Clamp(Out|(Exit-Node).GetSafeNormal2D(),-1.,.98);
-                Cut=FMath::Max(Cut,Street.Half*FMath::Sqrt((1.+Cos)/(1.-Cos))+.08);
+                const double Offset=Street.Half*FMath::Sqrt((1.+Cos)/(1.-Cos));
+                // Carry the same stonework through a change of grade. At
+                // shallow turns a full landing left a broad strip of bare bed.
+                const bool Straight=Street.Type==Survey::Main && Other.Type==Street.Type && Cos<-.997;
+                Cut=FMath::Max(Cut,Straight?Offset+.026:FMath::Max(.65,Offset+.08));
             }
-            return Cut;
+            return Cut>0.?Cut:.65;
         }
 
         // Follow the actual triangles at the edge of each bed. On tight bends
@@ -273,21 +277,35 @@ namespace Masonry
         // Keep a single seamless collision plane under a whole flight. Its
         // visible treads overlap vertically at the risers but never in plan.
         Floor.Quad(A-W,B-W,B+W,A+W,Stone);
-        if(Flight)
+        const bool Wynd=Width>6. && A.X>=-86. && A.X< -47. && FMath::Abs(A.Y+191.)<2.;
+        if(Flight && Wynd)
+        {
+            // Alternate stone lengths within each seven-course section. The
+            // upper face of the last flag tucks just under the next landing.
+            const int Sections=FMath::Max(1,FMath::RoundToInt(N/7.));
+            const V Scale(Length/(4.*Sections),Width/6.5,D.Z/(1.12*Sections));
+            for(int I=0;I<Sections;++I)
+                Kit.Add(TEXT("ValeWyndSteps"),A+D*(double(I)/Sections)+Z*.016,Grade.Yaw,Scale);
+        }
+        else if(Flight)
         {
             for(int I=0;I<N;++I)
             {
-                V P=A+D*((I+.5)/N);
+                const V P=A+D*((I+.5)/N);
                 Kit.Add((I*43%17)<8?TEXT("ValeTreadA"):TEXT("ValeTreadB"),P,Grade.Yaw,
                     V(Length/(N*.42),Width/4.,1.));
             }
         }
-        else for(int I=0;I<N;++I)
+        else
         {
-            const V P=A+D*((I+.5)/N);
-            const FRotator Face=(I%3==1)?(-D).Rotation():Grade;
-            Kit.Slope((I*7%11)<5?TEXT("ValePaveA"):TEXT("ValePaveB"),P,Face,
-                V(D.Size()/(N*4.),Width/6.4,1.));
+            // Oversail the two narrow seams where the Wynd meets the stairs.
+            const V Lip=Wynd?D.GetSafeNormal()*.079:V::ZeroVector;
+            const V Unit=(D+Lip*2.)/N;
+            const V Scale(Unit.Size()*.25,Width/6.4,1.);
+            const FRotator Reverse=(-D).Rotation();
+            for(int I=0;I<N;++I)
+                Kit.Slope((I*7%11)<5?TEXT("ValePaveA"):TEXT("ValePaveB"),A-Lip+Unit*(I+.5),
+                    I%3==1?Reverse:Grade,Scale);
         }
         if(Border)
         {
@@ -301,6 +319,7 @@ namespace Masonry
         struct FApproach { V Left,Right; double Angle; };
         TMap<V,TArray<FApproach>> Junctions;
         FRandomStream Litter(37741);
+        FRandomStream Wash(2201);
         FRandomStream Wear(7631);
         for(const auto& Street:Survey::Streets())
         {
@@ -323,6 +342,30 @@ namespace Masonry
             if(UpperWalk(Street) && Slope<=.193) Flags(*this,First,Last,W);
             else Pave(First,Last,2.*Street.Half*WidthScale,Slope>.193);
             Landing(*this,B,Last,-W);
+            // The gutter meshes sit on the *paving* grade. The underlying
+            // terrain is recessed to clear the stones and would bury the leaves.
+            if((Street.Type==Survey::Main || Street.Type==Survey::LaneWay) && Slope<=.193)
+            {
+                const bool Wynd=A.X== -61. && A.Y== -191.;
+                const V Run=Last-First;
+                const double Span=Run.Size();
+                const double Width=W.Size();
+                const V Along=Run/Span;
+                for(double Side:{-1.,1.})
+                {
+                    // The inn's stone forecourt reaches deeper into the lane.
+                    const double Kerb=Wynd?(Side<0.?1.98:2.30):Width*.81;
+                    const FRotator Facing=(Side*Run).Rotation();
+                    const V Base=First+Right*(Side*Kerb)-Z*(Wynd?.021:.033);
+                    for(double U=Wynd?(Side<0.?1.5:2.62):Wash.FRandRange(1.8f,9.7f);
+                        U<Span-1.5; U+=Wynd?3.91:Wash.FRandRange(6.2f,14.7f))
+                    {
+                        const double Stretch=Wash.FRandRange(.65f,1.05f);
+                        Kit.Slope(Wash.FRand()<.5?TEXT("ValeGutterA"):TEXT("ValeGutterB"),
+                            Base+Along*U,Facing,V(Stretch,Width/3.25,Wash.FRandRange(.84f,1.4f)));
+                    }
+                }
+            }
             const V Soffit=Z*.126;
             Retain(Trim,First-W-Soffit,Last-W-Soffit);
             Retain(Trim,Last+W-Soffit,First+W-Soffit);

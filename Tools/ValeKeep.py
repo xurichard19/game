@@ -152,9 +152,9 @@ def summit(m, rng):
         x=mid+15.42*cos(angle)-15.42*sin(angle)
         y=15.42*sin(angle)+15.42*cos(angle)
         levels=[(28,3.5,1.32),(52,3.23,1.1),(55,3.,.99),(90.91,3.,.99),
-                (92.,3.3,1.12),(99.1,3.3,1.12),(100.6,2.61,.92),(104.,2.55,.87)]
+                (92.,3.3,1.12),(99.1,3.3,1.12)]
         course(m,x,y,[(z,a,a,c) for z,a,c in levels],RUBBLE)
-        for z,a in ((54.6,3.1),(78.,3.),(91.3,3.22),(98.,3.33),(103.65,2.6)):
+        for z,a in ((54.6,3.1),(78.,3.),(91.3,3.22),(98.,3.33)):
             course(m,x,y,[(z+h,a+b,a+b,.93+b*.42) for h,b in
                           ((0,-.09),(.23,.31),(.51,.31),(.78,-.09))],ASH)
         for side in circle(4):
@@ -167,16 +167,25 @@ def summit(m, rng):
                                               (45.2,.41),(51.3,.052)],ASH,8)
             lancet(m,3.3,0,93.54,.5,3.97)
             place(m,start,x,y,side)
-        # The two tallest faces make a severe fork. The recessed slate cap
-        # is crossed with lead rolls that converge at the stone finial.
-        cap=[(103.9,2.91),(104.25,3.03),(105.,2.61),(112.,1.04),(117.58,.09)]
+        # The last chamber flares out over the drum on stepped stone courses.
+        # Deep paired slots cast a single dark band under the bell of the roof.
+        course(m,x,y,[(z,r,r,r*.33) for z,r in (
+            (98.5,3.15),(99.7,3.95),(100.,4.18),(100.48,4.18),
+            (100.78,3.91),(105.94,3.91),(106.31,4.17),(106.77,4.17))],GNEISS)
+        for a in circle(4):
+            start=len(m.p)
+            for u in (-.95,.95):
+                m.tablet(3.92,u,101.14,.25,1.16,4.32,VOID,.08)
+            strip(m,3.95,0,100.87,.33,2.55,.35,ASH)
+            place(m,start,x,y,a)
+        cap=[(106.66,4.49),(107.28,4.52),(108.84,3.52),(117.,1.34),(125.58,.09)]
         course(m,x,y,[(z,r,r,r*.29) for z,r in cap],SLATES[0])
         for a in circle(4):
             m.tube([(x+r*cos(a)-.77*r*sin(a),y+r*sin(a)+.77*r*cos(a),z)
                     for z,r in cap],.104,LEAD,6)
-            m.turn(x+3.68*cos(a+pi/4),y+3.68*sin(a+pi/4),98.29,
-                   [(0,.52),(1.3,.41),(1.63,.52),(1.91,.43),(8.9,.019)],ASH,8)
-        m.turn(x,y,117.18,[(0,.18),(.2,.24),(.43,.18),(.82,.021)],LEAD,10)
+            m.turn(x+4.76*cos(a+pi/4),y+4.76*sin(a+pi/4),99.78,
+                   [(0,.46),(5.8,.4),(6.6,.59),(7.32,.45),(12.71,.019)],ASH,8)
+        m.turn(x,y,cap[-1][0]-.4,[(0,.18),(.2,.24),(.43,.18),(.82,.021)],LEAD,10)
 
 
 def finial(m, x, y, z):
@@ -472,6 +481,30 @@ def ashlar(m,rng):
         m.p[k:]=[(x,sign*y,z) for x,y,z in m.p[k:]]
 
 
+def gate_hanging(m, sign):
+    """Waterlogged wool suspended between the two narrow gate buttresses."""
+    y=sign*5.418
+    for side in (-1,1):
+        u=y+side*.843
+        m.tube([(-.53,u,20.11),(.33,u,20.74),(.33,u,21.06),(-.53,u,21.06)],
+               .081,IRON,7,axis=(0,1,0))
+    m.tube([(.33,y+u,20.86) for u in (-1.047,-.965,-.895,.895,.965,1.047)],
+           [.071,.149,.085,.085,.149,.071],SCALE,9)
+    # Give the cloth a real hem on either face. A deep split echoes the keep.
+    rng=Random(721+sign)
+    sections=[]
+    for i in range(19):
+        u=i/9.-1.
+        end=8.44+1.84*(1.-abs(u))**3+rng.uniform(-.29,.23)+.27*sign*u
+        folds=[]
+        for f in (0.,.07,.21,.44,.66,.84,.96,1.):
+            billow=.17*sin(2*pi*f+.4*sign)*f
+            x=.33+billow+(.03+.06*f)*sin(9.*u+f*sign*1.6)
+            folds.append((x,y+.633*u+.08*f*sin(7*f+sign),20.89+f*(end-20.89)))
+        sections.append(folds+[(x-.038,v,h) for x,v,h in reversed(folds)])
+    m.loft(sections,'36_88_34_32')
+
+
 def gate(m,rng):
     course(m,-5.68,0,[(-15,5.39,12.1,1.1),(-2,5.39,12.1,1.1),
                       (-.22,4.88,11.9,1.1),(25.,4.88,11.9,1.1)],HALL)
@@ -483,8 +516,9 @@ def gate(m,rng):
         gate_leaf(m,rng,sign)
         jamb(m,rng,sign)
         drum(m,rng,-4.73,sign*10.796,3.813,-15.,27.62,10.348)
-        for dz in (1.65,6.98,12.,17.91):
-            lancet(m,-.727 if dz<10. else -.8,sign*5.287,dz,.377,2.92,dz==12.)
+        gate_hanging(m,sign)
+        for dz in (1.65,6.98):
+            lancet(m,-.727,sign*5.287,dz,.377,2.92)
         for a in (4.575,6.261):
             k=len(m.p)
             projection(m,sign*a,-2.19,22.97,.377,.804)

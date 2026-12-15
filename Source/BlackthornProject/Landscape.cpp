@@ -46,40 +46,6 @@ namespace Masonry
             return V(FMath::Cos(Angle),FMath::Sin(Angle),0);
         }
 
-        // Follow the actual triangles from Valley.cpp, including the expanding
-        // pitch on the backdrop. Interpolating the unmeshed hill instead can put
-        // roots metres above a distant crest or suspend grass at a track edge.
-        double FloorAt(double A,double B,V* Normal)
-        {
-            auto Interval=[](double P,double& Low,double& High)
-            {
-                if(FMath::Abs(P)<=500.)
-                {
-                    Low=2.*FMath::FloorToDouble(P*.5);
-                    High=Low+2.;
-                    return;
-                }
-                const double D=FMath::FloorToDouble((FMath::Sqrt(1.+.045*(FMath::Abs(P)-500.))-1.)/.045);
-                Low=500.+2.*D+.045*D*D;
-                High=Low+2.+.045*(D+D+1.);
-                if(P<0.) {const double L=Low; Low=-High; High=-L;}
-            };
-            auto Vertex=[](double U,double W)
-            {
-                return Survey::Elevation(U,W)-.104*Survey::Path(U,W);
-            };
-            double A0,A1,B0,B1;
-            Interval(A,A0,A1);
-            Interval(B,B0,B1);
-            const double U=(A-A0)/(A1-A0),W=(B-B0)/(B1-B0);
-            const double H0=Vertex(A0,B0),H1=Vertex(A1,B1);
-            const double Middle=U>W?Vertex(A1,B0):Vertex(A0,B1);
-            const double Rise=U>W?Middle-H0:H1-Middle;
-            const double Run=U>W?H1-Middle:Middle-H0;
-            if(Normal) *Normal=V(-Rise/(A1-A0),-Run/(B1-B0),1.).GetSafeNormal();
-            return H0+Rise*U+Run*W;
-        }
-
         // A clump may straddle a sharp fold between triangles. Seat its outer
         // roots as well as the centre, or skip a drop too wide for this plant.
         bool Seat(V& Centre,const FMatrix& Frame,double Along,double Across,double Limit)
@@ -351,9 +317,10 @@ namespace Masonry
         {
             FWorkshop& Kit;
             GardenMask Site;
-            Flora Canopy{1620},Bracken{5021},Minerals{808},Crofts{4211},Fallow{7661};
+            Flora Canopy{1620},Bracken{5021},Minerals{808},Crofts{4211},Fallow{7661},Winds{10862};
             Batch Obstacles,FieldWalls,Thorns,Branches;
             Batch Litter[100],Sprays[100];
+            TArray<FTransform> Bent,FrondFans,Heather,Duff,Roots;
             int Trees=0,Ferns=0,Rocks=0,Tufts=0;
 
             Woodland(FWorkshop& InKit,const TArray<Survey::FTownPlot>& Plots)
@@ -403,7 +370,10 @@ namespace Masonry
                 const double Height=Size*Bracken.Range(.83,1.3);
                 const FName Plant=Sprouts[Bracken.Rng.RandRange(0,3)];
                 if(!Seat(P,Orientation,.36*Size,.36*Size,.08*Size)) return;
-                Kit.Slope(Plant,P,Orientation.Rotator(),V(Size,Size,Height));
+                // Broad crowns in established clumps, younger pinnae at the edges.
+                if(Size>1.1 && Winds.Unit()<.36)
+                    FrondFans.Emplace(Orientation.ToQuat(),P*100.,V(Size*.63,Size*.63,Height*.61));
+                else Kit.Models.FindOrAdd(Plant).Emplace(Orientation.ToQuat(),P*100.,V(Size,Size,Height));
                 ++Ferns;
             }
 
@@ -420,8 +390,11 @@ namespace Masonry
                     // The Wynd workshop tuft contains individually folded leaves,
                     // seed heads, flower stems and whorls of grass at arm's reach.
                     const auto Orientation=FRotationMatrix::MakeFromZX(Normal,Radial(Bracken.Unit()*Circle));
-                    Kit.Slope(TEXT("WyndTuft"),P-Z*.008,Orientation.Rotator(),
-                            V(1.1+Size,1.1+Size,Size*Bracken.Range(5.8,9.)));
+                    const double Height=Size*Bracken.Range(5.8,9.);
+                    const bool Ling=Heath>.31 && Winds.Unit()<.41;
+                    const V Scale=Ling?V(.48+Size,.48+Size,Height*.293):V(1.1+Size,1.1+Size,Height);
+                    static const FName Tuft(TEXT("WyndTuft"));
+                    (Ling?Heather:Kit.Models.FindOrAdd(Tuft)).Emplace(Orientation.ToQuat(),(P-Z*.008)*100.,Scale);
                     Tufts++;
                 }
                 else Bracken.Grass(Litter[Patch(P)],P,Normal,Size,Heath);
@@ -512,6 +485,7 @@ namespace Masonry
                     const double Shelter=Fade(.63,.98,Up.Z)*Fade(.08,.62,Survey::Canopy(P));
                     const double Tall=Canopy.Range(.54,1.09)+.29*Shelter+.19*Noise(P.X,P.Y,46.);
                     const double Spread=Tall*Canopy.Range(.88,1.24)+(Distant?.34:0.);
+                    V Base=P;
                     P.Z-=.21*Tall+.32*(1.-Up.Z);
                     Kit.Add(Conifers[Canopy.Rng.RandRange(0,3)],P,Canopy.Range(0.,360.),V(Spread,Spread,Tall));
                     ++Trees;
@@ -519,6 +493,14 @@ namespace Masonry
                     Obstacles.Rod(P-Z*.47,P+Z*(5.6*Tall),.23*Spread,.15*Spread,Bark,TreeBark,8);
                     const V Side=Radial(Bracken.Unit()*Circle);
                     const bool NearTrack=Survey::RoadDistance(P.X,P.Y)<12.;
+                    if(NearTrack && Up.Z>.89)
+                    {
+                        const auto Frame=FRotationMatrix::MakeFromZX(Up,Side);
+                        const double R=FMath::Clamp(Spread,.72,1.26);
+                        Base.Z-=.023;
+                        if(Seat(Base,Frame,.69*R,.69*R,.112))
+                            Roots.Emplace(Frame.ToQuat(),Base*100.,V(R,R,Tall));
+                    }
                     if(NearTrack || Bracken.Unit()<.50)
                         GroundCover(P+Side*Bracken.Range(.58,3.),NearTrack);
                     if(Fallow.Unit()<(NearTrack?.38:.11))
@@ -780,6 +762,93 @@ namespace Masonry
                 }
             }
 
+            // A single shared mesh carries a whole strip of wind-bent stems.
+            // Limit the width along steep shelves and bury the outer roots.
+            void Stand(V P,V Along,double Size,bool Shade)
+            {
+                if(!Site.Clear(P,.18)) return;
+                V N;
+                P.Z=FloorAt(P.X,P.Y,&N)-.014;
+                if(N.Z<.71) return;
+                const auto Frame=FRotationMatrix::MakeFromZX(N,Along);
+                const bool Frond=Shade && Winds.Unit()<.51;
+                const double Width=Size*Winds.Range(.81,1.18);
+                const double H=Size*Winds.Range(.59,.96);
+                if(!Frond && !Seat(P,Frame,.67*Width,.23*Size,.077*H)) return;
+                (Frond?FrondFans:Bent).Emplace(Frame.ToQuat(),P*100.,V(Width,Size,H));
+            }
+
+            void Underwood()
+            {
+                // Break up the mown shoulder. A grazed inner strip follows the
+                // wheel track, backed by taller fans in the hollows beyond it.
+                for(const auto& S:Survey::Streets())
+                {
+                    if(S.Type!=Survey::Cart && S.Type!=Survey::Trail &&
+                       !(S.Type==Survey::Ledge && S.A.Y>121.)) continue;
+                    const V Along=(S.B-S.A).GetSafeNormal2D(),Side=Z^Along;
+                    const double Length=(S.B-S.A).Size2D();
+                    for(double Hand:{-1.,1.})
+                    for(double T=Winds.Unit();T<Length;T+=Winds.Range(.73,1.44))
+                    {
+                        const V P=S.A+Along*T+Side*(Hand*S.Half);
+                        const double Growth=Noise(P.X,P.Y,11.);
+                        const bool Shade=Survey::Canopy(P)>.44;
+                        const V Face=Along*Hand+Side*Winds.Range(-.56,.56);
+                        if(Growth>-.33 || Winds.Unit()<.48)
+                            Stand(P+Side*(Hand*Winds.Range(.21,.57)),Face,Winds.Range(.6,1.09),false);
+                        if(Growth>-.16)
+                        {
+                            Stand(P+Side*(Hand*Winds.Range(.93,1.71)),-Face,Winds.Range(.95,1.56),Shade);
+                            if(Winds.Unit()<.51)
+                                Stand(P+Side*(Hand*Winds.Range(1.9,4.4)),Side,Winds.Range(.98,1.76),Shade);
+                        }
+                        if(!Shade || Winds.Unit()>.43) continue;
+                        V Toe=P-Side*(Hand*Winds.Range(.14,1.12));
+                        V N;
+                        Toe.Z=FloorAt(Toe.X,Toe.Y,&N);
+                        const auto Frame=FRotationMatrix::MakeFromZX(N,Face+Side*Growth*2.);
+                        const double Size=1.26+.41*Growth;
+                        if(N.Z>.86 && Seat(Toe,Frame,.51*Size,.37*Size,.013))
+                            Duff.Emplace(Frame.ToQuat(),Toe*100.,V(Size));
+                    }
+                }
+                // Contour strips. Dense woods have their own ground layer.
+                // The ungrazed upper slopes carry more grass than the crofts.
+                constexpr int Rows=61;
+                constexpr double Pitch=Survey::Edge/Rows;
+                for(int I=-Rows;I<Rows;++I)
+                for(int J=-Rows;J<Rows;++J)
+                {
+                    V P((I+Winds.Unit())*Pitch,(J+Winds.Unit())*Pitch,0.);
+                    if(OpenView(P) || !Site.Clear(P,2.)) continue;
+                    V Up;
+                    const double Height=FloorAt(P.X,P.Y,&Up);
+                    if(Up.Z<.74) continue;
+                    const bool Shade=Survey::Canopy(P)>.45;
+                    const double Growth=Noise(P.X,P.Y,31.);
+                    if(Growth<(Shade?.21:.09-.54*Fade(55.,115.,Height))) continue;
+                    const V Along=Up.Z<.986?(Z^Up).GetSafeNormal():Radial(Winds.Range(-1.,1.35));
+                    const V Across=Z^Along;
+                    const int Count=Winds.Rng.RandRange(3,6);
+                    for(int K=0;K<Count;++K)
+                    {
+                        const double T=K/double(Count-1)-.5;
+                        const double Drift=Winds.Range(-1.18,1.18);
+                        const V Root=P+Along*(T*6.1)+Across*Drift;
+                        const V Lean=Along*(K%2?-1.:1.)+Across*Drift;
+                        Stand(Root,Lean,Winds.Range(1.12,1.89)*(1.-1.9*T*T),Shade);
+                    }
+                }
+                UE_LOG(LogTemp,Display,TEXT("VALE_UNDERWOOD %d bent grass stands, %d bracken fans, %d heather plants, %d litter patches, %d root systems"),
+                       Bent.Num(),FrondFans.Num(),Heather.Num(),Duff.Num(),Roots.Num());
+                Kit.Models.Add(TEXT("ValeBent"),MoveTemp(Bent));
+                Kit.Models.Add(TEXT("ValeBracken"),MoveTemp(FrondFans));
+                Kit.Models.Add(TEXT("ValeHeather"),MoveTemp(Heather));
+                Kit.Models.Add(TEXT("ValeDuff"),MoveTemp(Duff));
+                Kit.Models.Add(TEXT("ValeRoots"),MoveTemp(Roots));
+            }
+
             // Each field dyke is made from courses of irregular split stones.
             // The joints run up the slope and each shoulder tapers under its cap.
             void Slab(V A,V B,double Base,double H,double Radius)
@@ -932,6 +1001,7 @@ namespace Masonry
                 Verges();
                 Gardens(Owner,Surface);
                 Scree();
+                Underwood();
                 // Instance scans and small plants. Only trunk and rock proxies,
                 // field walls and the boles of the bare trees block the walker.
                 Obstacles.Submit(Owner,Surface,true,false,false,true);

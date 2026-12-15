@@ -225,7 +225,8 @@ def export(name,objects):
 if "--vale" in sys.argv:
     from importlib import import_module
     selection=sys.argv[sys.argv.index("--vale")+1:]
-    for module in selection or ["ValeKeep","ValeCathedral","ValeHouses","ValeStreet","ValeBridges","ValeCrags","ValeYard","ValeIron","ValeTrade","ValeBanks"]:
+    for module in selection or ["ValeKeep","ValeCathedral","ValeHouses","ValeStreet","ValeBridges","ValeCrags","ValeYard","ValeIron","ValeTrade","ValeBanks",
+                                "ValeLanding","ValeWynd","ValeUnderwood"]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         for name,objects in import_module(module).build().items():
             assert name.startswith("Vale")

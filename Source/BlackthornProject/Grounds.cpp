@@ -6,6 +6,8 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/RectLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/World.h"
@@ -106,12 +108,14 @@ void AGroundsMode::BuildWorld()
     Bank({215,47,77},74,35,195);
     Bank({154,192,161},55,65,86);
     Bank({66,13,33},69,27,96);
+    Bank({257,130,101},52,13,226);
     Bank({129,-89,90},64,36,109);
-    Bank({92,-177,88},81,29,225);
-    Bank({-111,35,21},79,16,35);
-    Bank({-151,-67,36},69,17,76);
-    Bank({-261,25,27},109,19,94);
-    Bank({-288,185,51},115,25,86);
+    Bank({78,-174,89},77,33,246);
+    Bank({-23,-188,53},28,15,215);
+    Bank({-84,31,16},79,14,51);
+    Bank({-151,-67,36},69,17,88);
+    Bank({-251,22,27},130,24,192);
+    Bank({-288,185,51},115,25,121);
     Bank({-405,-83,46},149,26,115);
 #if WITH_EDITOR
     // Late-loaded foliage would otherwise draw opaque cards on a cold cache.
@@ -131,7 +135,7 @@ void AGroundsMode::BuildWorld()
     Sun->SetShadowBias(.26f);
     Sun->ContactShadowLength=.033f;
     Sun->ShadowSharpen=.14f;
-    Sun->SetVolumetricScatteringIntensity(.62f);
+    Sun->SetVolumetricScatteringIntensity(.71f);
     Sun->SetAtmosphereSunLight(true);
     Sun->RegisterComponent();
 
@@ -141,7 +145,7 @@ void AGroundsMode::BuildWorld()
     Haze->SetFogCutoffDistance(410000.f);
     Haze->SetSecondFogHeightFalloff(1.85f);
     Haze->SetVolumetricFog(true);
-    Haze->SetVolumetricFogDistance(26800.f);
+    Haze->SetVolumetricFogDistance(26400.f);
     Haze->SetVolumetricFogAlbedo(FColor(205,215,227));
     Haze->RegisterComponent();
 
@@ -150,16 +154,58 @@ void AGroundsMode::BuildWorld()
     SkyLight->SetLowerHemisphereColor(FLinearColor(.022f,.023f,.024f));
     SkyLight->RegisterComponent();
 
-    // Short-range lamps put warmth on nearby masonry without washing out the silhouette.
+    // Long openings to the sky between the roofs. Diffuse skylight alone
+    // misses these reflections when the source is above the screen.
+    auto RoofGap=[&](V P,float Yaw,float Width,float Length)
+    {
+        auto* Gap=Place<URectLightComponent>(Estate,P);
+        Gap->SetRelativeRotation(FRotator(-90.,Yaw,0.));
+        Gap->SetSourceWidth(Width*100.f);
+        Gap->SetSourceHeight(Length*100.f);
+        Gap->SetAttenuationRadius(2080.f);
+        Gap->SetCastShadows(true);
+        Gap->SetShadowBias(.35f);
+        Gap->SetMaxDrawDistance(4600.f);
+        Gap->SetMaxDistanceFadeRange(2050.f);
+        Gap->SetVolumetricScatteringIntensity(.14f);
+        Gap->SetIntensityUnits(ELightUnits::Lumens);
+        Gap->SetLightColor(FLinearColor(.79,.9,1.),false);
+        Gap->RegisterComponent();
+        SkylightGaps.Add(Gap);
+    };
+    RoofGap({-53.1,-190.3,51.7},4.4f,2.75f,11.f);
+    RoofGap({-36.,-189.,55.5},4.4f,3.8f,7.2f);
+    RoofGap({-78.,155.,37.4},-15.f,4.f,11.f);
+    // Small openings above the fir path. Let real branches break the light
+    // across the track and occlude the lit mist beneath the crowns.
+    for(const FVector2D Centre:{FVector2D(281.8,152.1),FVector2D(267.4,140.1)})
+    {
+        const V Ground(Centre,Understory::FloorAt(Centre.X,Centre.Y));
+        const V Reach(31.,4.8,18.7);
+        auto* Beam=Place<USpotLightComponent>(Estate,Ground+Reach);
+        Beam->SetRelativeRotation((-Reach).Rotation());
+        Beam->SetInnerConeAngle(3.5f);
+        Beam->SetOuterConeAngle(10.f);
+        Beam->SetAttenuationRadius(5460.f);
+        Beam->SetSourceRadius(56.f);
+        Beam->SetIntensityUnits(ELightUnits::Candelas);
+        Beam->SetCastVolumetricShadow(true);
+        Beam->SetVolumetricScatteringIntensity(9.f);
+        Beam->SetMaxDrawDistance(9700.f);
+        Beam->SetMaxDistanceFadeRange(3400.f);
+        Beam->RegisterComponent();
+        Sunbreaks.Add(Beam);
+    }
+    // Shielded pools near doors and landings leave a dark interval between buildings.
     Lanterns.Reserve(Lamps.Num());
     for(const V P:Lamps)
     {
         auto* Light=Place<UPointLightComponent>(Estate,P);
         Light->SetCastShadows(false);
-        Light->SetVolumetricScatteringIntensity(.12f);
-        Light->SetLightColor(FLinearColor(1.f,.531f,.221f),false);
-        Light->SetSourceRadius(12.f);
-        Light->SetAttenuationRadius(513.f);
+        Light->SetVolumetricScatteringIntensity(.21f);
+        Light->SetLightColor(FLinearColor(1.f,.428f,.119f),false);
+        Light->SetSourceRadius(8.f);
+        Light->SetAttenuationRadius(453.f);
         Light->SetMaxDrawDistance(11400.f);
         Light->SetMaxDistanceFadeRange(3600.f);
         Light->SetIntensityUnits(ELightUnits::Lumens);
@@ -171,13 +217,13 @@ void AGroundsMode::BuildWorld()
     Camera->bUnbound=true;
     auto& Grade=Camera->Settings;
     Grade.bOverride_ColorSaturation=true;
-    Grade.ColorSaturation=FVector4(.97,1.,.99,.71);
+    Grade.ColorSaturation=FVector4(1.,1.,.91,.78);
     Grade.bOverride_ColorContrast=true;
-    Grade.ColorContrast=FVector4(1.,1.,1.,1.044);
+    Grade.ColorContrast=FVector4(1.,1.,1.,1.084);
     Grade.bOverride_VignetteIntensity=true;
-    Grade.VignetteIntensity=.27f;
+    Grade.VignetteIntensity=.34f;
     Grade.bOverride_BloomIntensity=true;
-    Grade.BloomIntensity=.31f;
+    Grade.BloomIntensity=.285f;
     Grade.bOverride_LensFlareIntensity=true;
     Grade.LensFlareIntensity=0;
     Grade.bOverride_AmbientOcclusionIntensity=true;
@@ -208,24 +254,31 @@ void AGroundsMode::SetNight(bool bNight)
     SkyMaterial->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
     GlassMaterial->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
     MistMaterial->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
+    for(URectLightComponent* Gap:SkylightGaps)
+        Gap->SetIntensity(bNight?148.f:483.f);
+    for(USpotLightComponent* Beam:Sunbreaks)
+    {
+        Beam->SetIntensity(bNight?3480.f:15400.f);
+        Beam->SetLightColor(bNight?FLinearColor(.38,.61,1.f):FLinearColor(1.f,.84,.59),false);
+    }
     FRandomStream Brightness(753);
     for(UPointLightComponent* Lamp:Lanterns)
-        Lamp->SetIntensity(Brightness.FRandRange(.68f,1.31f)*(bNight?165.f:47.f));
-    Sun->SetWorldRotation((bNight?FVector(.807,-.359,-.469):FVector(-.934,-.218,-.281)).Rotation());
-    Sun->SetLightSourceAngle(bNight?2.8f:5.6f);
-    Sun->SetIntensity(bNight?1.7f:2.71f);
-    Sun->SetLightColor(bNight?FLinearColor(.54f,.73f,.89f):FLinearColor(1.f,.90f,.76f),false);
-    SkyLight->SetIntensity(bNight?2.4f:1.49f);
+        Lamp->SetIntensity(Brightness.FRandRange(.51f,1.38f)*(bNight?124.f:31.f));
+    Sun->SetWorldRotation((bNight?FVector(.807,-.359,-.469):FVector(-.945,-.151,-.291)).Rotation());
+    Sun->SetLightSourceAngle(bNight?2.4f:3.9f);
+    Sun->SetIntensity(bNight?2.02f:3.86f);
+    Sun->SetLightColor(bNight?FLinearColor(.61f,.83f,.92f):FLinearColor(1.f,.867f,.702f),false);
+    SkyLight->SetIntensity(bNight?2.54f:1.64f);
 
     // Ground mist hugs the banks while a thinner veil softens the skyline.
     Haze->SetRelativeLocation(FVector(0,0,7400.));
     Haze->SetSecondFogDensity(bNight?.015f:.022f);
     Haze->SetSecondFogHeightOffset(-5920.f);
-    Haze->SetVolumetricFogScatteringDistribution(bNight?.23f:.24f);
-    Haze->SetVolumetricFogExtinctionScale(bNight?.64f:.81f);
+    Haze->SetVolumetricFogScatteringDistribution(bNight?.27f:.28f);
+    Haze->SetVolumetricFogExtinctionScale(bNight?.70f:.61f);
     SetBoundaryMist(Mist);
-    Haze->SetFogInscatteringColor(bNight?FLinearColor(.055f,.075f,.094f):FLinearColor(.244f,.268f,.274f));
-    Haze->SetDirectionalInscatteringColor(bNight?FLinearColor(.056f,.071f,.093f):FLinearColor(.24f,.224f,.198f));
+    Haze->SetFogInscatteringColor(bNight?FLinearColor(.046f,.066f,.087f):FLinearColor(.166f,.211f,.234f));
+    Haze->SetDirectionalInscatteringColor(bNight?FLinearColor(.056f,.071f,.093f):FLinearColor(.196f,.201f,.197f));
     SkyLight->RecaptureSky();
     UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_SKY %s"),bNight?TEXT("Night"):TEXT("Sunrise"));
 }

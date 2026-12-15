@@ -308,6 +308,125 @@ namespace Masonry
         }
     }
 
+    // Match the short quay tangents used by the retaining walls in Burgh.cpp.
+    static V WharfEdge(double N,double Bank)
+    {
+        const double E=Survey::Channel(N)+Bank*(Survey::Radius(N)+.75);
+        return V(N,E,10.+(N+178.)*.042);
+    }
+
+    // Timber loading stages above the river, with a hoist on the eastern bank.
+    static void FreightBay(FVale& Vale,double North,double Bank)
+    {
+        const V A=WharfEdge(North-5.5,Bank),B=WharfEdge(North+5.5,Bank);
+        const V Deck=(A+B)*.5,Out=-Bank*(Z^(B-A).GetSafeNormal2D()),Along=Z^Out;
+        const double Facing=Out.Rotation().Yaw;
+        Vale.Kit.Add(TEXT("ValeLanding"),Deck,Facing);
+        Vale.Floor.Block(Deck+Out*1.94-Z*.36,Out*1.81,Along*2.1,.36,Stone);
+        if(Bank>0.)
+        {
+            const V Crane=Deck+Out*1.99+Along*.26;
+            Vale.Kit.Add(TEXT("ValeDavit"),Crane,Facing);
+            Vale.Blockers.Block(Crane,Out*.26,Along*.65,2.51,Stone);
+            Vale.Blockers.Block(Crane-Out*.71,Out*.64,Along*.63,1.24,Stone);
+        }
+        else
+        {
+            const V Cargo=Deck+Out*1.66+Along*.52;
+            Vale.Kit.Add(TEXT("ValeCooper"),Cargo,Facing-4.);
+            Vale.Blockers.Block(Cargo,Out*.61,Along*.93,1.16,Stone);
+        }
+        const V Lamp=Deck+Out*2.6-Along*1.86+Z*.956;
+        Vale.Kit.Add(TEXT("WyndLantern"),Lamp,Facing,V(1.46));
+        Vale.Lights.Add(Lamp+Z*.46);
+        // Keep the thwarts clear of the rippled water even on the steeper
+        // upstream reach. Seat the clinker hull by its central waterline.
+        V Boat=Deck+Out*(Bank>0.?5.83:5.36);
+        Boat.Z=Survey::Water(Boat.X)+.046;
+        Vale.Kit.Add(TEXT("ValeSkiff"),Boat,Facing);
+        Vale.Blockers.Block(Boat-Z*.74,Out*.94,Along*1.57,1.19,Stone);
+        for(double Side:{-1.,1.})
+        {
+            const V Pile=Deck+Out*3.36+Along*(Side*1.86);
+            Vale.Blockers.Round(Pile-Z*12.,.196,12.71,Stone,Wall,8);
+            Vale.Blockers.Block(Deck+Out*1.51+Along*(Side*1.86),Out*1.25,Along*.073,.96,Stone);
+            Vale.Blockers.Block(Boat+Along*(Side*2.47)-Z*.74,Out*.49,Along*.96,1.36,Stone);
+            // Tie off just above the water. The soft line sags between
+            // the spliced end at the stem and the turns around the pile.
+            const V Cleat=Boat+Along*(Side*3.61)+Z*(1.26+.11*Side);
+            V Hitch=Pile;
+            Hitch.Z=Boat.Z+1.32;
+            for(int I=0;I<3;++I)
+                Vale.Trim.Round(Hitch+Z*(I*.057-.057),.229,.044,FColor(137,114,79),Wood,12);
+            V From=Cleat;
+            for(int I=1;I<=8;++I)
+            {
+                const double T=I*.125;
+                const V To=FMath::Lerp(Cleat,Hitch,T)-Z*(1.85*T*(1.-T));
+                Vale.Trim.Rod(From,To,.031,.031,FColor(134,112,82),Wood,6);
+                From=To;
+            }
+        }
+    }
+
+    // Old access to the sluice predates the ferry flight. A pair of dressed
+    // stone returns carry iron ties and the ladder down to the old waterline.
+    static void TideLadder(FVale& Vale)
+    {
+        const V A=WharfEdge(-159.,1.),B=WharfEdge(-148.,1.);
+        const V Along=(B-A).GetSafeNormal2D(),Out=Along^Z;
+        const V Edge=FMath::Lerp(A,B,.407);
+        const double Fall=Edge.Z-Survey::Water(Edge.X);
+        const V Head=Edge+Out*.559;
+        for(double Side:{-1.,1.})
+        {
+            const V Spar=Head+Along*(Side*.337);
+            Vale.Trim.Round(Spar-Z*(Fall+.18),.074,Fall+1.4,Bark,Wood,9);
+            Vale.Trim.Round(Spar+Z*1.07,.084,.098,Iron,34,10);
+            const V Pier=Edge+Along*(Side*.828)+Out*.189;
+            for(int I=1;I<=13;++I)
+            {
+                const double Reach=I%2?.244:.192;
+                Vale.Trim.Block(Pier-Z*(.62*I),Out*Reach,Along*(.45-Reach),.609,Stone,32);
+            }
+            Vale.Trim.Block(Pier,Out*.309,Along*.313,.206,FColor(145,138,133),32);
+            Vale.Trim.Block(Pier+Z*.206,Out*.285,Along*.283,.941,Stone,32);
+            Vale.Trim.Block(Pier+Z*1.147,Out*.354,Along*.342,.146,Stone,32);
+        }
+        for(double H=.848;H> -Fall;H-=.32)
+            Vale.Trim.Rod(Head-Along*.374+Z*H,Head+Along*.374+Z*H,.038,.038,Bark,Wood,7);
+        for(double H:{.48,-2.05,-4.51,-6.8})
+            Vale.Trim.Block(Head+Z*H-Out*.176,Out*.22,Along*.621,.103,Iron,34);
+        Vale.Blockers.Block(Edge+Out*.313-Z*Fall,Out*.31,Along*1.03,Fall+1.18,Stone);
+        const V Lamp=Edge+Along*.828+Out*.189+Z*1.293;
+        Vale.Kit.Add(TEXT("WyndLantern"),Lamp,Out.Rotation().Yaw,V(1.39));
+        Vale.Lights.Add(Lamp+Out*.284+Z*.415);
+    }
+
+    // Short tongues of washed stone interrupt the straight retaining walls.
+    // Register them before the river is built so they leave foam trails.
+    static void Shoals(FVale& Vale)
+    {
+        struct FOutcrop {double North,East,Size;};
+        const FOutcrop Heads[]={{-143.,6.4,2.12},{-132.,-3.8,1.7},{-112.,-8.3,2.8},
+                                {-109.4,-5.64,1.1},{-87.,7.9,2.2},{-84.,6.3,1.16},
+                                {-78.,-7.9,3.1},{-72.,-6.5,1.45}};
+        FRandomStream Tide(4121);
+        for(const auto& H:Heads)
+        {
+            for(int I=0;I<8;++I)
+            {
+                const double S=I ? H.Size*Tide.FRandRange(.21f,.57f) : H.Size;
+                const double N=H.North-(I?H.Size*Tide.FRandRange(-.54f,1.88f):0.);
+                const double E=Survey::Channel(N)+H.East+(I?H.Size*Tide.FRandRange(-.58f,.91f):0.);
+                const V Root(N,E,Survey::Water(N)-.24*S);
+                Vale.Kit.Add(I%3 ? TEXT("MossRockB"):TEXT("MossRockC"),Root,
+                    Tide.FRandRange(-25.f,23.f),V(S,S*.74,S*(I?.56:.63)));
+                if(!I) Vale.Blockers.Rod(Root-Z*.45,Root+Z*(.56*S),.76*S,.39*S,Stone,Wall,9);
+            }
+        }
+    }
+
     void FVale::Crossings()
     {
         for(bool High:{false,true})
@@ -386,11 +505,16 @@ namespace Masonry
         }
         const V Mill(-139.9,-3.62,Survey::Water(-139.9)-.32);
         Kit.Add(TEXT("ValeMill"),Mill,128.);
+        Kit.Add(TEXT("ValeLouver"),Mill,128.);
         const V F=FRotator(0.,128.,0.).Vector(),R=Z^F;
         Blockers.Block(Mill-F*5.-Z*3.,F*5.,R*7.,23.,Stone);
         Blockers.Block(Mill+F*2.48,F*2.5,R*4.55,9.5,Stone);
         Plots.Add({Mill-F*5.,F,7.,5.});
         Lights.Add(Mill+F*.6-R*5.7+Z*7.);
+        FreightBay(*this,-120.5,1.);
+        FreightBay(*this,-98.5,-1.);
+        TideLadder(*this);
+        Shoals(*this);
     }
 
     void FVale::Landmarks()

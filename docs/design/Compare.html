@@ -19,43 +19,123 @@ figure{flex:1;min-width:0;margin:0}
 img{display:block;width:100%;height:auto;background:#191f20}
 figcaption{margin:8px 0 4px;letter-spacing:.12em}
 figure:last-child figcaption{color:#ebe9df}
-body:has(#art:checked) figure:nth-child(2),body:has(#past:checked) figure:first-child{display:none}
+body:has(#art:checked) .study figure:nth-child(2),body:has(#past:checked) .study figure:first-child{display:none}
 @media(max-width:760px){section{flex-direction:column}figure{flex:auto}nav{font-size:14px}}
+article{max-width:min(100%,124vh);margin:1.4em auto 3em}
+article nav{border:0;padding:0;margin:0 0 12px;align-items:baseline}
+select{font:normal clamp(19px,2vw,28px) Georgia,serif;color:inherit;background:#151e1f;border:1px solid #48534e;padding:6px 36px 6px 12px;max-width:100%;cursor:pointer}
+#split{display:block;position:relative;overflow:hidden;aspect-ratio:16/9;--cut:39%;isolation:isolate;background:#202527}
+#split img,#split input{position:absolute;inset:0;width:100%;height:100%;margin:0}
+#split input{cursor:ew-resize;opacity:0;touch-action:pan-y}
+#split:focus-within{outline:2px solid var(--gold);outline-offset:4px}
+#split .older{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#split i{position:absolute;inset:0 auto 0 var(--cut);width:2px;transform:translateX(-50%);background:var(--gold);box-shadow:0 0 4px #000b}
+#split i::after{content:"‹   ›";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#f4dbad;background:#101516e8;text-align:center;white-space:pre;font:normal 23px/38px Georgia,serif;width:38px;border:1px solid var(--gold);border-radius:50%}
+#split small{position:absolute;bottom:10px;left:10px;padding:4px 8px;background:#101516df}
+#split small+small{left:auto;right:10px;color:#fff}
+article footer{display:flex;justify-content:space-between;gap:.8em;flex-wrap:wrap;margin-top:.65em;color:#abb6b5;font-size:14px}
 </style>
 <header>
   <h1><small style="display:block;font-family:Segoe UI,sans-serif">Blackthorn Project</small>Greywater Vale</h1>
-  <div><a href="../views/GreywaterWalk.mp4">Watch the walk · 0:14</a><a href="../views/ValeChart.jpg">In-game map</a></div>
+  <div><a href="../views/GreywaterWalk.mp4">Watch the walk · 0:14</a><a href="Greywater-Gothic.html">Explore the districts</a><a href="../views/ValeChart.jpg">In-game map</a></div>
 </header>
+<article aria-label="Gothic streets and skyline">
+  <nav aria-label="Location">
+    <select id="scene" aria-label="Choose a view">
+      <option value="Door" data-new>Inn threshold</option>
+      <option value="Wynd">High Wynd · Sunrise</option>
+      <option value="Tenement">High Wynd · Moonlight</option>
+      <option value="WyndShop" data-new>High Wynd · Shopfronts</option>
+      <option value="Gate" data-new>Blackthorn Castle · Gate</option>
+      <option value="Saint" data-new>St Orra’s · West front</option>
+      <option value="Market">Market Bridge · Sunrise</option>
+      <option value="Moon">Market Bridge · Moonlight</option>
+      <option value="Quay">The quay</option>
+      <option value="Forest">Fir Wood</option>
+      <option value="SouthCroft">South Croft</option>
+      <option value="Close">Vesper Close</option>
+      <option value="Crown">Crown Stair</option>
+      <option value="Ledge">The Ledge</option>
+    </select>
+    <div><label><input type="checkbox" id="earlier">Include earlier lighting pass</label>
+    <small>14 matched views · 1440p</small></div>
+  </nav>
+  <div id="split">
+    <img id="current" src="../views/ValeDoor.jpg" alt="Current inn threshold">
+    <img id="previous" class="older" src="../views/DawnDoor.jpg" alt="Previous inn threshold">
+    <i aria-hidden="true"></i><small>Previous</small><small>Current</small>
+    <input type="range" min="0" max="100" value="39" aria-label="Percentage showing the previous build">
+  </div>
+  <footer>
+    <a id="oldView" href="../views/DawnDoor.jpg">Previous frame</a>
+    <span>Drag the divider or use the arrow keys</span>
+    <a id="newView" href="../views/ValeDoor.jpg">Current frame</a>
+  </footer>
+</article>
+<script>
+  const scene = document.getElementById('scene');
+  const split = document.getElementById('split');
+  const slider = split.querySelector('input');
+  const earlier = document.getElementById('earlier');
+  const arrival = window.location.hash.slice(1);
+  if (arrival && Array.from(scene.options).some(option => option.value === arrival)) scene.value = arrival;
+  function showPair() {
+    earlier.disabled = scene.selectedOptions[0].hasAttribute('data-new');
+    if (earlier.disabled) earlier.checked = false;
+    const stage = earlier.checked ? 'Prior' : 'Dawn';
+    earlier.parentElement.hidden = earlier.disabled;
+    split.querySelector('small').textContent = earlier.checked ? 'Earlier' : 'Previous';
+    for (const [image, link, prefix] of [['previous','oldView',stage], ['current','newView','Vale']]) {
+      const photo = document.getElementById(image);
+      photo.alt = scene.selectedOptions[0].text + ' · ' + image + ' build';
+      photo.src = document.getElementById(link).href = '../views/' + prefix + scene.value + '.jpg';
+    }
+  }
+  function reveal() { split.style.setProperty('--cut', slider.value + '%'); }
+  earlier.addEventListener('change', showPair);
+  scene.addEventListener('change', showPair);
+  slider.addEventListener('input', reveal);
+  showPair();
+  reveal();
+</script>
+<h2>At walking height</h2>
+<section aria-label="Details at walking height">
+  <figure><a href="../views/ValeWyndDown.jpg"><img loading="lazy" src="../views/ValeWyndDown.jpg" alt="Rainwater catching light beside the inn steps"></a><figcaption>Wet stone</figcaption></figure>
+  <figure><a href="../views/ValeDerrick.jpg"><img loading="lazy" src="../views/ValeDerrick.jpg" alt="Rope, tackle and skiff on the eastern quay"></a><figcaption>East landing</figcaption></figure>
+  <figure><a href="../views/ValeDoor.jpg"><img loading="lazy" src="../views/ValeDoor.jpg" alt="A lantern above the inn door and weathered oak table"></a><figcaption>Inn threshold</figcaption></figure>
+  <figure><a href="../views/ValePines.jpg"><img loading="lazy" src="../views/ValePines.jpg" alt="Bracken and grasses along the moonlit forest track"></a><figcaption>Fir Wood</figcaption></figure>
+</section>
+<h2>From painting to play</h2>
 <nav aria-label="Comparison">
   <div>
     <label><input type="radio" name="pair" checked>All three</label>
     <label><input type="radio" name="pair" id="art">Concept and game</label>
-    <label><input type="radio" name="pair" id="past">Before and after</label>
+    <label><input type="radio" name="pair" id="past">Earlier and current</label>
   </div>
   <span>Select an image for full size. Camera positions vary between builds.</span>
 </nav>
 <h2>The Ledge</h2>
-<section aria-label="The Ledge">
-  <figure><a href="concepts/TheLedge.png"><img src="concepts/TheLedge.png" alt="The Ledge, concept art"></a><figcaption>Concept art</figcaption></figure>
-  <figure><a href="../views/BeforeLedge.jpg"><img src="../views/BeforeLedge.jpg" alt="The Ledge, previous build"></a><figcaption>Previous build</figcaption></figure>
-  <figure><a href="../views/ValeLedge.jpg"><img src="../views/ValeLedge.jpg" alt="The Ledge, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
+<section class="study" aria-label="The Ledge">
+  <figure><a href="concepts/TheLedge.png"><img loading="lazy" src="concepts/TheLedge.png" alt="The Ledge, concept art"></a><figcaption>Concept art</figcaption></figure>
+  <figure><a href="../views/BeforeLedge.jpg"><img loading="lazy" src="../views/BeforeLedge.jpg" alt="The Ledge, earlier build"></a><figcaption>Earlier build</figcaption></figure>
+  <figure><a href="../views/ValeLedge.jpg"><img loading="lazy" src="../views/ValeLedge.jpg" alt="The Ledge, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
 </section>
 <h2>High Wynd</h2>
-<section aria-label="High Wynd">
-  <figure><a href="concepts/HighWynd.png"><img src="concepts/HighWynd.png" alt="High Wynd, concept art"></a><figcaption>Concept art</figcaption></figure>
-  <figure><a href="../views/BeforeWynd.jpg"><img src="../views/BeforeWynd.jpg" alt="High Wynd, previous build"></a><figcaption>Previous build</figcaption></figure>
-  <figure><a href="../views/ValeWynd.jpg"><img src="../views/ValeWynd.jpg" alt="High Wynd, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
+<section class="study" aria-label="High Wynd">
+  <figure><a href="concepts/HighWynd.png"><img loading="lazy" src="concepts/HighWynd.png" alt="High Wynd, concept art"></a><figcaption>Concept art</figcaption></figure>
+  <figure><a href="../views/BeforeWynd.jpg"><img loading="lazy" src="../views/BeforeWynd.jpg" alt="High Wynd, earlier build"></a><figcaption>Earlier build</figcaption></figure>
+  <figure><a href="../views/ValeWynd.jpg"><img loading="lazy" src="../views/ValeWynd.jpg" alt="High Wynd, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
 </section>
 <h2>Crown Stair</h2>
-<section aria-label="Crown Stair">
-  <figure><a href="concepts/CrownStair.png"><img src="concepts/CrownStair.png" alt="Crown Stair, concept art"></a><figcaption>Concept art</figcaption></figure>
-  <figure><a href="../views/BeforeDescent.jpg"><img src="../views/BeforeDescent.jpg" alt="Crown Stair, previous build"></a><figcaption>Previous build</figcaption></figure>
-  <figure><a href="../views/ValeCrown.jpg"><img src="../views/ValeCrown.jpg" alt="Crown Stair, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
+<section class="study" aria-label="Crown Stair">
+  <figure><a href="concepts/CrownStair.png"><img loading="lazy" src="concepts/CrownStair.png" alt="Crown Stair, concept art"></a><figcaption>Concept art</figcaption></figure>
+  <figure><a href="../views/BeforeDescent.jpg"><img loading="lazy" src="../views/BeforeDescent.jpg" alt="Crown Stair, earlier build"></a><figcaption>Earlier build</figcaption></figure>
+  <figure><a href="../views/ValeCrown.jpg"><img loading="lazy" src="../views/ValeCrown.jpg" alt="Crown Stair, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
 </section>
 <h2>Market Bridge</h2>
-<section aria-label="Market Bridge">
-  <figure><a href="concepts/MarketBridge.png"><img src="concepts/MarketBridge.png" alt="Market Bridge, concept art"></a><figcaption>Concept art</figcaption></figure>
-  <figure><a href="../views/BeforeMarket.jpg"><img src="../views/BeforeMarket.jpg" alt="Market Bridge, previous build"></a><figcaption>Previous build</figcaption></figure>
-  <figure><a href="../views/ValeMarket.jpg"><img src="../views/ValeMarket.jpg" alt="Market Bridge, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
+<section class="study" aria-label="Market Bridge">
+  <figure><a href="concepts/MarketBridge.png"><img loading="lazy" src="concepts/MarketBridge.png" alt="Market Bridge, concept art"></a><figcaption>Concept art</figcaption></figure>
+  <figure><a href="../views/BeforeMarket.jpg"><img loading="lazy" src="../views/BeforeMarket.jpg" alt="Market Bridge, earlier build"></a><figcaption>Earlier build</figcaption></figure>
+  <figure><a href="../views/ValeMarket.jpg"><img loading="lazy" src="../views/ValeMarket.jpg" alt="Market Bridge, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
 </section>
 </html>

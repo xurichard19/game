@@ -19,20 +19,64 @@ Run the [camera study](architecture.md#targeted-checks). Compare the same PNGs a
 
 ### From the paintings to the walk
 
-[Watch the four locations in motion](views/GreywaterWalk.mp4). The clip uses normal movement and scripted turns with the minimap hidden. The camera settles at each map pin before moving. The [gallery](design/README.md) includes the previous build for comparison.
+[Watch the four locations in motion](views/GreywaterWalk.mp4). The clip uses normal movement and scripted turns with the minimap hidden. The camera settles at each map pin before moving. The [gallery](design/README.md) also keeps the older camera positions for comparison.
 
 - **The Ledge.** Check the reveal at the overhang, then walk to [the outer bend](views/ValeRim.jpg). The stone screen at the right edge should slide out of frame, leaving all three spires clear of the lower clouds. In the painting the mountains almost disappear. In the game their ridges remain visible above the mist.
 - **Market Bridge.** Follow the [ferry steps](views/ValeFerrySteps.jpg) from the river to the eastern quay. Look back at the mill wheel. The game retains a wider channel and a more regular waterfront than the painting.
 - **High Wynd.** Walk to the [draper's cart](views/ValeDraper.jpg) and look up at the uneven bays. The roof gap and gallery frame the keep, though the near stone courses still repeat more regularly than in the painting.
 - **Crown Stair.** Descend to [the third tower](views/ValeCliffStair.jpg). Check the view back to the river at night and the rail against the cliff at sunrise.
 
-### Cliff walk results
+### Under the bells
+
+The [district map](design/Greywater-Gothic.html) links the main stops to the new in-game cameras. [Compare fourteen views](design/Compare.html) with the preceding lighting pass. On the ten shared cameras the earlier lighting checkbox goes back one more build.
+
+Start at the [inn door](views/ValeDoor.jpg) and walk towards the [gallery](views/ValeWyndRise.jpg). Look at the repairs to the shutter boards and the black growth around window reveals. Cross the river after dark. The [opposite bank](views/ValeQuay.jpg) should have stretches of closed windows. From street level check the [hanging cloth at the castle gate](views/ValeGate.jpg) and the [red light in the cathedral porch](views/ValeSaint.jpg). Return by [the cliff](views/ValeRim.jpg) to inspect the ring crosses and openings between the spires.
+
+The update keeps the street network, collision and 184,235 placements. Unreal loaded all 92 mesh types. The 39 camera checks, eight map clicks, 75 ground-level stops and 294 route segments in each direction passed. Automatic movement checks do not evaluate the art. The darkest stone in [Vesper Close](views/ValeClose.jpg) loses some surface detail.
+
+One offscreen 1440p run on the same RTX 4060 measured the following frame times in milliseconds. The two automated route checks were still finishing during the first pan. The small changes between runs are within a few percent. The bridge still has occasional long frames.
+
+| Camera | Prior mean | Current mean | Current p95 | Current p99 | Average FPS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| High Wynd | 12.96 | 12.71 | 17.61 | 19.02 | 79 |
+| Market Bridge | 12.51 | 12.48 | 22.39 | 27.35 | 80 |
+| Crown | 11.15 | 11.17 | 14.28 | 15.49 | 90 |
+| The Ledge | 9.43 | 9.48 | 12.62 | 16.59 | 105 |
+| Fir Wood | 14.42 | 14.43 | 21.21 | 25.11 | 69 |
+
+### Previous lighting and environmental detail
+
+The ten lighting test pairs were captured at 2560 × 1440. The [14-second walk](views/GreywaterWalk.mp4) now follows the same route in the current build. The film uses 420 game frames played at 30 FPS, with no retouching or recorded audio. Use the benchmark below to judge live performance.
+
+- **High Wynd** — Compare the [sunrise](views/ValeWynd.jpg) and [moonlight](views/ValeTenement.jpg) views. Follow the [worn climb](views/ValeWyndRise.jpg), [shallow pools](views/ValeWyndRuts.jpg) and [draper's frontage](views/ValeWyndShop.jpg). Look back [down the flight](views/ValeWyndDown.jpg). The stone is darker where water gathers. Light from gaps in the roofline reflects across the wet surface.
+- **Eastern quay** — Look over the parapet at the [timber hoist and skiff](views/ValeDerrick.jpg). Walk [along the water](views/ValeWharf.jpg) and [up from the ferry](views/ValeFerryClimb.jpg). Watch for reflected light on the broken current below the landings.
+- **Fir Wood** — Compare the path at [sunrise](views/ValeForest.jpg) and [night](views/ValePines.jpg). Check the roots at the tree bases, bracken along the path and the shorter strips of grass on [South Croft](views/ValeSouthCroft.jpg). The [west ridge](views/ValeWestRidge.jpg) still has relatively bare ground.
+
+The new build places 184,235 instances of 92 mesh types, up from 146,260 of 75 types. Seventeen new models and the revised art assets add 2.68 MiB to the source content. The count excludes review images, the video and generated caches. Thinning the first dense version removed 8,177 placements. World assembly took 1.666 seconds including asset loads, compared with 1.675 seconds before. Both runs loaded every mesh.
+
+The [benchmark](architecture.md#targeted-checks) ran offscreen on the RTX 4060 using DirectX 12 at 2560 × 1440. Each camera warmed up for 120 frames and turned through 360° for 360 measured frames. Times are milliseconds per frame from one run per build. Lower is better. The same four pans averaged 12.55 ms before and 11.51 ms after. Fir Wood is new to the benchmark and excluded from both averages.
+
+| Camera | Previous mean | Current mean | Average FPS before → after | 95th percentile before → after | 99th percentile before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| High Wynd at night | 12.40 | 12.96 | 81 → 77 | 17.36 → 18.05 | 17.95 → 19.54 |
+| Market Bridge at sunrise | 14.18 | 12.51 | 71 → 80 | 23.35 → 22.21 | 23.82 → 28.32 |
+| Crown at night | 12.91 | 11.15 | 77 → 90 | 15.44 → 14.51 | 15.98 → 15.58 |
+| The Ledge at sunrise | 10.72 | 9.43 | 93 → 106 | 13.00 → 12.49 | 13.45 → 17.18 |
+| Fir Wood at sunrise | — | 14.42 | 69 | 21.02 | 24.54 |
+
+High Wynd, Market Bridge and Fir Wood still exceeded the 16.67 ms frame budget for 60 FPS during portions of the turn. The long frames on the bridge and The Ledge are the main regression to watch. Software Lumen on the previous scene added 1.27–1.55 ms to mean frame times across the four views. The selected version uses Virtual Shadow Maps, screen-space reflections and local lights.
+
+A separate run with the finished scene and the old shadow method measured 12.85, 14.30, 12.82, 10.67 and 18.45 ms in the same camera order. Virtual Shadow Maps saved 4.03 ms per frame in Fir Wood and 1.79 ms at Market Bridge. They cost 0.11 ms at High Wynd. The bridge's 99th percentile rose from 24.01 to 28.32 ms in this comparison.
+
+All 39 camera checks, eight map clicks, 75 ground-level stops and 294 route sections in each direction passed. Checks also covered jumps over both bridge rails and the churchyard wall, all four mist crossings, the ford splash, weather, day and night, and saved settings.
+
+### Previous cliff walk results
 
 The 1440p review passed 39 fixed views, all eight destination clicks and 67 ground-level checks. The walker cleared 294 sections in each direction, covering 12.42 km each way. Tests also covered both parapet jumps, the churchyard wall, retreat from the mist, all four boundary crossings, the ford splash, weather, lighting and settings.
 
 The RTX 4060 assembled 146,260 instances of 75 mesh types in 1.68 seconds after engine startup with no missing meshes. The previous build took 1.67 seconds. The figures below come from one offscreen DirectX 12 run per build at 2560 × 1440. Each 360° pan includes 360 measured frames after warm-up. The camera follows the named destination, so some positions changed between builds.
 
-| View | Earlier mean | Current mean | Current FPS | 95th percentile | 99th percentile |
+| View | Earlier mean | Cliff walk mean | Cliff walk FPS | 95th percentile | 99th percentile |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | The Ledge at sunrise | New route | 10.72 ms | 93 | 13.00 ms | 13.45 ms |
 | High Wynd at night | 10.48 ms | 12.40 ms | 81 | 17.36 ms | 17.95 ms |

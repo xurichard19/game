@@ -575,7 +575,8 @@ void ARoamController::Inspect()
             {ELandmark::Wynd,TEXT("HighWynd"),6.},
             {ELandmark::Grounds,TEXT("MarketBridge"),11.},
             {ELandmark::Crown,TEXT("Crown"),-17.},
-            {ELandmark::Overlook,TEXT("Ledge"),3.5}
+            {ELandmark::Overlook,TEXT("Ledge"),3.5},
+            {ELandmark::Forest,TEXT("FirWood"),2.}
         };
         const int Shot=(Frame-1)/480,Local=1+(Frame-1)%480;
         if(Shot>=UE_ARRAY_COUNT(Pans)) return;

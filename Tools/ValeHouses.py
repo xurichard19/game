@@ -28,11 +28,12 @@ QUOINS = (ASH, "32_113_110_106", "32_134_127_117", "32_108_105_101",
           "32_94_93_89", "32_108_99_85", "32_112_115_109", "32_124_119_105")
 CLOUD = "23_30_37_43"
 HEARTH = ("23_116_77_48", "23_89_57_33", "23_130_91_62")
-LIME = "39_125_121_110"
+LIME = "39_106_104_93"
 SLATE = "46_65_70_77"
 LEAD = "34_68_71_77"
-MASONRY = ("45_124_120_112", "45_109_108_106", "45_124_109_97",
-           "45_98_98_102", "45_108_104_97")
+MASONRY = ("45_111_108_102", "45_98_98_92", "45_111_102_94",
+           "45_96_96_99", "45_101_99_92")
+SALVAGE = ("33_72_65_56", "33_94_84_67", "33_68_61_52", "33_112_100_80")
 
 # Storeys, upper-floor projection, gable rise, porch centre, porch scale.
 PLOTS = ((4, .00, 6.63, 1.06, 1.00),  # Crow steps, paired stone lancets.
@@ -89,7 +90,7 @@ def pane(m, x, y, z, r, h, glass, edge, masonry):
 def window(m, x, y, z, rng, stone=True, pair=True, light=None):
     mat = ASH if stone else BLACK
     width = 1.96 if pair else 1.23
-    glass = rng.choice(HEARTH) if rng.random() < .116 else CLOUD
+    glass = rng.choice(HEARTH[:2]) if rng.random() < .052 else CLOUD
     if light is not None:
         glass = light
     for shift in ((-.421, .421) if pair else (0,)):
@@ -101,9 +102,9 @@ def window(m, x, y, z, rng, stone=True, pair=True, light=None):
         rail(m, x+.205, y+d*(width*.5-.1), z+1.367, .23, .22, .136, mat)
 
 
-def casement(m, y, sill, rng, h=1.56, width=1.06, timber=False):
+def casement(m, y, sill, rng, h=1.56, width=1.06, timber=False, loft=False):
     """Secondary openings in courts and narrow alleys."""
-    light = rng.choice(HEARTH) if rng.random() < .116 else CLOUD
+    light = rng.choice(HEARTH) if rng.random() < (.116 if loft else .043) else CLOUD
     relief(m, .026, .047, [(y+u*width, sill+v*h) for u, v in
                           ((-.5,0), (.5,0), (.5,.9), (.3,1), (-.3,1), (-.5,.9))], light)
     casing = OAK if timber else ASH
@@ -111,12 +112,13 @@ def casement(m, y, sill, rng, h=1.56, width=1.06, timber=False):
         stile(m, .105, y+s*width*.5, sill-.02, .17, .119, h+.06, casing)
     rail(m, .185, y, sill-.147, .27, width+.36, .15, casing)
     rail(m, .12, y, sill+h-.07, .18, width+.27, .193, casing)
-    if timber or rng.random() < .68:
+    if timber or rng.random() < .55:
         rail(m, .078, y, sill+h*.63, .09, width, .069, BLACK)
         stile(m, .086, y, sill, .09, .086, h, BLACK)
     else:
-        for side in (-1, 1):
-            stile(m, .168, y+side*width*.254, sill+.02, .123, width*.491, h-.09, rng.choice(WOOD))
+        for j in range(5):
+            stile(m, .168, y+(j-2)*width*.2, sill+.02, .123, width*.2-.009,
+                  h-.09-.013*sin(8*j+y), rng.choice(SALVAGE), .008)
         for dz in (.19, h-.28):
             rail(m, .191, y, sill+dz, .038, width+.08, .054, IRON)
 
@@ -186,7 +188,7 @@ def jetty(m, x, z, rng):
         rail(m,x-.022,j*.343,z-.077+.013*sin(17*j),x+.059,.342,.083,WOOD[j%4],.009)
 
 
-def oriel(m, x, z, lit=True):
+def oriel(m, x, z, boarded):
     """Canted oak bay carried on two carved corbels."""
     outline = [(-.11,-1.332),(.637,-.892),(.637,.892),(-.11,1.332)]
     def profile(h, scale):
@@ -202,16 +204,25 @@ def oriel(m, x, z, lit=True):
                   (.522,.158),(.559,.385),(-.129,.476))]
                 for d in (-.082,.082)], OAK)
         m.tablet(x+.051,y,z-.771,.319,.22,.123,BLACK,.019)
-    glass = HEARTH[1] if lit else CLOUD
     for y in (-.426,.426):
-        pane(m,x+.651,y,z+.643,.364,1.782,glass,OAK,False)
+        pane(m,x+.651,y,z+.643,.364,1.782,CLOUD,OAK,False)
     for s in (-1,1):
         k=len(m.p)
-        pane(m,.012,0,z+.643,.293,1.778,glass,OAK,False)
+        pane(m,.012,0,z+.643,.293,1.778,CLOUD,OAK,False)
         place(m,k,x+.264,s*1.118,s*1.038)
         stile(m,x+.705,s*.873,z+.562,.139,.144,1.942,BLACK)
     rail(m,x+.746,0,z+.606,.147,1.92,.093,OAK)
     rail(m,x+.793,0,z+2.5,.265,1.993,.094,OAK)
+    if boarded:
+        # One damaged light in the jetty. Cut the patch short of the stone
+        # arch and fasten the two ends to the outer post and central stile.
+        for j in range(5):
+            h=z+.726+j*.216
+            rail(m,x+.809,-.419,h,.091,.96+.047*sin(23*j),
+                 .203,SALVAGE[j%4],.009)
+            for y in (-.819,-.026):
+                m.tube([(x+.803,y,h+.103),(x+.822,y,h+.103)],
+                       .014,IRON,6,axis=(0,1,0))
 
 
 def shutter(m, x, y, z, left, width, opening, rng):
@@ -253,8 +264,8 @@ def upper(m, variant, levels, x, rng):
             else:
                 lit = HEARTH[1] if i == 2 and variant == 3 and y < 0 else None
                 window(m, x, y, z+.64, rng, not lime, pair, lit)
-                if rng.random()<.48:
-                    closed = rng.random()<.55
+                if rng.random()<.66:
+                    closed = rng.random()<.71
                     for side in (-1,1):
                         if closed or rng.random() < .72:
                             angle = rng.uniform(.077,.172) if closed else rng.uniform(.612,2.193)
@@ -300,7 +311,7 @@ def dormer(m, rng):
     # Narrow slates lap over the lead flashing above each dormer.
     relief(m,0,2.42,[(-.826,-.14),(.826,-.14),(.826,1.38),(0,2.56),
                       (-.826,1.38)],BLACK)
-    casement(m,0,.15,rng,1.082,.793,True)
+    casement(m,0,.15,rng,1.082,.793,True,loft=True)
     for s in (-1,1):
         m.loft([[(x,s*a,z) for a,z in ((0,2.58),(.984,1.14),(.984,1.287),(0,2.76))]
                 for x in (-2.54,.21)],SLATE)
@@ -472,7 +483,7 @@ def tenement(m, variant):
     m.bow(.103,door,1.81*scale,.935*scale,1.14*scale,.166*scale,ASH,10,6)
     for i, y in enumerate(GROUND_WINDOWS[variant]):
         pair = i == 0
-        lit = HEARTH[0] if (variant,i) in ((1,0),(2,1),(4,0)) else CLOUD
+        lit = HEARTH[1] if (variant,i) == (2,1) else CLOUD
         window(m,.049,y,.869,rng,True,pair,lit)
     for i,y in enumerate(GROUND_WINDOWS[variant]):
         rail(m,.154,y,.528,.162,1.54 if not i else .914,.113,TRIM)
@@ -611,21 +622,63 @@ def working_front(m, v, rng):
             rail(m,.736,y,.627,.618,.133,.068,OAK)
 
 
+def passage_door(m, variant):
+    """A former arch narrowed for a single boarded leaf and barred fanlight."""
+    rng = Random(914+variant)
+    InnDoor._tread(m,.586,.974,-.061,.142,rng)
+    # The older dressed stone on the permanent facade stays visible above
+    # the lintel. Oak jambs fill the old rebates, with dark packing behind.
+    m.tablet(.056,0,.105,.051,1.611,1.925,TAR,.008)
+    for s in (-1,1):
+        stile(m,.215,s*.936,.07,.251,.489,2.038,BLACK,.031)
+        stile(m,.243,s*.724,.14,.123,.139,1.911,OAK,.021)
+        m.tablet(.121,s*.924,-.013,.359,.527,.353,SHADE,.04)
+        for dz in (.57,1.66):
+            m.tube([(.19,s*.936,dz),(.242,s*.936,dz)],.032,IRON,7,axis=(0,1,0))
+    rail(m,.282,0,2.02,.32,2.417,.218,BLACK,.029)
+    rail(m,.323,0,2.224,.258,2.511,.081,OAK,.012)
+    for j in range(-2,3):
+        stile(m,.102,.162*j,2.233,.092,.037,.488-.11*abs(j),IRON,.006)
+    # Recycled, uneven boards. A new rail is pegged across the wet feet.
+    joints = [-.648]+[j*.181+rng.uniform(-.03,.03) for j in range(-2,4)]+[.648]
+    for a,b in zip(joints,joints[1:]):
+        foot = rng.uniform(.15,.181)
+        stile(m,rng.uniform(.132,.142),(a+b)*.5,foot,.082,b-a-.006,
+              2.013-foot,rng.choice(SALVAGE),.009)
+    rail(m,.177,0,.253,.056,1.291,.163,SALVAGE[variant-1],.013)
+    side=1 if variant==1 else -1
+    for z in (.345,.62,1.732):
+        if z>.4:
+            rail(m,.164,side*.17,z-.04,.038,.962,.081,IRON,.009)
+            m.turn(.174,side*.659,z-.095,[(0,.028),(.192,.028)],IRON,9)
+        for j in range(4):
+            y=side*(.523-.259*j)
+            front=.19 if z<.4 else .178
+            m.tube([(.13,y,z),(front,y,z)],[.018,.013],IRON,7,axis=(0,1,0))
+    rail(m,.158,-side*.476,1.04,.038,.113,.223,IRON)
+    m.tube([(.14,-side*.476,1.089),(.222,-side*.476,1.089),
+            (.234,-side*.476,1.214),(.14,-side*.476,1.214)],.019,PATINA,8,axis=(0,1,0))
+
+
 def street(m, variant):
     levels, x, _, door, scale = PLOTS[variant]
     rng = Random(3451+variant)
     masonry(m,variant,door,scale,rng)
-    # Salvage the inn's forged pintles, interrupted mouldings and oak leaves.
     p=len(m.p)
-    InnDoor.door(m)
-    m.p[p:] = [(.012+xx,door+(y-2.4)*scale,z*scale) for xx,y,z in m.p[p:]]
+    if variant in (1,4):
+        passage_door(m,variant)
+        centre=0.
+    else:
+        InnDoor.door(m)
+        centre=2.4
+    m.p[p:] = [(.012+xx,door+(y-centre)*scale,z*scale) for xx,y,z in m.p[p:]]
     for i,y in enumerate(GROUND_WINDOWS[variant]):
         for s in ((-1,1) if i == 0 and variant in (0,3) else (-1,)):
             k=len(m.p)
             InnBay.shutter(m,s,.86,2.32)
             a = s*(.14 if variant in (1,4) else -.04)
             # Open leaves clear the lamp and drain. Others are pinned shut.
-            if variant == 1 and i == 0: a=-1.027*s
+            if variant == 1 and i == 0: a=.41*s
             radius = .835 if i == 0 else .542
             m.p[k:] = [(xx-.235,(yy+2.24-s*.88)*radius/.88,z) for xx,yy,z in m.p[k:]]
             place(m,k,.279,y+s*radius,a)
@@ -639,7 +692,7 @@ def street(m, variant):
                     b=min(r,((2.29 if not i else 2.163)-z)/1.48)
                     if b>a+.021:
                         m.tube([(.09,y+offset+side*t,z+t*1.48) for t in (a,b)],.009,IRON,4)
-    sconce(m, variant != 3)
+    sconce(m, variant in (0,2))
     working_front(m,variant,rng)
     # The ties are recessed into the mortar. The iron ends are visible beneath
     # the sill or on the narrow piers between paired lights.
@@ -716,6 +769,11 @@ def gallery(m):
             y=j*.94
             stile(m,.079,y,.339,.113,.821,.294,rng.choice(WOOD))
             casement(m,y,.736,rng,1.545,.583,True)
+            # Only the windward end of the passage lost its lower lights.
+            # Lay short lengths of overlapping timber between the uprights.
+            if (s<0 and j in (-3,-2)) or (s>0 and j==2):
+                for n in range(5 if j==-3 else 3):
+                    rail(m,.142,y,.766+n*.193,.06,.832,.183,SALVAGE[(j+n)%4],.011)
             for d in (.347,.627,1.248):
                 rail(m,.063,y,.736+d,.028,.59,.024,LEAD,.004)
             # Slender crosses under the windows, riveted at the lap.

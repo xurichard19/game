@@ -12,22 +12,63 @@ namespace
     {
         return Survey::Elevation(X0,Y0)-.104*Survey::Path(X0,Y0);
     }
-    // Two metre sampling across the playable kilometre. The outer ring
-    // gradually opens to 16 m near the horizon. Share samples and normals
-    // across sections so the lighting does not change at a tile boundary.
+    // Share the two-metre bed with the vegetation and prop placement passes.
+    // The outer pitch expands to 16 m at the horizon. The immutable survey
+    // also lets a second PIE world reuse these samples.
+    struct FReliefGrid
+    {
+        static constexpr int Half=410,Size=2*Half+1;
+        double Axis[Size];
+        TArray<float> Map;
+        FReliefGrid()
+        {
+            for(int I=-Half;I<=Half;++I)
+            {
+                const double D=FMath::Max(0,FMath::Abs(I)-250);
+                Axis[I+Half]=2.*I+(I<0?-1.:1.)*.045*D*D;
+            }
+            Map.SetNumUninitialized(Size*Size);
+            for(int I=0;I<Size;++I)
+            for(int J=0;J<Size;++J) Map[I*Size+J]=Bed(Axis[I],Axis[J]);
+        }
+        static int Cell(double P)
+        {
+            if(FMath::Abs(P)<=500.) return Half+FMath::FloorToInt(P*.5);
+            const int D=FMath::Min(Half-251,FMath::FloorToInt((FMath::Sqrt(1.+.045*(FMath::Abs(P)-500.))-1.)/.045));
+            return P<0. ? Half-251-D : Half+250+D;
+        }
+    };
+
+    const FReliefGrid& GroundSamples()
+    {
+        static const FReliefGrid Grid;
+        return Grid;
+    }
+}
+
+double Understory::FloorAt(double A,double B,V* Normal)
+{
+    // Use the same diagonal and vertex heights as the collision triangles.
+    const auto& G=GroundSamples();
+    const int I=G.Cell(A),J=G.Cell(B);
+    const double DX=G.Axis[I+1]-G.Axis[I],DY=G.Axis[J+1]-G.Axis[J];
+    const double U=(A-G.Axis[I])/DX,W=(B-G.Axis[J])/DY;
+    const float* H=G.Map.GetData()+I*G.Size+J;
+    const double Mid=H[U>W ? G.Size : 1];
+    const double Rise=U>W ? Mid-H[0] : H[G.Size+1]-Mid;
+    const double Run=U>W ? H[G.Size+1]-Mid : Mid-H[0];
+    if(Normal) *Normal=V(-Rise/DX,-Run/DY,1.).GetSafeNormal();
+    return H[0]+Rise*U+Run*W;
+}
+
+namespace
+{
     void Relief(AActor* Owner,UMaterialInterface* Surface,const TArray<Survey::FTownPlot>& Plots)
     {
-        constexpr int Half=410,Size=2*Half+1;
-        double Axis[Size];
-        for(int I=-Half;I<=Half;++I)
-        {
-            const double D=FMath::Max(0,FMath::Abs(I)-250);
-            Axis[I+Half]=2.*I+(I<0?-1.:1.)*.045*D*D;
-        }
-        TArray<float> Map;
-        Map.SetNumUninitialized(Size*Size);
-        for(int I=0;I<Size;++I)
-        for(int J=0;J<Size;++J) Map[I*Size+J]=Bed(Axis[I],Axis[J]);
+        constexpr int Half=FReliefGrid::Half,Size=FReliefGrid::Size;
+        const auto& Ground=GroundSamples();
+        const auto& Axis=Ground.Axis;
+        const auto& Map=Ground.Map;
         // Store wall proximity in ground alpha. Limit the work to a small
         // rectangle around each plot instead of testing every tile per house.
         TArray<uint8> Exposure;

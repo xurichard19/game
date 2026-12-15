@@ -4,15 +4,18 @@
 
 The [Gothic map](design/Greywater-Gothic.html) establishes the layout and four intended views. The [concept gallery](design/README.md) preserves the four original AI-generated PNGs as visual references. They stay outside Unreal's content directory. The player sees three-dimensional models and terrain built by the project.
 
-Ten [Blender modules](architecture.md#rebuilding-the-blender-models) generate 50 Vale meshes. They use the project's carving tools, material finishes and existing scans. The model names below map to packages under `Content/Workshop`.
+Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) generate 67 Vale meshes. They use the project's carving tools, material finishes and existing scans. The model names below map to packages under `Content/Workshop`.
 
 | Module | Exports | Details |
 | --- | --- | --- |
 | [ValeKeep.py](../Tools/ValeKeep.py) | `ValeKeep`, `ValeKeepGate`, `ValeKeepWard`, `ValeTurret`, `ValeCrownA` through `C` | The first three share the gate threshold. The separate round tower repeats down the cliff. Three worn stair sections share the same grade and rail sockets. |
 | [ValeCathedral.py](../Tools/ValeCathedral.py) | `ValeOrra` with suffixes `West`, `Nave`, `Aisles`, `Bell`, `Spires`, `Cross` | Six parts share the west door origin. The open spires carry stone tracery, leadwork and flying arches. |
 | [ValeYard.py](../Tools/ValeYard.py) | `ValeYard` | Churchyard enclosure and weathered markers. Reuses cathedral and street carving routines. |
-| [ValeHouses.py](../Tools/ValeHouses.py) | `ValeHouseA` through `E`, `ValeFaceA` through `E`, `ValeGallery`, `ValeDraper` | Each house and matching detail layer share a street datum. The gallery spans the upper floors above a cloth merchant's handcart. |
-| [ValeStreet.py](../Tools/ValeStreet.py) | `ValePaveA`, `ValePaveB`, `ValeTreadA`, `ValeTreadB`, `ValeWall`, `ValeWallHigh` | Cambered paving, worn steps and coping stones. |
+| [ValeHouses.py](../Tools/ValeHouses.py) | `ValeHouseA` through `E`, `ValeFaceA` through `E`, `ValeGallery`, `ValeDraper` | Each house and detail layer share a street datum. B and E reuse stone arches for narrower plank doors. A and C retain lit sconces. Keep these placements in sync with `Burgh.cpp`. The patched gallery spans the lane above the cloth merchant's cart. |
+| [ValeStreet.py](../Tools/ValeStreet.py) | `ValePaveA`, `ValePaveB`, `ValeTreadA`, `ValeTreadB`, `ValeWall`, `ValeWallHigh`, `ValeGutterA`, `ValeGutterB`, `ValeWyndSteps` | Cambered paving with shallow ruts, kerb debris, coping stones and a seven-step course for the steepest climb. |
+| [ValeWynd.py](../Tools/ValeWynd.py) | `ValeFace` with suffixes `Canopy`, `Crescent`, `Flax`, `Billets`, `Creel` | Stitched oilskin, a hanging crescent sign, drying flax, bound firewood and a woven basket. |
+| [ValeLanding.py](../Tools/ValeLanding.py) | `ValeLanding`, `ValeSkiff`, `ValeDavit`, `ValeLouver` | Timber landings, clinker boats, rope hoist and a louvred mill roof. |
+| [ValeUnderwood.py](../Tools/ValeUnderwood.py) | `ValeBent`, `ValeBracken`, `ValeHeather`, `ValeDuff`, `ValeRoots` | Wind-bent grass, bracken, heather, woodland litter and exposed roots. |
 | [ValeBridges.py](../Tools/ValeBridges.py) | `ValeMarketBridge`, `ValeHighArch`, `ValeMill` | Low crossing, Gothic span and wheel mill. The mill origin is at the waterline. |
 | [ValeIron.py](../Tools/ValeIron.py) | `ValeRail`, `ValeMooring` | Forged rails along Crown Stair and iron-bound oak moorings fitted to quay height. |
 | [ValeCrags.py](../Tools/ValeCrags.py) | `ValeCragA`, `ValeCragB`, `ValeCragC` | Original basalt outcrops. Blender joins fractured blocks and reduces the eroded surface before export. |
@@ -23,7 +26,7 @@ Ten [Blender modules](architecture.md#rebuilding-the-blender-models) generate 50
 
 [Drifting mist](../Tools/M_Haar.hlsl) uses the volume texture `/Engine/EngineSky/VolumetricClouds/T_VolumeNoiseShape64` supplied with Unreal Engine 5.9.
 
-The Vale kit uses [M_Inn.hlsl](../Tools/M_Inn.hlsl). Finish 43 controls wet flags. Finishes 45 and 46 add masonry joints and overlapping slates to large surfaces. Finish 48 projects fractured basalt and damp strata across the cliff meshes. The shader combines measured UVs with world-position variation so adjacent instances can weather differently. The inn door, shutters and lantern also supply reusable modelling routines for the houses.
+The Vale kit uses [M_Inn.hlsl](../Tools/M_Inn.hlsl). Finishes 32 and 45 use vertical wall UVs for splash height and world coordinates for mould, with duller highlights on the growth. Finish 39 accumulates streaks on limewash. Finish 43 controls wet flags. Finishes 45 and 46 add masonry joints and overlapping slates to large surfaces. Finish 48 projects fractured basalt and damp strata across the cliff meshes. The shader combines measured UVs with world-position variation so adjacent instances can weather differently. The inn door, shutters and lantern also supply reusable modelling routines for the houses.
 
 ## Landscape textures
 

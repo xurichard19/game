@@ -1,6 +1,14 @@
 Rampart 210 -214 82 4 0
 Ward 210 -173 -86 -7 0
 Chapel 117 86 68 -3 0
+Derrick -138.32 29.56 -13 -3 0 11.8
+Wharf -108 12 134 18 0 6
+WyndShop -59 -191.48 27 5 0
+WyndRuts -56 -190.72 3 -23 0
+WyndRise -64 -191.39 4 8 145
+WyndReturn -46 -190 -175 0 0
+WyndApproach -70 -191.7 4.5 3 0
+WyndDown -56 -190.6 -176 -18 0
 Beneath 209 -210 84 4 0
 Service 208.15 -211 88 1 0
 Doorway 213.34 -184.9 -90 4 0

@@ -290,8 +290,11 @@ void FVale::Houses()
         }
         if(Inn)
         {
-            for(const TCHAR* Name:{TEXT("MoonInn"),TEXT("InnDoor"),TEXT("InnRoof"),TEXT("InnGarden"),TEXT("InnStores"),TEXT("InnWalk")})
+            for(const TCHAR* Name:{TEXT("MoonInn"),TEXT("InnDoor"),TEXT("InnRoof"),TEXT("InnStores"),TEXT("InnWalk")})
                 Kit.Add(Name,P,Yaw.Yaw);
+            // Fill the recess beside the jamb with a waist-high wood shelter.
+            // Scale around the shelter's centre to keep the pail on the verge.
+            Kit.Add(TEXT("InnGarden"),P-R*2.395,Yaw.Yaw,V(1.24,1.57,1.61));
             // This facade previously shared a party wall. Close the exposed back.
             Trim.Block(Plot.Origin-Face*.08-Z*Cellar,Face*3.98,R*4.99,Cellar+7.1,Stone,13);
             Lights.Add(P+Face*.84+R*.9+Z*2.49);
@@ -303,7 +306,8 @@ void FVale::Houses()
         }
         Kit.Add(Family[Style],P,Yaw.Yaw,Scale);
         Kit.Add(Detail[Style],P,Yaw.Yaw,Scale);
-        if(Style!=3) Lights.Add(P+Face*.96+R*2.5*Scale.Y+Z*2.43*Height);
+        // Match the surviving oil lamps on the stone and merchant fronts in ValeHouses.py.
+        if(Style==0 || Style==2) Lights.Add(P+Face*.96+R*2.5*Scale.Y+Z*2.43*Height);
         if(Build.FRand()<.41)
             Kit.Add(TEXT("WyndIvy"),P+Face*.12+R*(Width*.435)+Z*Build.FRandRange(3.4,5.6),
                 Yaw.Yaw,V(.9,1.2,Build.FRandRange(.82,1.62)));
@@ -315,12 +319,16 @@ void FVale::Houses()
         // Attach signs to the projecting upper floor. A rain trough sits under
         // the opposite window, clear of the door and the built-in wood store.
         constexpr double Jetty[]={0.,.70,.36,0.,.56};
-        const bool Tradesman=P.Z<55. && Height>.84 && (Joinery.FRand()<.195 || Fronts.Num()==1);
+        const bool Cooper=Fronts.Num()==1;
+        const bool Tradesman=P.Z<55. && Height>.84 && (Joinery.FRand()<.195 || Cooper);
         if(Tradesman)
         {
             const double Size=Joinery.FRandRange(.78f,1.03f);
-            Kit.Add(TEXT("ValeShingle"),P+Face*Jetty[Style]-R*(1.65*Scale.Y)+Z*(4.16*Height),
-                Yaw.Yaw,V(Size));
+            // The cooper's projecting oilskin takes the place of the sign.
+            // Retain its size draw to keep the other plots reproducible.
+            if(!Cooper)
+                Kit.Add(TEXT("ValeShingle"),P+Face*Jetty[Style]-R*(1.65*Scale.Y)+Z*(4.16*Height),
+                    Yaw.Yaw,V(Size));
         }
         if(Height>.78 && Joinery.FRand()<.16)
         {
@@ -349,6 +357,18 @@ void FVale::Houses()
     const V Passage=Street(21.,0.,6.18);
     Kit.Add(TEXT("ValeGallery"),Passage,R.Rotation().Yaw,V(1.12,1.,1.));
     Blockers.Block(Passage,R*3.62,D*1.53,3.66,Stone);
+    // A pitched cloth shelters the cooper's stacks and a rack of drying flax.
+    const V Rack=Street(3.18,3.56,.15);
+    Kit.Add(TEXT("ValeFaceCanopy"),Rack+Z*.137,(-R).Rotation().Yaw);
+    Kit.Add(TEXT("ValeFaceFlax"),Rack+Z*2.543,(-R).Rotation().Yaw);
+    Kit.Add(TEXT("ValeFaceBillets"),Street(1.59,-2.93,1.287),R.Rotation().Yaw);
+    const V Creel=Street(1.481,2.946,.129);
+    Kit.Add(TEXT("ValeFaceCreel"),Creel,D.Rotation().Yaw+19.);
+    Blockers.Round(Creel,.319,.62,Stone,Wall,10);
+    // Damp runs down one side of the gallery from a break in the gutter.
+    const V Spout=Passage-D*1.685-R*2.896+Z*2.468;
+    Kit.Add(TEXT("WyndIvy"),Spout,(-D).Rotation().Yaw,V(1.12,1.51,1.98));
+    Kit.Add(TEXT("WyndIvy"),Spout+R*.839,(-D).Rotation().Yaw+4.,V(1.,.89,.83));
     const V Draper=Street(12.84,-2.77,1.077);
     Kit.Add(TEXT("ValeDraper"),Draper,D.Rotation().Yaw);
     Blockers.Block(Draper-Z*.05,D*1.18,R*.45,1.29,Stone);

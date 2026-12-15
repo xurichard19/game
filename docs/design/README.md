@@ -1,6 +1,17 @@
 # Greywater Vale concept art
 
-These four paintings set the visual direction for Blackthorn Project. Follow the [interactive map](Greywater-Gothic.html) in **Sightlines** mode or open the [full-size map](Greywater-Gothic.png). [Compare all three versions side by side](Compare.html) or select a painting to see the original PNG. The pairs below each one show the previous build and the new in-game view at 1440p. The camera positions have changed to match the paintings. [Watch the four approaches in Unreal](../views/GreywaterWalk.mp4).
+These four paintings set the visual direction for Blackthorn Project. Follow the [interactive map](Greywater-Gothic.html) in **Sightlines** mode or open the [full-size map](Greywater-Gothic.png). [Drag across fourteen matched views](Compare.html) to compare the current burgh with the previous lighting pass. Below, the original paintings sit above an earlier build and the current 1440p captures. Some of these older cameras were moved to follow the paintings. [Watch the four approaches in Unreal](../views/GreywaterWalk.mp4).
+
+## Under the bells
+
+The castle holds the west bank and the church holds the east. Both can afford carved stone high above the river. At street level, a family has fitted a planked door into an arch meant for a much larger opening. One shutter has new boards while its neighbour still has glass. The town should feel recently emptied, with work left unfinished.
+
+| Place | What to look for |
+| --- | --- |
+| [High Wynd](../views/ValeWyndShop.jpg) | A narrow path of reflected sky leads between patched windows and oilskin. The [last light at the inn](../views/ValeDoor.jpg) illuminates black mould under a projecting sill. |
+| [Vesper Close](../views/ValeClose.jpg) | Narrow doorways, split timber and dark courses of stone against the slope. Leave stretches of the waterfront unlit between the [working landings](../views/ValeQuay.jpg). |
+| [Castle gate](../views/ValeGate.jpg) | The watch chambers project over the wall. Long, torn lengths of oxblood wool flank the gate. Look up the lane for the split crown. |
+| [St Orra’s](../views/ValeSaint.jpg) | A small red rose window burns above the west door. Dark bells hang in the towers. Open arches and ring crosses break the [skyline from the cliff](../views/ValeLedge.jpg). |
 
 ## Market Bridge
 
@@ -8,9 +19,9 @@ These four paintings set the visual direction for Blackthorn Project. Follow the
 
 Look upstream past the mill wheel. The quay now steps down to the river on the right. The keep and cathedral rise on opposite banks above the pointed arch.
 
-| Previous build | Current build |
+| Earlier build | Current build |
 | --- | --- |
-| ![Previous Market Bridge](../views/BeforeMarket.jpg) | ![Current Market Bridge](../views/ValeMarket.jpg) |
+| ![Earlier Market Bridge](../views/BeforeMarket.jpg) | ![Current Market Bridge](../views/ValeMarket.jpg) |
 
 ## High Wynd
 
@@ -18,9 +29,9 @@ Look upstream past the mill wheel. The quay now steps down to the river on the r
 
 The timber gallery sits lower across the lane, leaving the crown of the keep visible between the projecting bays. Look for a draper's cart beside the worn stone steps.
 
-| Previous build | Current build |
+| Earlier build | Current build |
 | --- | --- |
-| ![Previous High Wynd](../views/BeforeWynd.jpg) | ![Current High Wynd](../views/ValeWynd.jpg) |
+| ![Earlier High Wynd](../views/BeforeWynd.jpg) | ![Current High Wynd](../views/ValeWynd.jpg) |
 
 ## Crown Stair
 
@@ -28,9 +39,9 @@ The timber gallery sits lower across the lane, leaving the crown of the keep vis
 
 The stair descends beside the rock face. Four staggered watchtowers trace the fall toward the river and the lights of the lower town.
 
-| Previous build | Current build |
+| Earlier build | Current build |
 | --- | --- |
-| ![Previous Crown Stair at night](../views/BeforeDescent.jpg) | ![Current Crown Stair at night](../views/ValeCrown.jpg) |
+| ![Earlier Crown Stair at night](../views/BeforeDescent.jpg) | ![Current Crown Stair at night](../views/ValeCrown.jpg) |
 
 ## The Ledge
 
@@ -38,8 +49,8 @@ The stair descends beside the rock face. Four staggered watchtowers trace the fa
 
 A new path from the Crown passes under a basalt overhang. Mist lifts off the gorge and breaks against the cathedral. Follow the bend to see the third spire separate from the nearer pair.
 
-| Previous build | Current build |
+| Earlier build | Current build |
 | --- | --- |
-| ![Previous The Ledge](../views/BeforeLedge.jpg) | ![Current The Ledge](../views/ValeLedge.jpg) |
+| ![Earlier The Ledge](../views/BeforeLedge.jpg) | ![Current The Ledge](../views/ValeLedge.jpg) |
 
 Use the [review route](../roadmap.md) to revisit the four locations in Unreal.

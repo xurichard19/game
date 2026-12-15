@@ -180,6 +180,16 @@ def light(m, tier):
 def needle(m):
     """Compound shafts, open lanterns and stepped ranks of crocketed pinnacles."""
     m.turn(0,0,44.38,[(0,8.09),(.81,8.1),(1.1,8.15),(1.34,7.62)],STONE,8)
+    # A suspended bell leaves light either side of its lip. The headstock
+    # spans the two piers, so the housing still reads through the open arch.
+    with place(m,0,0,angle=pi/8):
+        m.tablet(0,0,58.1,14.,.95,1.16,"33_48_39_32",.11)
+        for x in (-1.06,1.06):
+            m.turn(x,0,56.68,[(0,.23),(2.64,.23)],IRON,8)
+    m.turn(0,0,50.67,[(0,3.11),(.42,3.14),(.57,2.98),(1.34,2.31),
+                      (2.11,2.01),(4.89,1.62),(5.33,1.43),(5.73,.73),
+                      (5.81,.43),(7.62,.42)],"38_49_53_49",20)
+    m.turn(0,0,49.17,[(0,.24),(.41,.63),(.96,.55),(1.23,.29),(2.1,.29)],IRON,10)
     for angle in circle(8):
         with place(m,0,0,angle=angle):
             for tier in range(len(TIERS)-2):
@@ -215,9 +225,11 @@ def needle(m):
         m.turn(0,0,114.87,[(0,1.21),(6.91,.391)],SLATE,8)
     m.turn(0,0,120.47,[(0,.58),(.85,.571),(1.28,.715),(1.64,.419),
                        (1.89,.22),(2.28,.172)],TRIM,8)
-    m.turn(0,0,122.48,[(0,.179),(3.39,.11),(3.53,.032)],IRON,8)
-    m.tube([(0,y,124.67) for y in (-1.48,-1.31,1.31,1.48)],
-           [.163,.101,.101,.163],IRON,6)
+    # Ring crosses at the lead caps echo the smaller cross over the west door.
+    m.turn(0,0,122.48,[(0,.244),(4.49,.174),(6.61,.146),(7.12,.034)],IRON,8)
+    m.tube([(0,y,126.52) for y in (-2.58,-2.29,2.29,2.58)],
+           [.249,.137,.137,.249],IRON,6)
+    m.rosette(0,0,126.52,1.55,0,IRON,.096,20)
 
 
 def flyer(m, start, finish, drop):
@@ -250,8 +262,9 @@ def corner_turrets(m):
             for s in (-1,1):
                 m.turn(12.73,.614*s,7.5,[(0,.267),(20.46,.231),(21.,.325),
                        (21.44,.246),(35.5,.187),(38.6,.052)],GREY,6)
-            pinnacle(m,12.17,0,42.74,16.4,.91)
+            pinnacle(m,12.17,0,42.74,23.6,1.15)
             flyer(m,(6.21,0.,57.72),(12.1,0.,49.32),5.35)
+            flyer(m,(6.01,0.,64.81),(12.14,0.,55.72),3.66)
 
 
 def spires(m):
@@ -353,7 +366,7 @@ def entry(m):
         m.rosette(.491,.454*s,1.887,.185,0,COPPER,.135,23)
     m.tablet(.513,0,4.914,.79,5.83,.23,TRIM,.04)
     with place(m,.215,0,6.883):
-        rose(m,1.26,9,HEARTH)
+        rose(m,1.26,9,"23_88_32_26")
     for i in range(5):
         x=.354+i*.26
         d=2.89+i*.373
@@ -391,7 +404,11 @@ def entry(m):
             m.tube([(1.439,s*(y+.302*sin(a)),4.988+z+.264*(1.-cos(a)))
                     for a in (0.,.658,1.376,2.018,2.923)],
                    [.092,.103,.08,.131,.069],GREY,7)
-    pinnacle(m,1.463,0,12.513,1.844,.19)
+    m.turn(1.451,0,12.414,[(0,.187),(.34,.251),(.48,.114),(.63,.084),
+                           (1.97,.077),(2.11,.099)],BASE,8)
+    m.rosette(1.451,0,13.79,.392,0,BASE,.166,23)
+    m.tube([(1.451,y,13.79) for y in (-.65,-.57,.57,.65)],
+           [.129,.076,.076,.129],BASE,8)
 
 
 def gable(m,r,base,peak):

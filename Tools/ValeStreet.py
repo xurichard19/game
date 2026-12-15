@@ -3,7 +3,7 @@
 Dimensions are metres. Pair each module with a continuous walking surface in
 Unreal so neither the joints nor the camber disturb the first-person camera.
 """
-from math import sin, cos
+from math import sin, cos, tau
 from random import Random
 
 from Keep import Carving
@@ -80,67 +80,179 @@ def dressed(m, rng, bounds, profile, finish, project, cuts=0, wear=.002):
 
 
 def camber(y):
-    """A shallow crown sheds water into the two runs of gutter flags."""
-    return -.032 * min(1., abs(y)/2.58)**1.65
+    """The road sheds water at the sides except in the two shallow cart ruts."""
+    return -.033*min(1., abs(y)/2.58)**1.65 - .018*max(0., 1.-((abs(y)-.82)/.36)**2)**2
+
+
+def sett(m, rng, x0, x1, y0, y1, project):
+    # The worn upper arris and cleft face each have their own profile.
+    # Tipping each stone a few degrees breaks the reflection into fragments.
+    top = rng.uniform(-.009, .011)
+    bevel = rng.uniform(.008, .017)
+    a, b = rng.uniform(-.037,.037), rng.uniform(-.026,.026)
+    mid_x, mid_y = (x0+x1)*.5, (y0+y1)*.5
+    def cleft(x,y,z):
+        return project(x,y,z+(x-mid_x)*a+(y-mid_y)*b)
+    dressed(m, rng, (x0+.002,x1-.002,y0+.002,y1-.002),
+            [(-.058,0.,0.), (top-.017,.002,.002), (top-.005,bevel*.42,bevel*.46),
+             (top,bevel,bevel)], whinstone(rng,43,rng.randint(108,146)), cleft,
+            cuts=int(rng.random()<.4), wear=.004)
+    # Split the broad cap around a weathered crown rather than letting a
+    # long diagonal dictate the normal of a whole non-planar slab.
+    cap = m.faces.pop()
+    material = m.materials[m.paint.pop()]
+    tip = len(m.p)
+    m.p.append(cleft(mid_x,mid_y,top+rng.uniform(.001,.005)))
+    for i, vertex in enumerate(cap):
+        m.face((cap[i-1],vertex,tip),material)
 
 
 def pave(m, seed):
     rng = Random(seed)
     # One continuous dark mortar bed. End rings are identical in both variants.
     section = [(-3.2,-.18), (3.2,-.18)]
-    section += [(y, camber(y)-.027) for y in (3.2,2.58,1.75,.84,0.,-.84,-1.75,-2.58,-3.2)]
-    m.loft([[(x,y,z) for y,z in section] for x in (-2.,2.)], "32_67_65_60")
+    section += [(y, camber(y)-.035) for y in (3.2,2.58,1.75,1.19,.82,.45,0.,-.45,-.82,-1.19,-1.75,-2.58,-3.2)]
+    m.loft([[(x,y,z) for y,z in section] for x in (-2.,2.)], "32_48_46_39")
 
     def laid(x, y, z):
         # The joint line meanders a little. Shared deformation keeps adjacent
         # stones close and fades completely at the two module boundaries.
-        drift = .017 * sin(3.4*y + 2.8*x) * (1.-.25*x*x)
-        cross = .032 * sin(5.*x+y) * max(0., 1.-(y/2.58)**6)
+        drift = (.047*sin(2.8*y+1.8*x)+.012*sin(8.*y+x))*(1.-.25*x*x)
+        cross = .069*sin(3.*x+1.8*y)*max(0., 1.-(y/2.58)**6)*(1.-.25*x*x)
         return x+drift, y+cross, z+camber(y)
 
-    for x0, x1 in bond(rng, -2., 2., 15, .126):
-        for y0, y1 in bond(rng, -2.58, 2.58, rng.randint(10, 12), .289):
-            top = rng.uniform(-.004, .005)
-            bevel = rng.uniform(.008, .019)
-            dressed(m, rng, (x0+.003,x1-.003,y0+.003,y1-.003),
-                    [(-.039,0.,0.), (top-bevel,.002,.002), (top,bevel,bevel)],
-                    whinstone(rng,43,125), laid)
+    # Independently patched courses break up long transverse lines at grazing angles.
+    for start, end, rows in ((-2.58,-.79,15),(-.79,.79,12),(.79,2.58,14)):
+        for x0, x1 in bond(rng, -2., 2., rows, .196):
+            for y0, y1 in bond(rng, start, end, rng.randint(3, 5), .241):
+                sett(m,rng,x0,x1,y0,y1,laid)
+
+    # Pools stop at local high spots, with the shore clipped by individual
+    # setts. Stagger the wet hollows so neither rut runs the length of a street.
+    pools = Random(seed+431)
+    for side in (-1,1):
+        split = side*pools.uniform(.33,.72)
+        for y, width, level, start, end in (
+                (.82,.425,-.023,pools.uniform(-1.98,-1.66),split-.19),
+                (.82,.383,-.027,split+.34,pools.uniform(1.58,1.94)),
+                (2.706,.211,-.043,-2.,2.)):
+            run = []
+            n = round((end-start)*6.)
+            for i in range(n+1):
+                x = start+(end-start)*i/n
+                w = width*(.69+.13*sin(7.*x+side)+.17*cos(4.*x))
+                if y < 1.:
+                    w *= min(1.,.089+.51*min(i,n-i))
+                c = side*y+.043*sin(3.2*x)
+                run.append([(x,c+u*w,level+h) for u,h in
+                            ((-1.,-.048),(1.,-.048),(1.,-.001),(.85,0.),(-.85,0.),(-1.,-.001))])
+            m.loft(run,"41_43_40_36")
 
     # Long draining flags and a separate raised verge. These run at right
     # angles to the main bond and match across the seam when rotated 180°.
     for side in (-1, 1):
-        for a, b, n, level, tone in ((2.58,2.847,7,-.009,105), (2.847,3.2,6,.027,132)):
+        for a, b, n, level, tone in ((2.58,2.847,7,-.016,86), (2.847,3.2,6,.045,122)):
             for x0, x1 in bond(rng, -2., 2., n, .22):
-                top = level + rng.uniform(-.002, .002)
+                top = level + rng.uniform(-.007, .007)
                 y0, y1 = sorted((a*side, b*side))
                 dressed(m, rng, (x0+.003,x1-.003,y0+.003,y1-.003),
-                        [(-.04,0.,0.), (top-.014,.002,.002), (top,.015,.014)],
-                        whinstone(rng,43,tone), laid, cuts=1)
+                        [(-.068,0.,0.), (top-.023,.002,.002), (top-.007,.007,.009),
+                         (top,.025,.021)], whinstone(rng,43,tone), laid, cuts=2, wear=.006)
+
+
+def gutter(m, seed):
+    """A pocket of spalled slate, grit and leaves tucked against a kerb."""
+    from WyndGarden import blade, ivy_leaf, ray, V, Z
+    rng = Random(seed)
+    russet = ("30_116_58_24","30_137_88_33","30_87_63_31","30_80_50_29")
+    stems = ("30_64_79_39", "30_100_107_52", "30_63_83_47")
+    # Broken channel edging. Scatter tapers off beyond its ends.
+    for x0,x1 in bond(rng,-.89,.89,5,.19):
+        if rng.random() < .28:
+            continue
+        h = rng.uniform(.016,.041)
+        dressed(m,rng,(x0+.004,x1-.004,rng.uniform(-.119,-.065),.107),
+                [(-.058,0.,0.),(h-.022,.002,.002),(h-.008,.009,.008),(h,.023,.018)],
+                whinstone(rng,43,109),lambda x,y,z:(x,y+.016*sin(x*8.),z+.011*sin(12.*x)),1,.007)
+    for i in range(52):
+        x = rng.triangular(-1.46,1.46,.18)
+        y = rng.triangular(-.41,.113,-.098)
+        r = rng.uniform(.014,.071)*(1.-abs(y))
+        a = rng.random()*tau
+        hull = [ray(a+k*tau/6.)*rng.uniform(.73,1.22) for k in range(6)]
+        center = V((x,y,-.004))
+        m.loft([[center+V((p.x,p.y*.66,0.))*r*width+Z*height for p in hull]
+                for height,width in ((-.047,.7),(.002,1.),(.006+r*.53,.58))],
+               whinstone(rng,43,rng.randint(72,145)))
+    for i in range(27):
+        x = rng.triangular(-1.37,1.37,.23)
+        y = rng.uniform(-.38,-.151)
+        ivy_leaf(m,rng,V((x,y,.01)),ray(rng.random()*tau)+Z*rng.uniform(-.08,.36),
+                 Z,rng.uniform(.039,.106),False,russet)
+    for _ in range(4):
+        root = V((rng.uniform(-.97,.97),rng.uniform(-.07,.109),-.021))
+        height = rng.uniform(.092,.234)
+        for i in range(19):
+            a = rng.random()*tau
+            lean = ray(a)*height*rng.uniform(.24,.78)
+            blade(m,root+lean*.46,lean*.52+Z*height*rng.uniform(.68,1.),
+                  ray(a+tau*.25)*rng.uniform(.003,.009),rng.choice(stems),
+                  lean*.54-Z*(lean.length*.69))
 
 
 def tread(m, seed):
     rng = Random(seed)
     # A full-depth bed closes light leaks between treads, with a setback
     # at the nose where the slate oversails the riser.
-    bed = [(-.21,-.3), (.21,-.3), (.21,-.041), (-.187,-.041),
-           (-.187,-.162), (-.21,-.174)]
-    m.loft([[(x, y, z) for x,z in bed] for y in (-2.,2.)], "32_69_69_65")
+    bed = [(-.21,-.3), (.21,-.3), (.21,-.041), (-.195,-.041),
+           (-.195,-.162), (-.21,-.174)]
+    m.loft([[(x, y, z) for x,z in bed] for y in (-2.,2.)], "43_64_61_56")
     # Water has rounded the forward lip. The most worn dip is just off
     # centre, where the stair passes beside the parapet.
     def worn(x, y, z):
         hollow = max(0., 1.-((y+.29)/1.24)**2)
-        wear = (.006+.002*cos(y*5.)) * hollow * (.64-x)
+        wear = (.018+.006*cos(y*5.)) * hollow * (.64-x)
         drift = (.12*x*sin(8.*y)+.039*z) * (1.-.25*y*y)
-        return x, y+drift, z - wear * max(0., 1.+z/.22)
+        nose = max(0.,-x*5.)*max(0.,1.+z/.11)
+        return x+(.013+.008*sin(y*9.))*nose, y+drift, z - wear * max(0., 1.+z/.22)
 
     for y0, y1 in bond(rng, -2., 2., 5 if seed % 2 else 6, .24):
-        top = rng.uniform(-.0015, .002)
+        top = rng.uniform(-.005, .006)
         lip = rng.uniform(.008,.018)
         dressed(m, rng, (-.21,.21,y0+.002,y1-.002),
                 [(-.296,.014,.004), (-.229,.006,.003), (-.12,0.,0.),
                  (top-.023,0.,.001), (top-.008,.004,.005),
                  (top,lip+.008,lip)],
                 whinstone(rng,43,132), worn, cuts=2, wear=.003)
+
+
+def wynd_steps(m, seed):
+    """Seven courses of broad slate treads. Origin at foot of flight."""
+    rng = Random(seed)
+    for i in range(7):
+        a,b = i*4./7., (i+1)*4./7.
+        z = (i+.84)*.16
+        # The dark substrate follows the whole riser. Flag joints in the
+        # projecting nose never expose the brighter stone on the next step.
+        m.tablet((a+b)*.5+.009,0.,z-.38,b-a+.004,6.49,.298,"43_64_65_62",.006)
+        m.tablet(a+.061,0.,z-.274,.104,6.50,.231,"43_84_82_77",.005)
+        offset, phase = rng.uniform(-.63,.51),rng.random()*tau
+        def worn(x, y, h):
+            fall = .012*(b-x)
+            foot = max(0.,1.-((y-offset)/1.68)**2)
+            hollow = foot*(.008+.018*(b-x))*(1.+.33*sin(7.5*y+phase))
+            lip = .018*sin(7.*y+phase)+.016*cos(3.4*y)
+            return x+(b-x)*lip, y, z+h-fall-hollow+camber(y)*.62
+
+        # Stagger complete and split flags across the flight. Softly rounded
+        # overhangs catch a fine continuous highlight on a foggy morning.
+        for y0,y1 in bond(rng,-3.25,3.25,rng.randint(4,7),.244):
+            top = rng.uniform(-.004,.006)
+            radius = rng.uniform(.009,.018)
+            dressed(m,rng,(a-.026,b+.013,y0+.002,y1-.002),
+                    [(-.167,.035,.003),(-.107,.013,.002),(-.088,.002,.001),
+                     (top-.019,0.,0.),(top-.005,radius*.26,.003),(top,radius,.011)],
+                    whinstone(rng,43,rng.randint(110,142)),worn,cuts=3,wear=.004)
 
 
 def parapet(m, high):
@@ -180,6 +292,8 @@ def parapet(m, high):
 def build():
     result = {}
     for name, make, arg in (("ValePaveA", pave, 9157), ("ValePaveB", pave, 6239),
+                            ("ValeGutterA", gutter, 6617), ("ValeGutterB", gutter, 312),
+                            ("ValeWyndSteps", wynd_steps, 43957),
                             ("ValeTreadA", tread, 3081), ("ValeTreadB", tread, 7862),
                             ("ValeWall", parapet, False), ("ValeWallHigh", parapet, True)):
         m = Carving()

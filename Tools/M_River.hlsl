@@ -85,8 +85,8 @@ float3 riffle=float3(.5,0.,0.), glint=riffle;
     riffle=flow.band(p*3.31+chop.yz*.19+turn+t*float2(2.11,.34),float2(.621,.784),.64);
 [branch] if (visible.w>0.)
     glint=flow.band(p*11.32+warp+t*float2(4.17,-.93),float2(.971,-.239),.59);
-float2 slope=.055*visible.x*swell.yz+.057*visible.y*chop.yz
-            +.068*visible.z*riffle.yz+.045*visible.w*glint.yz;
+float2 slope=.067*visible.x*swell.yz+.094*visible.y*chop.yz
+            +.116*visible.z*riffle.yz+.075*visible.w*glint.yz;
 float eddy=saturate(.5+(swell.x-.5)*visible.x+.51*(chop.x-.5)*visible.y);
 float fleck=.5;
 [branch] if (visible.w>0.) fleck=flow.band(p*24.7+t*float2(5.4,.27),float2(.6,.8),.94).x;
@@ -114,7 +114,7 @@ float grade=.011+.038*saturate(1.-upstream*upstream);
 SurfaceNormal=normalize(float3(-slope-float2(grade,0.),1.));
 // Water's normal-incidence reflectance is close to .02 in linear light.
 Reflectance=lerp(.255,.37,froth);
-SurfaceRoughness=.051+.037*eddy+.033*(1.-visible.z)+.029*bank+.29*froth+.069*RainStrength;
+SurfaceRoughness=.037+.048*eddy+.057*(1.-visible.z)+.029*bank+.29*froth+.069*RainStrength;
 Crevices=.48+.52*smoothstep(.015,.78,water);
 float3 body=lerp(float3(.004,.011,.014),float3(.021,.043,.046),bank);
 // In the shallow ford the streambed shows through between reflections.
@@ -126,5 +126,6 @@ if(ford>0.) {
     float3 silt=lerp(float3(.016,.029,.027),float3(.056,.069,.049),sand);
     body=lerp(body,silt,ford*(.46+.54*bank));
 }
-body*=.88+.29*eddy;
+body*=.61+.58*eddy;
+body*=.68+.32*water;
 return lerp(body,float3(.38,.442,.432),froth);

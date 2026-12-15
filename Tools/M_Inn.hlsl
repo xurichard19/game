@@ -97,37 +97,48 @@ Spec=.29;
     slope=relief*(flags?.82:1.06)+grit*.125;
     col=tint*(.14+.85*cut)*(.78+.31*weather+.21*m+.13*n);
     if(id==32 || id==45) {
-        // Dark mineral tracks below exposed ledges, pale lime on the drying
-        // edge and green lichen in sheltered beds. Keep this on world axes.
-        float2 run=float2(dot(p.xy,float2(.86,.51))*7.9,p.z*.57);
-        float basin=f.noise(p.xy*.45+.038*p.z)+.37*f.noise(p.xy*1.99+p.z*.058);
-        float seep=basin+.36*f.noise(run+.08*weather)+pore+.3*(1.-ao);
+        // Runoff follows gravity across stone courses. The local vertical UV
+        // starts at each building's sill, even on the steep streets.
+        float wall=1.-smoothstep(.34,.82,abs(Parameters.TangentToWorld[2].z));
+        float2 run=float2(dot(p.xy,float2(.86,.51))*6.4,p.z*.58);
+        float streak=f.noise(run+.11*weather);
+        float basin=f.noise(p.xy*.51+.079*p.z)+.37*f.noise(p.xy*1.99+p.z*.092);
+        float seep=basin+.36*streak+pore+.30*(1.-ao);
         float rain=smoothstep(.76,1.34,seep);
         float bloom=saturate(1.-abs(seep-.78)*5.)*smoothstep(.12,.31,growth.r);
-        float damp=saturate(.37*(1.-smoothstep(-.17,1.12,uv.y))+.77*rain);
+        float foot=1.-smoothstep(-.08,1.48,uv.y+.39*(weather-.5)+.23*m);
+        float damp=saturate(.37*foot+.77*rain);
         float mat=moss*saturate(.105+.64*damp+.81*(1.-ao));
         col*=lerp(float3(.96,.99,1.),float3(.42,.483,.452),damp);
-        col=lerp(col,growth*float3(.49,.56,.36),mat)+float3(.049,.044,.031)*bloom;
-        Rough=clamp(.69-.45*damp+.18*mat+.105*m+.13*n,.21,.93);
-        Spec=.29+.16*damp-.12*mat;
+        col=lerp(col,growth*float3(.37,.43,.28),mat)+float3(.042,.038,.028)*bloom;
+        // Charcoal mould spreads up from splash zones and collects in recesses.
+        // Dry colonies mute glints while narrow runnels remain reflective.
+        float spores=basin+.34*streak+.24*weather+.18*m+.22*moss+.51*(1.-ao);
+        float colony=wall*smoothstep(1.24,1.59,spores+.42*foot);
+        col*=lerp(1.,float3(.108,.155,.108),colony);
+        Rough=clamp(.69-.45*damp+.18*mat+.105*m+.13*n+.29*colony,.21,.93);
+        Spec=.29+.16*damp-.12*mat-.21*colony;
     }
     if(flags) {
         // Water settles in the hollows first. The drier crowns scatter
         // skylight instead of carrying one unbroken mirror down a stair.
         float tide=.71*f.noise(p.xy*float2(.64,1.05)+.14*weather)+.29*f.noise(p.xy*.224+.031*m);
         float fall=.67*tide+.33*weather+pore+.19*(1.-ao)-.22*growth.g;
-        float pool=smoothstep(.474,.648,fall)*smoothstep(.48,.9,abs(Parameters.TangentToWorld[2].z));
-        col*=.286-.149*pool;
+        // Cut a distinct meniscus round the shallow pools. Keep runoff out
+        // of vertical joints and attenuate the edge at grazing distance.
+        float lip=.04+.065*(1.-high);
+        float pool=smoothstep(.504-lip,.504+lip,fall)*smoothstep(.58,.94,abs(Parameters.TangentToWorld[2].z));
+        col*=.274-.17*pool;
         col=lerp(col,growth*float3(.24,.29,.14),moss*(.13+.49*(1.-ao)));
-        Spec=lerp(.213,.47,pool);
-        Rough=lerp(.535+.22*pore,.066+.054*weather,pool);
-        slope*=1.-.73*pool;
+        Spec=lerp(.26,.46,pool);
+        Rough=lerp(.465+.16*pore,.058+.076*weather,pool);
+        slope*=1.-.89*pool;
         // The small sky reflection breaks into slivers on chipped wet
         // crowns. Keep it visible where SSR loses the source at the horizon.
         float3 ray=mul(Parameters.TangentToWorld,Eye);
         float graze=1.-saturate(abs(ray.z)+dot(ray.xy,slope));
         float glint=smoothstep(.525,.719,fall+.24*dot(ray.xy,relief));
-        Glow=float3(.126,.152,.19)*graze*graze*pool*glint*ao;
+        Glow=float3(.096,.121,.142)*graze*graze*pool*glint*ao;
     }
     if(id==27 || id==46) {
         col=tint*(.44+.43*cut)*(.83+.31*weather);
@@ -174,7 +185,10 @@ Spec=.29;
 }
 else if(id==39) {
     float3 lime=LimeColor.SampleGrad(LimeColorSampler,uv*.29,ux*.29,uy*.29).rgb;
-    col=(lime+.054)*tint*(1.5+.78*weather);
+    // Vertical deposits on failing limewash below the timber frame.
+    float drip=f.noise(float2(dot(p.xy,float2(3.94,5.81)),p.z*.64)+.13*weather);
+    float soot=smoothstep(.69,1.11,drip*.81+.37*weather+.54*(1.-ao)+.26*m);
+    col=(lime+.054)*tint*(1.38+.64*weather)*lerp(1.,float3(.19,.21,.172),soot);
     slope=LimeNormal.SampleGrad(LimeNormalSampler,uv*.29,ux*.29,uy*.29).rg*1.48-.74;
     Rough=.88;
 }
@@ -188,7 +202,7 @@ else if(id==33) {
     float worn=smoothstep(.52,.91,weather+.35*m+.31*fibres);
     float value=.212+8.7*dot(wood,float3(.43,.42,.15));
     col=tint*float3(.951,1.105,1.29)*value*(1.+.36*fibres+.16*n+.305*streak);
-    col=lerp(col,col*.65+float3(.044,.036,.026),worn*.57);
+    col=lerp(col,col*.65+float3(.034,.031,.025),worn*.48);
     slope.y+=fibres*.11+.086*streak;
     Rough=.427+.146*weather+.147*fibres+.122*m;
     Spec=.29;
@@ -225,7 +239,9 @@ else if(id==23 || id==42) {
     float room=.41+.18*sin(through.x*4.+1.45*sin(through.y*2.9))+.125*uneven;
     float flame=pow(saturate(.5+.5*sin(through.x*5.7+1.33*sin(through.y*1.51))),4.);
     float wick=smoothstep(.062,.23,tint.r);
-    float3 glow=tint*float3(1.72,1.26,.94)*(1.+wick*1.07);
+    float3 glow=tint*float3(1.41,.90,.52)*(1.+wick*.88);
+    // A single low rushlight behind the inn's shop glass.
+    if(id==42) glow*=low?.46:.24;
     if(low) {
         float2 shelf=glass+ray*.16+ripple;
         float bottle=frac(shelf.x*5.8)-.5;

@@ -1,6 +1,6 @@
 # Blackthorn Project
 
-The current region is Greywater Vale. Use the [approved Gothic concepts](docs/design/README.md) for composition and atmosphere, the [region map](docs/design/Greywater-Gothic.html) for sightlines and the [review route](docs/roadmap.md) for camera checks. The brief is a deserted, recently inhabited Scottish burgh. Let worn thresholds, split wood, gutter water and sparse lamplight suggest life. Keep the outdoor walk open and preserve the sightlines from both bridges.
+The current region is Greywater Vale. Use the [approved Gothic concepts](docs/design/README.md) for composition and atmosphere, the [region map](docs/design/Greywater-Gothic.html) for sightlines and the [review route](docs/roadmap.md) for camera checks. The brief is a deserted, recently inhabited Scottish burgh. Follow [Under the bells](docs/design/README.md#under-the-bells) for the current mood. Reserve elaborate stonework for the keep and church. In the lower burgh use patched openings, salvaged boards and sparse lamps. Follow splash zones and runoff with dark mould, leaving dry stone visible. Keep the wet steps legible at night. Keep the outdoor walk open and preserve the sightlines from both bridges.
 
 ## Editing the world
 

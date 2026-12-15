@@ -28,15 +28,21 @@ void Masonry::FWorkshop::Submit(AActor* Owner)
             Parts->SetCastContactShadow(false);
         // Subpixel foliage in distant cascades adds unstable speckles to
         // the high streets. Keep the larger, readable shadows on the ground.
-        if(Name==TEXT("WyndTuft") || Name==TEXT("WyndLeaves") || Name==TEXT("ValeGravel"))
+        const bool Gutter=Name.StartsWith(TEXT("ValeGutter"));
+        const bool Underwood=Name==TEXT("ValeBent") || Name==TEXT("ValeBracken") || Name==TEXT("ValeHeather") ||
+                             Name==TEXT("ValeRoots") || Name==TEXT("ValeDuff");
+        if(Gutter || Underwood || Name==TEXT("WyndTuft") || Name==TEXT("WyndLeaves") || Name==TEXT("ValeGravel"))
             Parts->SetCastShadow(false);
-        if(Name.StartsWith(TEXT("ValeFace")))
+        if(Underwood)
+            Parts->SetCullDistances(4700,7100);
+        else if(Name.StartsWith(TEXT("ValeFace")))
             Parts->SetCullDistances(8100,10800);
         else if(Name.StartsWith(TEXT("ValePave")))
             Parts->SetCullDistances(10100,13900);
         else if(Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge")))
             Parts->SetCullDistances(7500,11900);
-        else if(Name==TEXT("ValeCart") || Name==TEXT("ValeStall") || Name==TEXT("ValeWell"))
+        else if(Name==TEXT("ValeCart") || Name==TEXT("ValeStall") || Name==TEXT("ValeWell") ||
+                Name==TEXT("ValeSkiff") || Name==TEXT("ValeLanding") || Name==TEXT("ValeDavit"))
             Parts->SetCullDistances(16700,22000);
         else if(Name==TEXT("ValeWoodpile") || Name==TEXT("ValeCooper") || Name==TEXT("ValeTrough"))
             Parts->SetCullDistances(8200,11800);
@@ -44,7 +50,7 @@ void Masonry::FWorkshop::Submit(AActor* Owner)
             Parts->SetCullDistances(9600,14800);
         else if(Name==TEXT("ValeRush"))
             Parts->SetCullDistances(6900,11100);
-        else if(Name==TEXT("ValeShingle") || Name==TEXT("ValeGravel"))
+        else if(Gutter || Name==TEXT("ValeShingle") || Name==TEXT("ValeGravel"))
             Parts->SetCullDistances(2700,4500);
         else if(Name.StartsWith(TEXT("MossRock")))
             Parts->SetCullDistances(26000,42500);

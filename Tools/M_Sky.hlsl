@@ -20,7 +20,7 @@ float split=pow(saturate(dot(v,normalize(float3(.94,.18,.32)))),6.);
 float3 drift=Storm.SampleLevel(StormSampler,float2(.382+angle*.195+.000095*TimeSec,.502-pitch*.426),0).rgb;
 float silver=pow(saturate(dot(drift,float3(.23,.67,.1))*1.44),1.74);
 float3 highSky=float3(.10,.167,.31)*(.36+silver*5.1)+float3(.38,.42,.51)*silver*silver;
-// A darker band of cloud over the western ridge frames the gold lights of the keep.
+// A darker bank of cloud over the western ridge frames the cleft in the keep.
 float hill=1.-smoothstep(36.,120.,length(Observer.xy*.01-float2(-61.,-191.)));
 float broken=saturate(silver*.73+veil*.25+.33*dot(cloud-rain,float3(.22,.68,.1)));
 float3 edge=float3(.033,.064,.104)+float3(.225,.32,.47)*broken+
@@ -30,9 +30,9 @@ if (Moonlight>.5)
 {
     float3 dir=normalize(float3(-.807,.359,.469));
     float d=length(v-dir);
-    float3 halo=float3(.54,.73,1.);
-    float3 night=(.055+grey*1.03)*float3(.099,.149,.193);
-    night=lerp(float3(.045,.072,.101),night,smoothstep(-.06,.135,v.z));
+    float3 halo=float3(.64,.83,.95);
+    float3 night=(.055+grey*1.03)*float3(.098,.149,.177);
+    night=lerp(float3(.042,.068,.084),night,smoothstep(-.06,.135,v.z));
     night+=halo*(.036+.162*veil)*exp(-d*4.1);
     night+=halo*(.21+.22*veil)*exp(-d*31.);
     // Mare shadows and a narrow penumbra keep the disc from reading as a point light.
@@ -41,20 +41,27 @@ if (Moonlight>.5)
     float basin=smoothstep(.06,.39,craters);
     float limb=sqrt(saturate(1.-dot(disc,disc)));
     night+=halo*(1.-smoothstep(.014,.0154,d))*(.69+1.27*basin+.54*limb)*(.65+.35*veil);
-    return lerp(night,highSky*lerp(.57,.66,hill),split);
+    return lerp(night,highSky*lerp(.37,.49,hill),split);
 }
-float3 sun=normalize(float3(.934,.218,.281));
+float3 sun=normalize(float3(.945,.151,.291));
 float d=length(v-sun);
-float3 sky=grey*float3(.319,.434,.489);
-float3 morning=lerp(float3(.32,.30,.28),sky,smoothstep(-.071,.21,v.z));
+float3 sky=grey*float3(.274,.383,.457);
+float3 morning=lerp(float3(.26,.273,.274),sky,smoothstep(-.071,.21,v.z));
 morning+=float3(.18,.116,.063)*haze*(.52+l);
 morning+=float3(1.,.71,.447)*(.21+1.68*l)*exp(-d*3.5);
 morning+=float3(1.,.78,.55)*(.52+1.44*veil)*exp(-d*14.);
 morning+=float3(1.52,1.36,1.14)*(1.-smoothstep(.011,.0138,d))*(.33+.67*veil);
-float3 pewter=lerp(morning,highSky*.91,.62*split);
+// Let the low sun catch the thin leading edge of the storm bank.
+float opening=saturate(.56*veil+.44*silver);
+float edgeLight=opening*opening*(1.-opening)*6.75;
+float3 pewter=lerp(morning,highSky*.58,.67*split);
+pewter*=.73+.33*opening;
 // Sunlight comes through torn openings above the pass. Hold the brighter
 // horizon above the gorge, where the openwork spires break against the sky.
 float pass=pow(saturate(dot(v,normalize(float3(-.36,.922,.122)))),5.);
-float3 breaks=lerp(float3(.11,.142,.181),float3(1.51,1.5,1.33),pass)*(.26+veil)*haze;
-float3 shaft=float3(1.,.71,.46)*exp(-d*6.3)*(.28+.89*veil);
-return lerp(pewter,dot(pewter,float3(.23,.67,.10)).xxx,.54)+breaks+shaft;
+float3 breaks=lerp(float3(.077,.119,.158),float3(1.07,1.09,.96),pass)*(.26+veil)*haze;
+float3 shaft=float3(1.05,.775,.50)*exp(-d*6.8)*(.23+.74*edgeLight);
+// Hold a pale slit of dawn over the gorge beneath a storm-dark ceiling.
+float front=smoothstep(.075,.37,h+.123*(broken-.51));
+pewter*=lerp(float3(.94,1.,1.025),float3(.33,.462,.539),front);
+return lerp(pewter,dot(pewter,float3(.23,.67,.10)).xxx,.39)+breaks+shaft;
