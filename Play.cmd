@@ -15,7 +15,7 @@ echo Starting Blackthorn Project. The first launch may take some time to prepare
 set "MODE=-fullscreen"
 set "SIZE="
 set "CHECK="
-for %%M in (inspect study concepts film walk reverse bench roam audit homes threshold church) do if /I "%~1"=="%%M" set "CHECK=%%M"
+for %%M in (inspect study concepts film walk reverse bench roam audit homes armory threshold church) do if /I "%~1"=="%%M" set "CHECK=%%M"
 if defined CHECK set "MODE=-windowed"
 if /I "%~1"=="windowed" set "MODE=-windowed"
 if /I "%MODE%"=="-windowed" set "SIZE=-ResX=1600 -ResY=900"
@@ -36,6 +36,7 @@ set "TEST=-RenderOffscreen -DunInspect -Vale%CHECK%"
 set "AUDIO=-NoSound"
 set "FPS=60"
 if /I "%CHECK%"=="threshold" set "TEST=%TEST% -ValeHomes"
+if /I "%CHECK%"=="armory" set "TEST=%TEST% -ValeHomes"
 if /I "%CHECK%"=="threshold" set "AUDIO=-DeterministicAudio"
 if /I "%CHECK%"=="threshold" set "FPS=30"
 if /I "%CHECK%"=="concepts" set "TEST=%TEST% -ValeStudy"
@@ -57,6 +58,11 @@ if /I "%CHECK%"=="church" (
 )
 if /I "%CHECK%"=="threshold" (
     findstr /C:"WYND_FILM PASS" "%LOG%" || goto :testfail
+    goto :passed
+)
+if /I "%CHECK%"=="armory" (
+    findstr /C:"WYND_ARMORY PASS" "%LOG%" || goto :testfail
+    findstr /C:"WYND_PAN " /C:"WYND_LOAD " "%LOG%" || goto :testfail
     goto :passed
 )
 if /I "%CHECK%"=="homes" (

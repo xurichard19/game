@@ -68,12 +68,16 @@ void ARoamController::InspectWynd()
     const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
     const auto& Row=Mode->WyndHomes();
     constexpr int Duration=435,Stairs=378;
-    // Time a continuous turn in the inn after the first camera has settled.
+    // Time a continuous turn in the first room after the camera has settled.
     // Keep screenshots and shader warm-up out of the sampled intervals.
     constexpr int PanStart=227,PanEnd=PanStart+401;
     const int Tick=InspectionFrame++;
     static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("ValeThreshold"));
+    static const bool Armory=FParse::Param(FCommandLine::Get(),TEXT("ValeArmory"));
     if(Film && !Row.IsEmpty()) { FilmWynd(Row[0],Tick); return; }
+    const int First=Armory?Row.IndexOfByPredicate([](const FWyndDoor& D)
+        {return D.Home==EWyndHome::Armory;}):0;
+    if(First==INDEX_NONE) { FPlatformMisc::RequestExit(false); return; }
     if(Tick>=PanStart && Tick<PanEnd && !Row.IsEmpty())
     {
         static TArray<double> Times;
@@ -83,7 +87,7 @@ void ARoamController::InspectWynd()
         if(!Angle) Times.Reset();
         if(Angle>0) Times.Add((Now-Previous)*1000.);
         Previous=Now;
-        SetControlRotation(Row[0].View(-12.,Angle));
+        SetControlRotation(Row[First].View(-12.,Angle));
         if(Angle==360)
         {
             Times.Sort();
@@ -94,7 +98,44 @@ void ARoamController::InspectWynd()
         return;
     }
     int Frame=Tick>=PanEnd?Tick-(PanEnd-PanStart):Tick;
-    int Index=0;
+    int Index=First;
+    static bool Passed;
+    if(Armory && Frame>=Duration)
+    {
+        const auto& D=Row[First];
+        const int Step=Frame-Duration;
+        if(!Step)
+        {
+            SetControlRotation(D.View(0.,0.));
+            Passed &= TakeDoor();
+            SetLighting(false);
+        }
+        struct FShot {double X,Y,Pitch,Yaw; const TCHAR* Name;};
+        constexpr FShot Views[]={
+            {1.13,-.03,-3.,0.,TEXT("Bays")},
+            {2.92,-.46,-4.,-11.,TEXT("Inlay")},
+            {3.31,.73,-3.,29.,TEXT("Knives")},
+            {1.64,.02,-13.,58.,TEXT("Console")},
+            {2.17,.86,-10.,-77.,TEXT("Lockers")},
+            {3.88,.07,-8.,180.,TEXT("Return")}
+        };
+        const int Pose=Step/48;
+        if(Pose<UE_ARRAY_COUNT(Views))
+        {
+            const auto& View=Views[Pose];
+            if(Step%48==3) Passed &= FinishTravel(D.Inside(View.X,View.Y,.935)*Survey::WorldScale,
+                                                  D.View(View.Pitch,View.Yaw));
+            if(Step%48==43) FScreenshotRequest::RequestScreenshot(
+                FString::Printf(TEXT("Armory%s"),View.Name),false,false);
+        }
+        else
+        {
+            Passed &= Mode->OccupiedHome()==&D && CrossThreshold(D) && !Mode->OccupiedHome();
+            UE_LOG(LogTemp,Display,TEXT("WYND_ARMORY %s"),Passed?TEXT("PASS"):TEXT("FAIL"));
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
     while(Index<Row.Num())
     {
         const int Visit=Duration+(Row[Index].HasGarret()?Stairs:0);
@@ -103,7 +144,6 @@ void ARoamController::InspectWynd()
         ++Index;
     }
     int T=Frame;
-    static bool Passed;
     static FVector From;
     if(!Tick)
     {
@@ -205,7 +245,7 @@ void ARoamController::InspectWynd()
         if(T==81)
             Check(HouseStep && Mode->WyndLeaf() && Mode->WyndLeaf()->GetRelativeRotation().Yaw< -32.,
                   TEXT("swing"));
-        if(!Index && (T==52 || T==60 || T==71 || T==78 || T==85 || T==96))
+        if(Index==First && (T==52 || T==60 || T==71 || T==78 || T==85 || T==96))
             Shot(*FString::Printf(TEXT("Open%d"),T));
         return;
     }

@@ -357,7 +357,7 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
     for(double Side:{-1.,1.})
     {
         House(Street(-4.68,Side*3.87,-1.02),-Side*R,10.,1.,Side<0?3:1,true,
-              Side<0?EWyndHome::Widow:EWyndHome::Fisher);
+              Side<0?EWyndHome::Armory:EWyndHome::Fisher);
         House(Street(16.05,Side*3.46,1.08),-Side*R,9.9,.95,Side<0?1:2,true,
               Side<0?EWyndHome::Weaver:EWyndHome::Mender);
         House(Street(26.42,Side*3.65,4.11),-Side*R,10.6,.96,Side<0?0:4,true,

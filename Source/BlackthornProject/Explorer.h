@@ -23,6 +23,9 @@ public:
     virtual void CalcCamera(float Dt, FMinimalViewInfo& ViewInfo) override;
     bool InWater() const;
     void ClearWater();
+    void ToggleCrouch(bool Sprinting);
+    void EndSlide();
+    bool IsSliding() const { return bSliding; }
     void StartGateSound();
     int32 WetFootfalls = 0;
 private:
@@ -32,7 +35,9 @@ private:
     TArray<FVector> RainSeeds, RainVertices;
     FVector LastRoofProbe = FVector::ZeroVector;
     float LandingAge = 1.f, LandingDrop = 0.f;
-    float Gait = 0.f;
+    float Gait = 0.f, EyeDrop = 0.f;
+    bool bSliding = false;
+    float WalkBraking = 0.f, WalkFrictionFactor = 0.f;
     bool bStoneStep = false;
     int32 LastRain = 0;
     float RainVolume = 0.f, Shelter = 0.f;

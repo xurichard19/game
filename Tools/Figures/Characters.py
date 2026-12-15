@@ -351,7 +351,7 @@ def aim(o,target):
 def light(pos,power,size,color):
     b.ops.object.light_add(type='AREA',location=pos);o=b.context.object
     o.data.energy=power;o.data.shape='DISK';o.data.size=size;o.data.color=color;aim(o,(0,0,1))
-def studio():
+def studio(version=''):
     b.ops.mesh.primitive_plane_add(size=100)
     b.context.object.data.materials.append(material('Slate',(.055,.061,.074),1,.75,0,.17))
     sc.world=b.data.worlds.new('Mist');sc.world.color=(.21,.225,.26)
@@ -375,18 +375,23 @@ def studio():
                 sp.overlay.show_overlays=False;sp.shading.color_type='MATERIAL'
     b.ops.object.select_all(action='DESELECT')
     b.context.preferences.filepaths.save_version=0
-    sc.render.filepath='//Figures.png'
-    b.ops.wm.save_as_mainfile(filepath=str(out/'Figures.blend'),compress=True)
+    if version:
+        sc.render.resolution_x=2880;sc.render.resolution_y=1466
+        sc.cycles.samples=32
+        sc.view_settings.look='AgX - Medium High Contrast'
+    sc.render.filepath='//Figures'+version+'.png'
+    b.ops.wm.save_as_mainfile(filepath=str(out/('Figures'+version+'.blend')),compress=True)
     b.ops.render.render(write_still=True)
     cam.location=(3.39,-5,1.45);aim(cam,(3.713,0,1.382));cam.data.ortho_scale=.736
     sc.render.resolution_x=1000;sc.render.resolution_y=1060
-    sc.render.filepath='//Wynd.png';b.ops.render.render(write_still=True)
+    sc.render.filepath='//Wynd'+version+'.png';b.ops.render.render(write_still=True)
     for x,y,z,title in [(-1.31,0,1.495,'Calm'),(.15,-.31,1.29,'Pursuit'),(1.36,0,1.612,'Stalker')]:
         cam.location=(x+1.15,y-4,z+.2);aim(cam,(x,y,z));cam.data.ortho_scale=.42
         sc.render.resolution_x=880;sc.render.resolution_y=840
-        sc.render.filepath='//'+title+'.png';b.ops.render.render(write_still=True)
-angel(False)
-angel(True)
-watch()
-watch(True)
-studio()
+        sc.render.filepath='//'+title+version+'.png';b.ops.render.render(write_still=True)
+if __name__=='__main__':
+    angel(False)
+    angel(True)
+    watch()
+    watch(True)
+    studio()

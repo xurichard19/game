@@ -279,6 +279,9 @@ build("M_Bothy", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVert
                   "RockColor":obj,"RockNormal":obj,"LimeColor":obj,"LimeNormal":obj,"Twill":obj,
                   **{key:obj for key in scans if key.startswith(("Beam","Rubble","Strata")) and key!="RubbleHeight"}},
       finishes,tangent=True)
+build("M_Armory", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
+                   "LimeColor":obj,"LimeNormal":obj,"RockColor":obj,"RockNormal":obj,
+                   "BeamColor":obj,"BeamNormal":obj,"Twill":obj},finishes,tangent=True)
 build("M_WyndFlame", {"Paint":ue.MaterialExpressionVertexColor,"Alpha":ue.MaterialExpressionVertexColor},
       [("Density",kind.CMOT_FLOAT1,mp.MP_OPACITY)],unlit=True,code="Density=Alpha; return Paint.rgb*7.;")
 import sys

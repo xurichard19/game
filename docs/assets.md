@@ -55,6 +55,8 @@ Seven Blender modules produce 46 meshes, including four objects from Poly Haven.
 | [ValeRemnants.py](../Tools/ValeRemnants.py) | `ValeWashTub`, `ValeHideFrame`, `ValeDryHerbs`, `ValeDryFish`, `ValeFlaxWheel`, `ValeGrainWeights`, `ValeNightLight` | The two lines hang from the underside of a joist. The tallow light mounts on a wall. |
 | [ValeGoods.py](../Tools/ValeGoods.py) | `ValePail`, `ValeHamper`, `ValeSeaChest`, `ValeOnion` | Recentered on the base with the source scale and mapped surfaces intact. |
 
+The Wynd police armory uses six original meshes. [ValeArmory.py](../Tools/ValeArmory.py) and [ValeDisplay.py](../Tools/ValeDisplay.py) share the door origin. [ValeLockers.py](../Tools/ValeLockers.py) supplies the five lockers and reusable transit case. [ValeConsole.py](../Tools/ValeConsole.py) supplies the desk and noticeboard. [M_Armory.hlsl](../Tools/M_Armory.hlsl) reuses the existing rock, plaster, plank and twill textures with BTK3 visibility. The collection on the wall is a single decorative mesh.
+
 The [wooden bucket](https://polyhaven.com/a/wooden_bucket_01), [wicker basket](https://polyhaven.com/a/wicker_basket_01), [wooden crate](https://polyhaven.com/a/wooden_crate_02), [yellow onion](https://polyhaven.com/a/yellow_onion) and plank maps are [CC0 from Poly Haven](https://polyhaven.com/license). The bucket and crate retain the original open edges at the ends of fittings and inset panels. Materials use the 1K glTF diffuse, OpenGL normal and packed occlusion, roughness and metal maps. The separate plank scan uses 2K and DirectX normals.
 
 PagDev released [Fireplace Sound loop](https://opengameart.org/content/fireplace-sound-loop) under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). [WyndSources.py](../Tools/WyndSources.py) verifies the downloads and converts the stereo recording to a mono emitter. [WyndSound.py](../Tools/WyndSound.py) imports the looping sound. The latch, hinge and closing sounds are generated in [WyndFire.cpp](../Source/BlackthornProject/WyndFire.cpp).
@@ -135,6 +137,33 @@ The script restores 48 source files to `Saved/Dev/ForestSources`. It skips exist
 Each model folder contains a `.gltf` scene, a `.bin` mesh buffer and a `textures` folder. Keep those together when importing the scene into Blender. The fir shader converts OpenGL normals. Ferns and rocks use the supplied DirectX versions. The five standalone materials in the top-level folder use 2K color, DirectX normal and ARM maps.
 
 ## Greywater character studies
+
+### Current sculpt review
+
+Open [Figures-v3.blend](design/characters/Figures-v3.blend) in Blender 5.3. The [lineup](design/characters/Figures-v3.png) is the default camera. The two angels and two Watchman poses are independent collections. The doorway pose is off to the right. Select a camera in the Outliner and press Ctrl + Numpad 0 to use it. The source scene includes both concept sheets as packed textures. The Watchman uses the colour portrait, while the marble heads use luminance masks for relief and shading.
+
+| Study | Cameras and Cycles renders |
+| --- | --- |
+| Marble figures | [Angels](design/characters/Angels.png), [Benediction](design/characters/Benediction.png), [Lament](design/characters/Lament.png) |
+| Watchman | [Watchman-v3](design/characters/Watchman-v3.png), [Wynd-v3](design/characters/Wynd-v3.png) |
+
+The facial anatomy, hands and feet derive from the same CC0 anatomy listed below. The curls, feather groups, tunics and other cloth are editable meshes. The expressions are separate sculpts. The scene has overlapping parts, subdivision modifiers and a live mouth cut. It is intended for visual review before retopology, rigging or Unreal import.
+
+Run the following from the project root to replace the third study and its six PNGs. Save hand edits separately first. The script sets the appropriate aspect ratio for each portrait. It uses CPU Cycles by default. Append `-- --gpu` to use an available OptiX device.
+
+~~~powershell
+& "$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup --python-exit-code 1 -P Tools/Figures/Effigies.py
+~~~
+
+The [crypt-light study](design/characters/Vigil.png) uses the Lament camera, a cool overhead source and a low warm light. Render it separately from the saved studio file. This command leaves the studio lighting unchanged on disk.
+
+~~~powershell
+& "$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe" -b docs/design/characters/Figures-v3.blend --python-exit-code 1 -P Tools/Figures/Vigil.py
+~~~
+
+### Earlier studies
+
+[Refine.py](../Tools/Figures/Refine.py) builds [the second study](design/characters/Figures-v2.blend) and its own previews. The first version follows.
 
 [Figures.blend](design/characters/Figures.blend) contains two marble angel poses and two Watchman poses. The fourth collection, the doorway pose, sits to the right of the main camera. Select its root in the Outliner and frame the selection to find it. The Watchman uses a packed copy of [the concept sheet](design/characters/Watchman.png) for facial colour. The poses are static studies with separate mesh and curve parts.
 

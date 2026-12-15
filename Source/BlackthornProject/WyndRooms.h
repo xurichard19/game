@@ -6,7 +6,7 @@
 // over that plot above the chart's ground probe, aligned with the real door.
 enum class EWyndHome : uint8
 {
-    Inn, Cooper, Widow, Weaver, Chandler, Fisher, Mender, Spinner, Brewhouse, NetLoft
+    Inn, Cooper, Armory, Weaver, Chandler, Fisher, Mender, Spinner, Brewhouse, NetLoft
 };
 
 struct FWyndDoor

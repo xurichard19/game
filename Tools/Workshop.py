@@ -236,13 +236,15 @@ if "--vale" in sys.argv:
     from importlib import import_module
     church=["ValeSanctuary","ValeRites","ValeSepulchre","ValeProcession"]
     wynd=["ValeRooms","ValeHearth","ValeHousehold","ValeTrades","ValeGarret","ValeRemnants","ValeGoods"]
+    armory=["ValeArmory","ValeDisplay","ValeLockers","ValeConsole"]
     selection=sys.argv[sys.argv.index("--vale")+1:]
     for module in selection or ["ValeKeep","ValeCathedral","ValeHouses","ValeStreet","ValeBridges","ValeCrags","ValeYard","ValeIron","ValeTrade","ValeBanks",
-                                "ValeLanding","ValeWynd","ValeUnderwood",*church,*wynd]:
+                                "ValeLanding","ValeWynd","ValeUnderwood",*church,*wynd,*armory]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
+        finish="Armory" if module in armory else "Bothy" if module in wynd else "Orra" if module in church else "Inn"
         for name,objects in import_module(module).build().items():
             assert name.startswith("Vale")
-            export(name,objects,"Bothy" if module in wynd else "Orra" if module in church else "Inn")
+            export(name,objects,finish)
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(module+".blend")),compress=True)
     sys.exit(0)
 

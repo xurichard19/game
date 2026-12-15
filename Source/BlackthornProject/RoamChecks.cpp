@@ -97,6 +97,79 @@ void ARoamController::CheckRoaming(int32 Frame)
     const int I=(Back-Retreat)/Span,T=(Back-Retreat)%Span;
     if(I>=UE_ARRAY_COUNT(Routes))
     {
+        // Run along the deck, release movement, then jump from rest.
+        const int Step=Back-Retreat-Span*UE_ARRAY_COUNT(Routes);
+        const double Speed=Movement->Velocity.Size2D();
+        if(Step==0)
+        {
+            OK &= JumpToLandmark(ELandmark::Grounds);
+            SetControlRotation(FRotator(0.,-90.,0.));
+        }
+        if(Step==12) Press(EKeys::W,true);
+        if(Step==30)
+        {
+            OK &= FMath::IsNearlyEqual(Speed,500.,1.);
+            Press(EKeys::LeftShift,true);
+        }
+        if(Step==48)
+        {
+            OK &= FMath::IsNearlyEqual(Speed,1000.,1.);
+            Press(EKeys::W,false);
+        }
+        // Injected keys enter the next PlayerTick. Sample before that tick's
+        // movement handler, then verify the capsule did not move at all.
+        static FVector Released;
+        if(Step==49)
+        {
+            OK &= !IsInputKeyDown(EKeys::W);
+            Released=P;
+        }
+        if(Step==50)
+        {
+            const double Drift=FVector::Dist2D(Released,P)*100.;
+            OK &= Speed<1. && Drift<.1;
+            UE_LOG(LogTemp,Display,TEXT("VALE_STOP speed=%.2f cm/s drift=%.2f cm"),Speed,Drift);
+            Press(EKeys::LeftShift,false);
+        }
+        if(Step==55) { Origin=P.Z; Press(EKeys::SpaceBar,true); }
+        if(Step==58) Press(EKeys::SpaceBar,false);
+        if(Step==80) { Peak=P.Z-Origin; OK &= Peak>1.28 && Peak<1.34; }
+        if(Step==93) OK &= Movement->IsFalling() && Movement->Velocity.Z< -600.;
+        if(Step==100)
+        {
+            OK &= Movement->IsMovingOnGround();
+            Press(EKeys::C,true);
+        }
+        if(Step==103) { OK &= Movement->IsCrouching(); Press(EKeys::C,false); }
+        if(Step==107) Press(EKeys::C,true);
+        if(Step==110)
+        {
+            OK &= !Movement->IsCrouching();
+            Press(EKeys::C,false);
+            Press(EKeys::W,true);
+            Press(EKeys::LeftShift,true);
+        }
+        if(Step==136) Press(EKeys::C,true);
+        static FVector SlideStart;
+        if(Step==139)
+        {
+            SlideStart=P;
+            Press(EKeys::C,false);
+            Press(EKeys::W,false);
+            Press(EKeys::LeftShift,false);
+        }
+        if(Step==150) OK &= Walker->IsSliding() && Movement->IsCrouching() && Speed>500. && Speed<900.;
+        if(Step==186)
+        {
+            const double Distance=FVector::Dist2D(P,SlideStart);
+            OK &= Distance>2.5 && Distance<4. && Speed<1. && Movement->IsCrouching() && !Walker->IsSliding();
+            UE_LOG(LogTemp,Display,TEXT("VALE_SLIDE distance=%.2f m stopped=%.2f crouched=%d"),Distance,Speed,int(Movement->IsCrouching()));
+            Press(EKeys::C,true);
+        }
+        if(Step<190) return;
+        Press(EKeys::C,false);
+        OK &= !Movement->IsCrouching() && Movement->IsMovingOnGround();
+        UE_LOG(LogTemp,Display,TEXT("VALE_STRIDE rise=%.2f m landed=%d"),Peak,int(Movement->IsMovingOnGround()));
         UE_LOG(LogTemp,Display,TEXT("VALE_ROAM %s"),OK?TEXT("PASS"):TEXT("FAIL"));
         FPlatformMisc::RequestExit(false); return;
     }

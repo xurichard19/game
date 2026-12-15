@@ -46,7 +46,8 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         for(int32 Slot=0; Slot<Mesh->GetStaticMaterials().Num(); ++Slot)
             if(Mesh->GetMaterial(Slot)==StoneMaterial->Parent)
                 Parts->SetMaterial(Slot,StoneMaterial);
-        if(Mesh->GetMaterial(0)==StoneMaterial->Parent && StoneMaterial->Parent->GetFName()==TEXT("M_Bothy"))
+        const auto* Surface=Mesh->GetMaterial(0);
+        if(Surface && (Surface->GetFName()==TEXT("M_Bothy") || Surface->GetFName()==TEXT("M_Armory")))
             Parts->SetCullDistances(1100,1500);
         if(Name.StartsWith(TEXT("Pine")) || Name==TEXT("ValeFaceDyeLine") || Name==TEXT("ValeFaceHouseLine"))
         {
@@ -219,7 +220,8 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         }
         Desc.CreateTriangle(Groups[Slot],MakeArrayView(Instances));
     }
-    const bool Home=Mesh->GetStaticMaterials()[0].MaterialSlotName==TEXT("M_Bothy");
+    const FName FinishName=Mesh->GetStaticMaterials()[0].MaterialSlotName;
+    const bool Home=FinishName==TEXT("M_Bothy") || FinishName==TEXT("M_Armory");
     if(HasFinish && (Home || Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeFace")) ||
                     Name.StartsWith(TEXT("ValeOrra")) || Name==TEXT("ValeGallery") || Name==TEXT("MoonInn")))
     {

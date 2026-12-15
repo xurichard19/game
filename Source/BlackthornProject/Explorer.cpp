@@ -43,6 +43,9 @@ AWalker::AWalker()
     View->PostProcessSettings.DepthOfFieldFocalDistance=0.f;
     GetCharacterMovement()->MaxWalkSpeed = Roam::FControls{}.Pace(false);
     GetCharacterMovement()->MaxAcceleration = 3200;
+    GetCharacterMovement()->GetNavAgentPropertiesRef().bCanCrouch = true;
+    GetCharacterMovement()->SetCrouchedHalfHeight(56.f);
+    GetCharacterMovement()->MaxWalkSpeedCrouched = 220.f;
     GetCharacterMovement()->BrakingDecelerationWalking = 3400;
     // A 1.31 m arc clears the bridge coping. One impulse, no hold-to-hover.
     JumpMaxCount = 1;
@@ -50,6 +53,38 @@ AWalker::AWalker()
     GetCharacterMovement()->JumpZVelocity = 620.f;
     GetCharacterMovement()->GravityScale = 1.5f;
     GetCharacterMovement()->AirControl = .43f;
+}
+
+void AWalker::ToggleCrouch(bool Sprinting)
+{
+    auto* Move=GetCharacterMovement();
+    if(!Move->IsMovingOnGround()) return;
+    if(Move->bWantsToCrouch || Move->IsCrouching())
+    {
+        EndSlide();
+        UnCrouch();
+        return;
+    }
+
+    Crouch();
+    const float Speed=Move->Velocity.Size2D();
+    if(!Sprinting || Speed<600.f || InWater()) return;
+
+    // Let CharacterMovement brake the existing velocity and resolve walls and slopes.
+    bSliding=true;
+    WalkBraking=Move->BrakingDecelerationWalking;
+    WalkFrictionFactor=Move->BrakingFrictionFactor;
+    Move->BrakingFrictionFactor=0.f;
+    Move->BrakingDecelerationWalking=Speed/.78f;
+}
+
+void AWalker::EndSlide()
+{
+    if(!bSliding) return;
+    auto* Move=GetCharacterMovement();
+    Move->BrakingDecelerationWalking=WalkBraking;
+    Move->BrakingFrictionFactor=WalkFrictionFactor;
+    bSliding=false;
 }
 
 void AWalker::BeginPlay()
@@ -83,8 +118,8 @@ void AWalker::Tick(float Dt)
 {
     Super::Tick(Dt);
     auto* Movement=GetCharacterMovement();
-    const float Falling=Movement->IsFalling() ? FMath::Clamp(float(-GetVelocity().Z/340.),0.f,1.f) : 0.f;
-    Movement->GravityScale=1.5f+.55f*Falling;
+    // Keep the original takeoff and apex. Only accelerate the downward leg.
+    Movement->GravityScale=Movement->IsFalling() && GetVelocity().Z<0. ? 3.8f : 1.5f;
     float Dip=0.f;
     const bool Landing=LandingAge<.38f;
     if(Landing)
@@ -113,7 +148,7 @@ void AWalker::Tick(float Dt)
     // Couple the camera and footfall to distance travelled, including
     // when sound is disabled. Do not rotate the aim or move the capsule.
     const bool Wet=InWater();
-    const double Speed=!Wet && Movement->IsMovingOnGround() ? GetVelocity().Size2D() : 0.;
+    const double Speed=!Wet && !bSliding && Movement->IsMovingOnGround() ? GetVelocity().Size2D() : 0.;
     if(Wet) { StepFraction=0.; Impact=0.f; }
     const double Next=StepFraction+Speed*Dt/(76.+.218*Speed);
     if(int32(Next)!=int32(StepFraction))
@@ -142,14 +177,16 @@ void AWalker::Tick(float Dt)
     }
     StepFraction=FMath::Fmod(Next,2.);
     const float Target=FMath::Min(1.45f,float(Speed*.002));
-    if(Gait>0.f || Target>0.f || Landing)
-    {
-        Gait=FMath::FInterpTo(Gait,Target,Dt,13.f);
-        if(Gait<.001f) Gait=0.f;
-        const float Phase=UE_PI*StepFraction;
-        View->SetRelativeLocation(FVector(0,.63f*Gait*FMath::Sin(Phase),
-                                           77.f-Dip-.82f*Gait*FMath::Cos(2*Phase)));
-    }
+    // Compensate for the capsule centre moving instantly when its base stays put.
+    const float Offset=88.f-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    const float Drop=Movement->IsCrouching() ? (bSliding ? 75.f : 64.f) : 0.f;
+    EyeDrop=FMath::FInterpTo(EyeDrop,Drop,Dt,17.f);
+    if(EyeDrop<.01f) EyeDrop=0.f;
+    Gait=FMath::FInterpTo(Gait,Target,Dt,13.f);
+    if(Gait<.001f) Gait=0.f;
+    const float Phase=UE_PI*StepFraction;
+    View->SetRelativeLocation(FVector(0,.63f*Gait*FMath::Sin(Phase),
+                                       77.f+Offset-EyeDrop-Dip-.82f*Gait*FMath::Cos(2*Phase)));
     if (!Wind) return;
     // Filtered wind and short gravel/stone transients.
     if (Wind->GetAvailableAudioByteCount()>1920) return;
@@ -276,6 +313,7 @@ void ARoamController::SetOverlay(Roam::EOverlay Next)
         GetMousePosition(LastPointer.X, LastPointer.Y);
         if (auto* Walker = GetCharacter())
         {
+            if(auto* OnFoot=Cast<AWalker>(Walker)) OnFoot->EndSlide();
             Walker->StopJumping();
             if(Walker->GetCharacterMovement()->IsMovingOnGround())
                 Walker->GetCharacterMovement()->StopMovementImmediately();
@@ -449,7 +487,7 @@ bool ARoamController::FinishTravel(const FVector& Goal,const FRotator& Facing)
     // leave the current floor and lights intact.
     if(Goal.Z<500.*Survey::WorldScale && Room()!=EOrraRoom::Outside)
         GetWorld()->GetAuthGameMode<AGroundsMode>()->SetRoom(EOrraRoom::Outside);
-    if (auto* Walker=Cast<AWalker>(GetPawn())) { Walker->StopJumping(); Walker->ClearWater(); }
+    if (auto* Walker=Cast<AWalker>(GetPawn())) { Walker->EndSlide(); Walker->UnCrouch(); Walker->StopJumping(); Walker->ClearWater(); }
     ReturnTime=0.f;
     GetPawn()->GetMovementComponent()->StopMovementImmediately();
     SetControlRotation(Facing);
@@ -547,6 +585,8 @@ void ARoamController::PlayerTick(float Dt)
     auto* OnFoot=Cast<AWalker>(Walker);
     if (WasInputKeyJustPressed(EKeys::E) && DoorPrompt())
     {
+        if(OnFoot) OnFoot->EndSlide();
+        Walker->UnCrouch();
         Walker->GetCharacterMovement()->StopMovementImmediately();
         if(const auto* Door=FacingHome())
         {
@@ -563,6 +603,8 @@ void ARoamController::PlayerTick(float Dt)
         if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(0.f,1.f,.19f,FLinearColor::Black,false,true);
         return;
     }
+    if(OnFoot && WasInputKeyJustPressed(EKeys::C))
+        OnFoot->ToggleCrouch(IsInputKeyDown(EKeys::LeftShift));
     if (WasInputKeyJustReleased(EKeys::SpaceBar)) Walker->StopJumping();
     if (WasInputKeyJustPressed(EKeys::SpaceBar) && Walker->GetCharacterMovement()->IsMovingOnGround() && Walker->CanJump())
         Walker->Jump();
@@ -578,10 +620,25 @@ void ARoamController::PlayerTick(float Dt)
     SetControlRotation(Look);
     const auto Forward=FRotator(0,Look.Yaw,0).Vector();
     const float Pace=Preferences.Pace(IsInputKeyDown(EKeys::LeftShift));
-    Walker->GetCharacterMovement()->MaxWalkSpeed = Room()==EOrraRoom::Wynd ? FMath::Min(Pace,265.f) :
+    auto* Move=Walker->GetCharacterMovement();
+    Move->MaxWalkSpeed = Room()==EOrraRoom::Wynd ? FMath::Min(Pace,265.f) :
         Pace*(OnFoot && OnFoot->InWater()?.59f:1.f);
-    Walker->AddMovementInput(Forward,int(IsInputKeyDown(EKeys::W))-int(IsInputKeyDown(EKeys::S)));
-    Walker->AddMovementInput(FVector(-Forward.Y,Forward.X,0),int(IsInputKeyDown(EKeys::D))-int(IsInputKeyDown(EKeys::A)));
+    Move->MaxWalkSpeedCrouched=FMath::Min(220.f,Preferences.Pace(false)*.5f)*(OnFoot && OnFoot->InWater()?.59f:1.f);
+    if(OnFoot && OnFoot->IsSliding())
+    {
+        if(Move->IsMovingOnGround() && Move->Velocity.Size2D()>Move->MaxWalkSpeedCrouched && !OnFoot->InWater())
+            return; // Keep looking freely without adding thrust during the slide.
+        OnFoot->EndSlide();
+    }
+    const int Ahead=int(IsInputKeyDown(EKeys::W))-int(IsInputKeyDown(EKeys::S));
+    const int Right=int(IsInputKeyDown(EKeys::D))-int(IsInputKeyDown(EKeys::A));
+    if(Move->IsMovingOnGround())
+    {
+        if(!Ahead && !Right) Move->StopMovementImmediately();
+        else Move->Velocity=Move->Velocity.GetClampedToMaxSize2D(Move->bWantsToCrouch ? Move->MaxWalkSpeedCrouched : Move->MaxWalkSpeed);
+    }
+    Walker->AddMovementInput(Forward,Ahead);
+    Walker->AddMovementInput(FVector(-Forward.Y,Forward.X,0),Right);
 }
 
 void ARoamController::Press(const FKey& Key,bool bDown)
@@ -1094,7 +1151,7 @@ void ARoamController::Inspect()
         }
         if(Test==359) Press(EKeys::SpaceBar,false);
         if(Test==382) bFordCheck &= !OnFoot->InWater() && GetCharacter()->GetCharacterMovement()->IsFalling();
-        if(Test==407) FScreenshotRequest::RequestScreenshot(TEXT("Splash.png"),false,false);
+        if(Test==400) FScreenshotRequest::RequestScreenshot(TEXT("Splash.png"),false,false);
         if(Test==452)
         {
             UE_LOG(LogTemp,Display,TEXT("VALE_FORD return=%d"),OnFoot->WetFootfalls);
