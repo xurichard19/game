@@ -12,10 +12,16 @@ if not exist "Binaries\Win64\UnrealEditor-BlackthornProject.dll" (
     if errorlevel 1 goto :failed
 )
 echo Starting Blackthorn Project. The first launch may take some time to prepare shaders.
-set "SIZE=-ResX=1600 -ResY=900"
+set "MODE=-fullscreen"
+set "SIZE="
+if /I "%~1"=="inspect" set "MODE=-windowed"
+if /I "%~1"=="windowed" set "MODE=-windowed"
+if /I "%MODE%"=="-windowed" set "SIZE=-ResX=1600 -ResY=900"
 if /I "%~1"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
 if /I "%~2"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
-set "OPTIONS=-game -windowed %SIZE% -NoSplash -NoLiveCoding -NoScreenMessages -NoP4"
+rem Use the current desktop size instead of reusing the last window's dimensions.
+if not defined SIZE for /f "tokens=1,2" %%X in ('powershell.exe -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.Windows.Forms; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; Write-Output ('{0} {1}' -f $b.Width,$b.Height)"') do set "SIZE=-ResX=%%X -ResY=%%Y"
+set "OPTIONS=-game %MODE% %SIZE% -NoSplash -NoLiveCoding -NoScreenMessages -NoP4"
 if /I "%~1"=="inspect" goto :inspect
 start "" "%EDITOR%" "%CD%\BlackthornProject.uproject" %OPTIONS% "-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=%CD%\DerivedDataCache"
 popd
@@ -32,6 +38,11 @@ findstr /C:"DUN_LIGHTING PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 
 findstr /C:"DUN_STAIRS PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1
 findstr /C:"BLACKTHORN_CROWN PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1
 findstr /C:"BLACKTHORN_GALLERY PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1
+findstr /C:"BLACKTHORN_PASSAGE PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1
+findstr /C:"BLACKTHORN_START PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1
+findstr /C:"BLACKTHORN_BRIDGE PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1
+findstr /C:"BLACKTHORN_WYND PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1
+findstr /C:"BLACKTHORN_WEATHER PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1
 findstr /C:"BLACKTHORN_JUMP PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1
 findstr /C:"BLACKTHORN_VISITS PASS" "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1
 findstr /C:"BLACKTHORN_KIT " "%CD%\Saved\Logs\Inspection.log" >nul || exit /b 1

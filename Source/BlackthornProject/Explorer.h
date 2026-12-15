@@ -21,6 +21,12 @@ public:
 private:
     UPROPERTY() TObjectPtr<UCameraComponent> View;
     UPROPERTY() TObjectPtr<USoundWaveProcedural> Wind;
+    UPROPERTY() TObjectPtr<class UProceduralMeshComponent> RainMesh;
+    TArray<FVector> RainSeeds, RainVertices;
+    FVector LastRoofProbe = FVector::ZeroVector;
+    float RainVolume = 0.f, Shelter = 0.f;
+    bool bUnderCover = false;
+    void UpdateRain(int32 Rain);
     FRandomStream Breeze{941};
     double AudioTime = 0, StepFraction = 0;
     float Low = 0, High = 0, Impact = 0;
@@ -49,7 +55,7 @@ private:
     FVector2D LastPointer = FVector2D::ZeroVector;
     void SetOverlay(Roam::EOverlay Next);
     bool FinishTravel(const FVector& Goal, const FRotator& Facing);
-    enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town };
+    enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town, Wynd };
     bool JumpToLandmark(ELandmark Destination);
     void TickSettings(float Dt);
     FString ControlsIni;
@@ -58,7 +64,7 @@ private:
     void SaveControls() const;
     TOptional<FVector2D> InspectionPointer;
     bool bSettingsCheck = false, bDragCheck = false, bReloadCheck = false;
-    bool bLightingCheck = false;
+    bool bLightingCheck = false, bWeatherCheck = false;
     bool bInspect = false;
     bool bSmoke = false;
     bool bStairsCheck = false;
@@ -84,6 +90,7 @@ public:
     FBox2D CrownLabel{ForceInit};
     FBox2D ForestLabel{ForceInit};
     FBox2D TownLabel{ForceInit};
+    FBox2D WyndLabel{ForceInit};
 private:
     UPROPERTY() TObjectPtr<UTexture2D> Relief;
     void CreateRelief();

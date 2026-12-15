@@ -10,12 +10,12 @@ flowchart TD
     B --> C["Terrain and trees"]
     B --> D["Castle and gardens"]
     B --> E["Sunrise and fog"]
-    C --> F["Spawn at the overlook"]
+    C --> F["Spawn on High Wynd"]
     D --> F
     E --> F
     F --> G["First-person controls"]
     G --> K["Esc opens settings"]
-    K --> L["Set light and controls"]
+    K --> L["Set light, weather and controls"]
     L --> M["Save and resume"]
     M --> G
     G --> H["Open the estate map"]
@@ -26,6 +26,8 @@ flowchart TD
 ```
 
 Unreal loads the engine's Entry map. Our game mode builds the world when play begins. The map in the editor is initially empty. The C++ layout sets positions and builds the main structures. Blender supplies reusable models in `Content/Workshop`.
+
+Version 0.6 opens in first person on High Wynd. The spawn and the V shortcut both use `Survey::WyndSpawn()` and `Survey::WyndView()`. B still takes you to the original stair overlook.
 
 | File in Source/BlackthornProject | Responsibility |
 | --- | --- |
@@ -38,7 +40,9 @@ Unreal loads the engine's Entry map. Our game mode builds the world when play be
 | `Staircase.cpp` | Places the step blocks, ivy, rail and cliffs over a continuous invisible walking surface |
 | `Citadel.cpp` | Builds the high church, flying buttresses, stone ledges, outer turrets and the Crown rooftop terrace |
 | `Workshop.cpp` | Imports Blender geometry in editor builds and places groups of repeated models in the world |
-| `Burgh.cpp` | Builds streets, houses, canal, quays, five bridges and lantern positions |
+| `Burgh.cpp` | Builds the town, canal and five bridges. Vesper Close has a separate set of plots and an open bell passage |
+| `HighWynd.cpp` | Places the inn, houses, arch and upper walk. A smooth collision surface supports the individual paving stones |
+| `Weather.cpp` | Draws rain around the walker and checks for overhead cover |
 | `Controls.h` | Shares slider ranges, defaults and screen coordinates between the menu and input code |
 | `Explorer.cpp` | Handles movement, saved preferences, environmental sound, landing validation and test runs |
 | `SurveyHUD.cpp` | Draws the settings panel, shaded maps and the player arrow |
@@ -47,15 +51,17 @@ The world is generated once per launch with repeatable seeds. Decorative details
 
 ## Controls
 
-The controller has three states. Walking uses raw mouse motion, with 0.09 degrees per count at 100%. Walking speed defaults to 500 cm/s, and Left Shift doubles the configured value. Space initiates one jump from the ground. The initial vertical speed is 335 cm/s. Releasing and pressing Space again in midair has no effect. The settings panel and map each release the cursor and stop movement. Esc returns from either overlay to walking. Leaving settings saves both sliders and the selected time of day to the `CastleGrounds.Controls` section of the local Unreal game user settings file.
+The controller has three states. Walking uses raw mouse motion, with 0.09 degrees per count at 100%. Walking speed defaults to 500 cm/s, and Left Shift doubles the configured value. Space initiates one jump from the ground. The initial vertical speed is 335 cm/s. Releasing and pressing Space again in midair has no effect. The settings panel and map each release the cursor and stop movement. Esc returns from either overlay to walking. Leaving settings saves both sliders, time of day and weather to the `CastleGrounds.Controls` section of the local Unreal game user settings file.
 
 ## Map travel
 
-The gold labels call the same landing functions as B, C, F, G and T. Fir Wood and Old Town use ordinary ground checks with a fixed view on arrival. The Crown uses a single surveyed landing point and verifies that there is a walkable terrace at the correct height. The jump guards along the parapet do not obstruct the view. H toggles the minimap. The small chart covers 340 metres and follows the player. The open chart covers the entire kilometre. Both show north at the top. A point on the open map becomes a world location using the inverse projection in `Survey.h`.
+The gold labels call the same landing functions as B, C, F, G, T and V. Fir Wood and Old Town use ordinary ground checks with a fixed view on arrival. The Crown uses a single surveyed landing point and verifies that there is a walkable terrace at the correct height. The jump guards along the parapet do not obstruct the view. H toggles the minimap. The small chart covers 340 metres and follows the player. The open chart covers the entire kilometre. Both show north at the top. A point on the open map becomes a world location using the inverse projection in `Survey.h`.
 
 The controller rejects points outside the estate or inside a castle or canal footprint. It traces vertically to find the uppermost solid surface, checks its ground tag and slope, then tests room for a standing character. A failed check leaves the map open. On success, the walker stops, moves to the new position, looks back toward the castle and closes the map.
 
-## Lighting
+## Lighting and weather
+
+Esc offers three weather settings independent of the time of day. **After rain** is the default and leaves the paving wet. **Light rain** and **Downpour** use one mesh with 530 or 1,900 streaks respectively. The mesh follows the camera while the drops fall in world space. An upward trace checks for cover after 40 cm of movement. Under cover, nearby drops fade and the rain sound softens.
 
 N and the Day / Night buttons both call the same controller function. The game mode changes the direction, colour and intensity of one light, updates the two fog layers, changes the cloud dome and recaptures the skylight. The direction of each visible disc is the opposite of the light direction, defined in `Grounds.cpp` and `Tools/M_Sky.hlsl`. These are two fixed states. Street lights illuminate a subset of the lamps without casting individual shadows. At the top of the stair the camera focuses on nearby stone. The effect fades out on the descent. On the Crown the focus shifts to distant roofs.
 
@@ -94,12 +100,33 @@ $blender = "$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"
 
 The editor importer converts metres to centimetres and preserves triangle material slots, tint and UVs. Each tree gets four levels of detail. At runtime the estate groups repeated meshes into hierarchical instances and uses simplified collision for trunks and boulders. A standalone editor game waits for material compilation on startup to prevent unmasked foliage on a cold cache.
 
+`Tools/Vesper.py` creates the open rose window, hanging crescent and shuttered casement with the same carving tools as the keep. The close reuses these models via the existing instance groups. Street coordinates are distances along and across a five percent slope. The road, thresholds, arrival marker and ground all use that local frame. Lanterns along the close have a short lighting radius and fade from 66 to 98 metres.
+
 ## Checks for a build
 
-With the editor module compiled, run the following from the project root. The inspection launches the game offscreen and exits automatically. It checks blocked landings, travel, movement, map controls, Esc, slider dragging, raw mouse response and settings persistence. The inspection writes a temporary settings file, drops the cache, reads the file back and removes it. The run also verifies movement down the stair, tests the jump and landing, sweeps a player capsule around all eight edges of the Crown, checks the parapet at jump height, visits all five landmarks, switches lighting by mouse and keyboard and checks that the saved light agrees with the active game mode. Captures of the two overlooks, terrace, firs, Old Town, gatehouse, stairs, citadel, grounds, map and settings go to `Saved/Inspection/Saved/Screenshots/WindowsEditor`. The log is in `Saved/Logs/Inspection.log`.
+Run the offscreen inspection from the project root with the editor module compiled.
 
 ```powershell
 .\Play.cmd inspect 1440p
+```
+
+The launcher checks `Saved/Logs/Inspection.log` for these results alongside the movement, landing, map, controls, lighting and asset checks.
+
+| Expected log entry | What it checks |
+| --- | --- |
+| `BLACKTHORN_START PASS` | The walker starts on the ground at High Wynd with the intended view |
+| `BLACKTHORN_WYND PASS` | V returns to High Wynd and the walker reaches the far side of the arch on foot |
+| `BLACKTHORN_BRIDGE PASS` | The walker climbs the return stair from the valley side, turns and reaches the middle of the bridge |
+| `BLACKTHORN_WEATHER PASS` | The keyboard selects Light rain, a click selects Downpour and the saved setting reloads |
+| `BLACKTHORN_PASSAGE PASS` | The walker crosses Vesper Close and reaches the chapter house |
+
+The inspection visits all six landmarks, checks the High Wynd map label, tests a jump and sweeps the Crown parapet. It uses a temporary settings file. Find `HighWynd.png`, `HighWyndNight.png`, `BeyondArch.png`, `Bridge.png`, `Drizzle.png`, `Rain.png` and the other captures in `Saved/Inspection/Saved/Screenshots/WindowsEditor`.
+
+For a repeatable rendering comparison, run the High Wynd benchmark separately. At frame 120 it starts timing a 360-frame nighttime pan. `WYND_BENCH` reports average wall time per frame for this view. To measure Old Town, substitute `-TownBench` for `-WyndBench` and look for `TOWN_BENCH`.
+
+```powershell
+& "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\BlackthornProject.uproject" -game -windowed -ResX=2560 -ResY=1440 -ForceRes -RenderOffscreen -DunInspect -WyndBench -NoVSync -NoSound -NoScreenMessages -UseFixedTimeStep -FPS=60 -unattended "-abslog=$PWD\Saved\Logs\Bench.log"
+Select-String -Path .\Saved\Logs\Bench.log -Pattern 'WYND_BENCH|TOWN_BENCH'
 ```
 
 For a fast collision test, use the engine path from the README and run this without rendering. The last check holds sprint and forward for the length of the staircase. Look for `BLACKTHORN_FLIGHT PASS` after the character has reached the valley floor.

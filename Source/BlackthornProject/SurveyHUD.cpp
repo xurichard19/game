@@ -133,6 +133,7 @@ void ASurveyHUD::DrawHUD()
         Destination(TEXT("B   Overlook"),Survey::OverlookSpawn(),FVector2D(29.,-37.),OverlookLabel);
         Destination(TEXT("G   Grounds"),Survey::SpawnAt(Survey::StartNorth,Survey::StartEast),FVector2D(0.,37.),GroundsLabel);
         Destination(TEXT("T   Old Town"),Survey::TownPin(),FVector2D(-27.,30.),TownLabel);
+        Destination(TEXT("V   High Wynd"),Survey::WyndSpawn(),FVector2D(0.,37.),WyndLabel);
         Destination(TEXT("F   Fir Wood"),Survey::ForestPin(),FVector2D(-11.,-34.),ForestLabel);
     }
     else
@@ -269,6 +270,24 @@ void ASurveyHUD::DrawSettings(const ARoamController& PC)
             const float A=J*UE_PI*.25f, DX=FMath::Cos(A), DY=FMath::Sin(A);
             Line(CX+DX*5,SkyY+DY*5,CX+DX*8,SkyY+DY*8,Mark,1.3f);
         }
+    }
+
+    const float WeatherY = Panel.WeatherTop + Panel.SwitchHeight*.5f;
+    const bool WeatherFocus = PC.Selection() == EItem::Weather;
+    if (WeatherFocus)
+    {
+        Rect(Pad-16,WeatherY-29,Panel.Rail+32,58,FLinearColor(.085f,.066f,.036f,.55f));
+        Rect(Pad-16,WeatherY-29,2,58,Gold);
+    }
+    Label(TEXT("Weather"),Pad,WeatherY,1.31f,Ivory,0);
+    Rect(Panel.WeatherLeft,Panel.WeatherTop,Panel.WeatherSegment*3,Panel.SwitchHeight,WeatherFocus?Gold:Brass);
+    const TCHAR* Choices[] = {TEXT("After rain"),TEXT("Light rain"),TEXT("Downpour")};
+    for (int I=0;I<3;I++)
+    {
+        const float X = Panel.WeatherLeft + Panel.WeatherSegment*I;
+        const bool Active = I==Controls.Rain;
+        Rect(X+1,Panel.WeatherTop+1,Panel.WeatherSegment-2,Panel.SwitchHeight-2,Active?Gold:Dark);
+        Label(Choices[I],X+Panel.WeatherSegment*.5f,WeatherY,1.04f,Active?Ink:Muted);
     }
 
     auto Button = [&](EItem Row,const TCHAR* Caption)

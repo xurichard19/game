@@ -14,6 +14,10 @@ from mathutils import Vector as V
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE))
 import Keep
+import Vesper
+import MoonInn
+import WyndArch
+import Finery
 
 OUT=HERE.parent / "Saved" / "Dev" / "Workshop"
 SOURCES=OUT.parent / "ForestSources"
@@ -123,6 +127,9 @@ def export(name,objects):
     print("MODEL",name,len(indices)//40,slots,flush=True)
 
 kit=Keep.build()
+kit.update(Vesper.build())
+for module in (MoonInn,WyndArch,Finery):
+    kit.update(module.build())
 kit["Watchman"]=[raven()]
 kit.update(natural("fern_02","Fern","Fern",.90))
 kit.update(natural("rock_moss_set_01","MossRock","MossRock",2.))

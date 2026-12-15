@@ -1,25 +1,28 @@
 # Blackthorn Project
 
-A first-person walk across one square kilometre of abandoned castle grounds in a fictional Scottish landscape. Start on the wet stone stair 134 metres above the valley. The Crown, a higher terrace around the central spire, looks out over the canal and Old Town.
+A first-person walk across one square kilometre of deserted castle grounds in a fictional Scottish landscape. Start beside the inn on High Wynd. Follow the wet cobbles through the Gothic arch, then turn back up the staircase on the valley side for the [view from the bridge](docs/views/Bridge.png).
 
-![Moonlight on the citadel staircase in Unreal Engine](docs/views/OverlookNight.png)
+![The approach to the arch on High Wynd](docs/views/HighWyndNight.png)
+
+See [High Wynd at sunrise](docs/views/HighWynd.png) or take a closer look at the [inn](docs/views/MoonInn.png). Press **T** to explore the market lane leading to the [chapter house](docs/views/ChapterHouse.png). Press **B** for the stair 134 metres above the valley.
 
 [The Crown](docs/views/Crown.png) · [Rooftop walk](docs/views/Gallery.png) · [Fir Wood](docs/views/Forest.png) · [Old Town](docs/views/OldTown.png) · [Gatehouse](docs/views/Portal.png) · [Map](docs/views/Chart.png) · [Settings](docs/views/Settings.png)
 
 ## Play on Windows
 
-Open **Play.cmd** from this folder. It launches Unreal Engine 5.9 in a 1600 × 900 window. To request 2560 × 1440, run `.\Play.cmd 1440p` from PowerShell in the project folder. The first launch can take longer while Unreal prepares shaders. Opening **BlackthornProject.uproject** starts the editor. Press Play to generate the world.
+Open **Play.cmd** to start fullscreen at your desktop resolution. Use `.\Play.cmd windowed` for a 1600 × 900 window or `.\Play.cmd windowed 1440p` for a 2560 × 1440 window. The existing `.\Play.cmd 1440p` shortcut requests fullscreen. The first launch can take longer while Unreal prepares shaders. Opening **BlackthornProject.uproject** starts the editor. Press Play to generate the world.
 
 | Control | Action |
 | --- | --- |
 | Mouse and WASD | Look and walk |
 | Left Shift | Sprint at twice walking speed |
 | Space | Jump while on the ground |
+| V | Return to High Wynd by the inn |
 | C | Visit the Crown, the highest walkable terrace |
 | B | Return to the stair overlook |
 | G | Return to the grounds on the south road |
 | F | Travel to a clearing in Fir Wood |
-| T | Travel to a street in Old Town |
+| T | Travel to Vesper Close in Old Town |
 | N | Switch between foggy sunrise and a clearer moonlit night |
 | H | Hide or restore the minimap |
 | M | Open or close the estate map |
@@ -27,9 +30,9 @@ Open **Play.cmd** from this folder. It launches Unreal Engine 5.9 in a 1600 × 9
 | Right click on the map | Close the map |
 | Esc | Open settings, resume, or close the map |
 
-In **Settings**, drag the sliders for sensitivity (10–300%) and walking speed (2–8 m/s). Click **Day** or **Night** to preview the light immediately. Tab and the arrow keys also work. **Resume** or **Esc** saves settings. **Defaults** restores 100% sensitivity, 5 m/s and Day.
+In **Settings**, drag the sliders for sensitivity (10-300%) and walking speed (2-8 m/s). Choose **Day** or **Night** and set the weather to **After rain**, **Light rain** or **Downpour**. Tab and the arrow keys also work. **Resume** or **Esc** saves settings. **Defaults** restores 100% sensitivity, 5 m/s, Day and After rain.
 
-The sun and moon stay fixed. Preferences persist between launches. Position resets to the stair overlook. The Crown is reached by fast travel. Building interiors remain closed.
+The sun and moon stay fixed. Preferences persist between launches. Position resets to High Wynd. Reach the Crown by fast travel. Building interiors remain closed and the distant viaduct is scenery.
 
 ![Ferns and scanned rock outcrops below the firs](docs/views/Forest.png)
 

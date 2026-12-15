@@ -36,7 +36,7 @@ namespace Masonry
                 FColor Jamb=Exposed ? Dripstone : Granite;
                 FColor Hood=Exposed ? Dripstone : Cornice;
                 Batch& Pane = Lit ? Glow : Detail;
-                FColor Tint = Lit ? FColor(148,102,57) : Recess;
+                FColor Tint = Lit ? (P.Z>88. && !Exposed ? FColor(202,139,72) : FColor(148,102,57)) : Recess;
                 Pane.Quad(B-L,B+L,Spring+L,Spring-L,Tint,Wood);
                 Detail.Block(P+Depth*.5-Z*.14,Depth*1.24,L+Width*1.7,.16,Hood,Coping);
                 for(double Side : {-1.,1.})
@@ -312,6 +312,10 @@ namespace Masonry
                 Satellite(V(132.,-40.,70.6),2.52,18.6,true);
                 Satellite(V(140.1,-21.,79.2),1.87,14.9,false);
                 Satellite(V(141.,-72.,53.),2.21,14.6,true,true);
+                Satellite(V(140.,-7.,120.),3.45,25.1,false);
+                Satellite(V(140.,14.,104.),2.13,16.3,false);
+                Satellite(V(137.,69.,146.),4.38,28.6,true);
+                Satellite(V(136.,84.,137.),2.36,16.2,false);
             }
 
             // A narrow flying arch connects each outer pier to the nave. The soffit
@@ -750,11 +754,155 @@ namespace Masonry
                     {
                         V Bay=Front+Tangent*(J*Radius*.45);
                         Light(Bay-Z*21.,Out,Radius*.144,16.9,Random.FRand()<.32f);
-                        Light(Bay-Z*34.,Out,Radius*.12,8.4,false);
+                        Light(Bay-Z*34.,Out,Radius*.12,8.4,J==0 || Random.FRand()<.25f);
                     }
                     if(!HasWalk) Pinnacle(Front,.99,Height*.24);
                 }
                 if(!HasWalk) Spire(Eaves+Z*.15,Radius*.98,Height,16,true,true);
+            }
+
+            // A diagonal transept faces the high street. The two corner shafts
+            // rise clear of the stair wall, with the roof tucked under the Crown.
+            void WestFront()
+            {
+                const V F(-.8,-.6,0.), U=Z^F;
+                const V E(169.,-34.,148.), Top=E+Z*23., Run=-F*25.;
+                Solid.Block(E+Run*.5-Z*169.,F*12.5,U*16.,169.,Granite,Ashlar);
+                Detail.Triangle(E-U*16.,E+U*16.,Top,Granite,Ashlar);
+                for(double S:{-1.,1.})
+                {
+                    V End=E+U*S*16.;
+                    Detail.Quad(End,End+Run,Top+Run,Top,BlackSlate,Roof);
+                    Detail.Rod(End,Top,.56,.47,Cornice,Coping,7);
+                    for(int I=1;I<9;I++)
+                    {
+                        V A=FMath::Lerp(End,Top,I*.11);
+                        Detail.Rod(A,A+Z*1.74,.48,.052,Cornice,Carved,6);
+                    }
+                    V Drum=End+Z*(S<0.?15.:10.);
+                    V Foot=End-Z*67.;
+                    Solid.Rod(End-Z*169.,Foot,4.55,3.35,Dripstone,Ashlar,12);
+                    Detail.Rod(Foot,Drum,3.35,2.89,Granite,Ashlar,12);
+                    for(double H:{-43.,-34.,-24.,-3.,7.})
+                        Detail.Rod(End+Z*H,End+Z*(H+.71),3.64,3.75,Dripstone,Coping,12);
+                    for(int J=0;J<8;J++)
+                    {
+                        V Out=Spoke((J+.5)/8.);
+                        Light(Drum+Out*2.98-Z*9.,Out,.67,7.5,J%3!=0);
+                        V Post=Drum+Spoke(J/8.)*3.21;
+                        Detail.Rod(Post-Z*59.,Post,.53,.38,Cornice,Carved,6);
+                        Pinnacle(Post,.55,7.8);
+                    }
+                    Spire(Drum,3.6,S<0.?39.:32.,12,true,true,2);
+                }
+                Pinnacle(Top,.83,9.3);
+                for(double Level:{-47.,-38.,-30.,-2.1})
+                    Detail.Block(E+Z*Level,F*.68,U*16.3,.68,Cornice,Coping);
+                for(int I=0;I<3;I++)
+                {
+                    // Stagger the lower galleries with the landing wall behind the stair.
+                    V Head=E+U*(I-1)*9.-Z*(51.+I*6.);
+                    Detail.Block(Head-Z*48.,F*1.69,U*4.57,48.,Dripstone,Ashlar);
+                    Detail.Block(Head,F*2.,U*4.67,.71,Cornice,Coping);
+                    for(double Side:{-1.,1.})
+                        Light(Head+U*Side*1.86+F*1.69-Z*10.2,F,1.29,8.11,Side>0. || I==0);
+                }
+                for(int I=-3;I<=3;I++)
+                {
+                    V Bay=E+U*(I*3.55);
+                    Light(Bay-Z*28.4,F,1.18,25.-2.11*FMath::Abs(I),I!=2);
+                    for(double H:{-46.,-37.2})
+                        Light(Bay+Z*H,F,.88,6.62,(I+int(H))%3!=0);
+                    Detail.Block(Bay+U*1.77-Z*67.,F*.46,U*.28,64.4,Granite,Carved);
+                }
+                // Three rings of tracery and radiating cames, large enough to
+                // resolve across the valley without modelling individual panes.
+                V Rose=E+F*.15+Z*6.3;
+                Glow.Rod(Rose,Rose+F*.02,5.66,0.,FColor(235,136,67),Wood,48);
+                for(int I=0;I<48;I++)
+                {
+                    auto Ray=[&](int J){return U*FMath::Cos(Turn*J/48.)+Z*FMath::Sin(Turn*J/48.);};
+                    for(double R:{1.47,4.08,5.67})
+                    {
+                        double Width=R>5.?.45:.22;
+                        Detail.Rod(Rose+Ray(I)*R,Rose+Ray(I+1)*R,Width,Width,Granite,Carved,6);
+                    }
+                    if(I%3==0)
+                        Detail.Rod(Rose+Ray(I)*1.47,Rose+Ray(I)*5.67,.17,.23,Lead,Carved,5);
+                }
+            }
+
+            // Ashlar viaduct on the eastern ridge. Only the narrow battered
+            // piers and the terminal crag touch walkable ground.
+            void HighBridge()
+            {
+                constexpr double Span=32., Width=4.7;
+                const V Start(202.,94.,118.);
+                for(int I=0;I<=5;I++)
+                {
+                    V P=Start+Y*(Span*I);
+                    Solid.Rod(P-Z*172.,P-Z*24.,6.14,3.7,Granite,Ashlar,10);
+                    Detail.Rod(P-Z*26.,P-Z*22.,3.94,5.34,Dripstone,Coping,10);
+                    Detail.Box(P-Z*24.,Width*2.,6.2,25.6,Granite,Ashlar);
+                    for(double S:{-1.,1.})
+                    {
+                        V Q=P+X*Width*S;
+                        Detail.Block(Q-Z*24.,X*.96,Y*.92,26.,Cornice,Carved);
+                        Pinnacle(Q+Z*2.,.96,I%2?6.61:4.43);
+                    }
+                    if(I==5) break;
+                    V Centre=P+Y*(.5*Span);
+                    Detail.Box(Centre-Z*1.15,Width*2.+1.,Span,1.15,Cornice,Coping);
+                    for(double S:{-1.,1.})
+                    {
+                        V Face=X*Width*S;
+                        Detail.Block(Centre+Face,X*.44,Y*(Span*.5),1.31,Granite,Ashlar);
+                        for(int J=1;J<=7;J++)
+                            Detail.Box(P+Face+Y*(J*4.),1.27,.92,1.92,Cornice,Coping);
+                    }
+                    for(int J=0;J<24;J++)
+                    {
+                        auto Arch=[&](int K){
+                            const double Angle=K*Turn/48.;
+                            return Centre-Y*(13.*FMath::Cos(Angle))+Z*(19.7*FMath::Sin(Angle)-24.);
+                        };
+                        V A=Arch(J), B=Arch(J+1), W=X*Width;
+                        V C(A.X,A.Y,Start.Z-1.), D(B.X,B.Y,Start.Z-1.);
+                        Detail.Quad(A-W,A+W,B+W,B-W,Granite,Ashlar);
+                        for(double S:{-1.,1.})
+                        {
+                            Detail.Quad(A+W*S,B+W*S,D+W*S,C+W*S,Granite,Ashlar);
+                            Detail.Rod(A+W*S,B+W*S,.71,.71,J%2?Cornice:Dripstone,Coping,6);
+                        }
+                    }
+                }
+                const V Peak=Start+Y*190.-Z*.37;
+                FRandomStream Crag(1312);
+                constexpr int N=64;
+                V Ring[N], Last[N];
+                for(int J=0;J<=16;J++)
+                {
+                    double T=J/16.;
+                    for(int I=0;I<N;I++)
+                    {
+                        const double R=27.+34.*T+8.*FMath::Sin(I*Turn*5./N+.88*T)+Crag.FRandRange(-2.f,2.f);
+                        V D=Spoke(I/double(N));
+                        Ring[I]=Peak+V(D.X*.72,D.Y,0.)*R-Z*(174.*T+Crag.FRandRange(0.f,4.f));
+                    }
+                    for(int I=0;I<N;I++)
+                    {
+                        int K=(I+1)%N;
+                        if(J==0) Solid.Triangle(Peak,Ring[I],Ring[K],FColor(78,85,66),Rock);
+                        else
+                        {
+                            Solid.Triangle(Ring[I],Ring[K],Last[I],Dripstone,Rock);
+                            Solid.Triangle(Last[I],Ring[K],Last[K],Dripstone,Rock);
+                        }
+                    }
+                    for(int I=0;I<N;I++) Last[I]=Ring[I];
+                }
+                Detail.Box(Peak-Y*15.-Z*7.,10.,32.,7.37,Granite,Ashlar);
+                for(double S:{-1.,1.}) Pinnacle(Peak+X*S*4.9-Y*20.-Z*3.,1.62,15.);
             }
 
             void HighChurch()
@@ -797,5 +945,7 @@ namespace Masonry
         Ward.OuterWard();
         Ward.HighChurch();
         Ward.Crown(CrownGuard);
+        Ward.WestFront();
+        Ward.HighBridge();
     }
 }

@@ -24,7 +24,23 @@ namespace Survey
     double Highland(double A,double B);
     inline double CanalCentre(double D){return 18.-(D-177.)*.32 + 24.*FMath::Sin((D-177.)*.019);}
     inline FVector ForestPin(){ return FVector(-380.,321.,0.)*WorldScale; }
-    inline FVector TownPin(){ return FVector(CanalCentre(264.)-53.,-264.,0.)*WorldScale; }
+    // Merchant terrace above the western bank. Shared street axes in metres.
+    inline const FVector WyndBase(-224.,-285.,40.);
+    constexpr double WyndYaw=18.2;
+    inline const FVector WyndForward=FRotator(0.,WyndYaw,0.).Vector(), WyndRight=FVector::UpVector^WyndForward;
+    inline FVector WyndSpawn(){ return (WyndBase-WyndForward*.61+FVector(0,0,1.08))*WorldScale; }
+    inline FRotator WyndView(){ return FRotator(4.35,WyndYaw,0.); }
+    inline bool InWynd(FVector P)
+    {
+        FVector Delta=P-WyndBase;
+        double U=Delta|WyndForward, V=Delta|WyndRight;
+        return U>-22. && U<61. && V>-24. && V<29.;
+    }
+    // One grade drives the terrain, paving and doors of Vesper Close.
+    inline const FVector Uphill=FRotator(0.,77.,0.).Vector(), Across=FVector::UpVector^Uphill;
+    inline const FVector CloseOrigin(CanalCentre(264.)-53.,-264.,0.);
+    inline FVector TownPin(){ return (CloseOrigin-Uphill*5.56+Across*.61)*WorldScale; }
+    inline double Grade(double Along){ return -9.+.052*Along; }
     inline bool InCanal(double X,double Y){return Y<=-172. && Y>=-548. && FMath::Abs(X-CanalCentre(-Y))<12.5;}
 
     inline double Fade(double From, double To, double X)
@@ -48,7 +64,22 @@ namespace Survey
         const double D=-Y;
         const double BankX=CanalCentre(D);
         const double Blend=Fade(147.,172.,D)*(1.-Fade(548.,575.,D))*(1.-Fade(12.5,41.,FMath::Abs(X-BankX)));
-        return FMath::Lerp(Result,-20.,Blend);
+        Result=FMath::Lerp(Result,-20.,Blend);
+        if (D>193. && D<335. && FMath::Abs(X-CloseOrigin.X)<42.)
+        {
+            const FVector Delta=FVector(X,Y,0.)-CloseOrigin;
+            double Along=Delta|Uphill;
+            double Weight=(1.-Fade(47.,65.,FMath::Abs(Along)))*(1.-Fade(13.,26.,FMath::Abs(Delta|Across)));
+            Result=FMath::Lerp(Result,Grade(Along),Weight);
+        }
+        if (X>-325. && X< -120. && Y>-370. && Y< -185.)
+        {
+            const FVector Delta=FVector(X,Y,0.)-WyndBase;
+            const double U=Delta|WyndForward, V=Delta|WyndRight;
+            const double Ridge=(1.-Fade(32.,78.,FMath::Abs(U-17.)))*(1.-Fade(10.,55.,FMath::Abs(V+9.)));
+            Result=FMath::Lerp(Result,WyndBase.Z-.32,Ridge);
+        }
+        return Result;
     }
     inline double Path(double X, double Y)
     {

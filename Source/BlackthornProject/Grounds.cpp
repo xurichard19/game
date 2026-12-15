@@ -5,6 +5,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/LocalFogVolumeComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -55,12 +56,23 @@ void AGroundsMode::BuildWorld()
     const V RavenScale(.62,.62,.62);
     for(double Row:{12.5,25.5}) Kit.Add(TEXT("Watchman"),V(161.4,Row,180.56),180.,RavenScale);
     for(double Row:{172.5,185.5}) Kit.Add(TEXT("Watchman"),V(Row,1.4,180.56),-90.,RavenScale);
-    Kit.Submit(Estate);
     Solid.Submit(Estate,Surface,true);
     Detail.Submit(Estate,Surface,false);
     Glow.Submit(Estate,GlassMaterial,false,false);
     TArray<V> Lamps;
-    Burgh(Solid,Detail,Glow,Lamps,Plots);
+    Burgh(Solid,Detail,Glow,Lamps,Plots,Kit);
+    HighWynd(Estate,Surface,GlassMaterial,Kit,Plots);
+    Kit.Submit(Estate);
+    // Haze catches the lower battlements, leaving the spires in clear air.
+    for(V P:{V(61.,-58.,43.),V(26.,-109.,38.),V(101.,-9.,46.)})
+    {
+        auto* Bank=Place<ULocalFogVolumeComponent>(Estate,P);
+        Bank->SetRelativeScale3D(V(14.));
+        Bank->SetRadialFogExtinction(.023f);
+        Bank->SetHeightFogExtinction(0.f);
+        Bank->SetFogAlbedo(FLinearColor(.43f,.55f,.73f));
+        Bank->RegisterComponent();
+    }
     Solid.Submit(Estate,Surface,true);
     Detail.Submit(Estate,Surface,false);
     Glow.Submit(Estate,GlassMaterial,false,false);
@@ -127,15 +139,19 @@ void AGroundsMode::BuildWorld()
     for (int32 I=0;I<Lamps.Num();I++)
     {
         const V P=Lamps[I];
-        if (P.Y< -495. || P.X< -320. || P.X>285. || (I%3==2)) continue;
+        const bool Local=FVector::DistSquared2D(P,Survey::CloseOrigin)<49.*49. &&
+            FMath::Abs((P-Survey::CloseOrigin)|Survey::Across)<4.2;
+        if (!Local && (P.Y< -495. || P.X< -320. || P.X>285. || I%3==2)) continue;
         auto* Light=Place<UPointLightComponent>(Estate,P);
         Light->SetCastShadows(false);
-        Light->SetVolumetricScatteringIntensity(0.f);
-        Light->SetLightColor(FLinearColor(1.f,.392f,.085f),false);
-        Light->SetSourceRadius(63.f);
-        Light->SetAttenuationRadius(1480.f);
+        Light->SetVolumetricScatteringIntensity(Local?.13f:0.f);
+        Light->SetLightColor(Local?FLinearColor(1.f,.52f,.196f):FLinearColor(1.f,.392f,.085f),false);
+        Light->SetSourceRadius(Local?21.f:63.f);
+        Light->SetAttenuationRadius(Local?569.f:1480.f);
+        Light->SetMaxDrawDistance(Local?9800.f:68000.f);
+        Light->SetMaxDistanceFadeRange(Local?3200.f:18000.f);
         Light->SetIntensityUnits(ELightUnits::Lumens);
-        Light->SetIntensity(Brightness.FRandRange(1950.f,4250.f));
+        Light->SetIntensity(Local?144.f+54.f*FMath::Cos(P.Y*1.3):Brightness.FRandRange(1950.f,4250.f));
         Light->RegisterComponent();
     }
     for(double North:{165.55,192.45}) for(double East:{7.72,30.28})
@@ -187,10 +203,10 @@ void AGroundsMode::SetNight(bool bNight)
     SkyLight->SetIntensity(bNight?3.35f:1.7f);
 
     // Ground mist hugs the banks while a thinner veil softens the skyline.
-    Haze->SetRelativeLocation(FVector(0,0,5300.));
-    Haze->SetFogHeightFalloff(.096f);
-    Haze->SetSecondFogDensity(bNight?.014f:.024f);
-    Haze->SetSecondFogHeightOffset(-4400.f);
+    Haze->SetRelativeLocation(FVector(0,0,1800.));
+    Haze->SetFogHeightFalloff(.167f);
+    Haze->SetSecondFogDensity(bNight?.025f:.044f);
+    Haze->SetSecondFogHeightOffset(-980.f);
     Haze->SetVolumetricFogDistance(34000);
     Haze->SetVolumetricFogScatteringDistribution(bNight?.21f:.41f);
     Haze->SetVolumetricFogExtinctionScale(bNight?.91f:1.06f);

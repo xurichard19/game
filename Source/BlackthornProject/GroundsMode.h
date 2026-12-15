@@ -5,6 +5,8 @@
 #include "Survey.h"
 #include "GroundsMode.generated.h"
 
+class UMaterialInstanceDynamic;
+
 UCLASS()
 class AGroundsMode : public AGameModeBase
 {
@@ -14,6 +16,7 @@ public:
     virtual void StartPlay() override;
     void SetNight(bool bNight);
     bool IsNight() const { return bMoonlit; }
+    UMaterialInstanceDynamic* RainMaterial() const { return GlassMaterial; }
     const TArray<Survey::FTownPlot>& TownPlots() const { return Plots; }
 private:
     TArray<Survey::FTownPlot> Plots;

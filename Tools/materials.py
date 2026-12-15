@@ -1,5 +1,6 @@
 """Rebuild the estate materials with UE's Python commandlet."""
 import unreal as ue
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -71,6 +72,9 @@ import_scans()
 
 
 def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=False):
+    selection=os.getenv("BLACKTHORN_MATERIALS")
+    if selection and name not in selection.split(","):
+        return
     path = "/Game/Materials/" + name
     if assets.does_asset_exist(path):
         mat = assets.load_asset(path)

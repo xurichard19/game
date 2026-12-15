@@ -40,7 +40,21 @@ Reflectance=.36;
 Crevices=1.;
 float wet=0.;
 float2 relief=float2(0.,0.);
-if (id==13 || id==14 || id==17 || id==12 || id==18) {
+if (id==26) {
+    // Chipped capstones use modelled edges and a film of rain between the high spots.
+    float2 q=uv*.65;
+    float3 grit=RockColor.SampleGrad(AtlasSampler,q,gx*.65,gy*.65).rgb;
+    float2 rough=RockARM.SampleGrad(AtlasSampler,q,gx*.65,gy*.65).rg;
+    float2 bump=RockNormal.SampleGrad(AtlasSampler,q,gx*.65,gy*.65).rg*2.-1.;
+    float film=g.n(uv*.7)+.35*g.n(uv*3.5)-.24*rough.x+.13*detail;
+    wet=smoothstep(.09,.73,film)*smoothstep(.52,.96,N.z);
+    base*=clamp(grit*3.8,.43,1.45)*(.95+.24*large+.09*detail);
+    relief=bump*.56;
+    Reflectance=.57;
+    SurfaceRoughness=.23+.18*rough.g;
+    Crevices=.5+.5*rough.r;
+    h=.001*detail;
+} else if (id==13 || id==14 || id==17 || id==12 || id==18) {
     // Uninterrupted quarried rock on each hewn block. Shift the cut on each stone.
     float scale=id==12?.19:(id==13?.39:.55);
     float2 q=uv*scale+Style.y*float2(.43,.68);
@@ -110,6 +124,13 @@ if(id==0 || id==1 || id==6 || id==21) {
     Crevices=(.46+.54*face)*masonry.x;
     wet=path ? smoothstep(.54,.83,g.n(uv*.81)+.21*large+.19*detail+.14*(1.-face)) : 0.;
     SurfaceRoughness=path?.525+.12*detail:.82-.18*rain+.13*detail;
+    if(id==21) {
+        // Hold rain in the joints but leave rough stone crowns exposed.
+        float puddle=g.n(uv*float2(.53,1.3))+.23*large+.09*detail;
+        wet=smoothstep(.31,.81,puddle+.51*(1.-masonry.r));
+        base*=.77+.18*large;
+        SurfaceRoughness=.42+.27*masonry.y+.077*detail;
+    }
     SurfaceRoughness*=.68+.39*masonry.y;
     if(id==21) {
         base*=.81;
@@ -212,6 +233,18 @@ if(id==0 || id==1 || id==6 || id==21) {
 } else {
     base*=1.+large*.37+detail*.27;
     h=.0006*detail;
+    if(id==24) {
+        float grazing=1.-saturate(dot(N,Eye));
+        base*=1.+.48*grazing*grazing+.11*detail;
+        SurfaceRoughness=.91;
+        h=.00018*detail;
+    }
+    if(id==25) {
+        base*=1.58;
+        Reflectance=.94;
+        SurfaceRoughness=.25+.09*large+.025*detail;
+        h=.00016*detail;
+    }
     if(id==11) {
         base*=1.58;
         Reflectance=.115;

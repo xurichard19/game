@@ -26,9 +26,17 @@ The [download script](../Tools/DownloadScans.ps1) saves missing JPEGs to `Saved/
 
 ## Forest and village sources
 
-The forest, village and cliff materials bring the total to 43 imported textures in `Content/Scans`, including the branch texture rendered in Blender. The [model workflow](architecture.md#rebuilding-the-blender-models) describes how the scans and original geometry become 22 Unreal models.
+The forest, village and cliff materials bring the total to 43 imported textures in `Content/Scans`, including the branch texture rendered in Blender. The [model workflow](architecture.md#rebuilding-the-blender-models) combines scans and original geometry into 31 Unreal models in `Content/Workshop`. The rose window, shutters and moon sign in Vesper Close are original Blender pieces.
 
-These additional models and surfaces are also [CC0 assets from Poly Haven](https://polyhaven.com/license). The counts below describe the source models before processing for Unreal.
+High Wynd adds six original models in 0.6. `Tools/Workshop.py` runs all three Blender scripts as part of the existing build.
+
+| Script | Models | Use |
+| --- | --- | --- |
+| [MoonInn.py](../Tools/MoonInn.py) | `MoonInn`, `Supper` | Inn frontage and outdoor table setting |
+| [Finery.py](../Tools/Finery.py) | `Crescent`, `Banner` | Tavern sign and Blackthorn standard |
+| [WyndArch.py](../Tools/WyndArch.py) | `WyndArch`, `WyndRail` | Vaulted crossing and stone balustrade |
+
+The following scans and surfaces are [CC0 assets from Poly Haven](https://polyhaven.com/license). The counts describe the source models before processing for Unreal.
 
 | Source | Artists | Source material |
 | --- | --- | --- |

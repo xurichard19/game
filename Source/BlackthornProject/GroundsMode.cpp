@@ -19,9 +19,9 @@ void AGroundsMode::StartPlay()
     {
         FActorSpawnParameters Params;
         Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        auto* Pawn=World->SpawnActor<AWalker>(Survey::OverlookSpawn(),FRotator::ZeroRotator,Params);
+        auto* Pawn=World->SpawnActor<AWalker>(Survey::WyndSpawn(),FRotator::ZeroRotator,Params);
         PC->Possess(Pawn);
-        PC->SetControlRotation(Survey::OverlookView());
+        PC->SetControlRotation(Survey::WyndView());
     }
     Super::StartPlay();
 }

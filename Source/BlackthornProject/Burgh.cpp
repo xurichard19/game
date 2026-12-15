@@ -1,5 +1,6 @@
 #include "Masonry.h"
 #include "Survey.h"
+#include "Workshop.h"
 
 namespace Masonry
 {
@@ -10,6 +11,18 @@ namespace Masonry
         constexpr double Water=-18.4, Towpath=-16.;
         constexpr double Crossings[]={190.,230.,342.,472.,532.};
         const FColor Ember(248,125,50), QuayStone(96,92,89);
+
+        using Survey::Uphill;
+        using Survey::Across;
+        V Close(double D,double Side=0.)
+        {
+            return Survey::CloseOrigin+Uphill*D+Across*Side+Z*Survey::Grade(D);
+        }
+        bool InClose(V P)
+        {
+            const V A=P-Survey::CloseOrigin;
+            return FMath::Abs(A|Uphill)<49. && FMath::Abs(A|Across)<17.;
+        }
 
         // D measures distance down the valley, with the river centreline as the origin across it.
         double Channel(double D)
@@ -29,7 +42,7 @@ namespace Masonry
 
         bool Reserved(V P)
         {
-            return !Survey::InBurgh(P.X,P.Y) || (P.X>130 && P.Y>-160)
+            return !Survey::InBurgh(P.X,P.Y) || Survey::InWynd(P) || (P.X>130 && P.Y>-160)
                 || FMath::Square(P.X+330.)+FMath::Square(P.Y+222.)<19.*19.
                 || FMath::Square(P.X-318.)+FMath::Square(P.Y+224.)<19.*19.;
         }
@@ -55,6 +68,7 @@ namespace Masonry
             Batch& Glow;
             TArray<V>& Lamps;
             TArray<Survey::FTownPlot>& Plots;
+            FWorkshop& Kit;
             FRandomStream Random{1928};
             // Never consume a street-layout draw while decorating an existing property.
             FRandomStream Joinery{67143};
@@ -71,7 +85,7 @@ namespace Masonry
                 Field.Init(-5.f,NX*NY);
                 auto Mark=[&](V P,double Radius)
                 {
-                    if(!Survey::InBurgh(P.X,P.Y) || !NearHouse(P,30.)) return;
+                    if(!Survey::InBurgh(P.X,P.Y) || Survey::InWynd(P) || !NearHouse(P,30.)) return;
                     int A=FMath::RoundToInt(P.X*.5)+230, B=FMath::RoundToInt(P.Y*.5)+250;
                     for(int J=FMath::Max(0,B-3);J<=FMath::Min(NY-1,B+3);J++)
                     for(int I=FMath::Max(0,A-3);I<=FMath::Min(NX-1,A+3);I++)
@@ -91,6 +105,7 @@ namespace Masonry
                     if(FMath::Abs(L)<(D==286. || D==415.?53.:17.)) continue;
                     Mark(Lane(L,CloseDepth(L,D)),3.74);
                 }
+                for (int S=-51;S<=41;S++) Mark(Close(S),5.65);
                 auto Point=[](int K)
                 {
                     V P((K%NX)*2.-460.,(K/NX)*2.-500.,0.);
@@ -481,7 +496,7 @@ namespace Masonry
                     Low=FMath::Min(Low,H);
                     High=FMath::Max(High,H);
                 }
-                if(High-Low>(Waterside?14.:7.)) return;
+                if(InClose(P) || High-Low>(Waterside?14.:7.)) return;
                 Plots.Add(Survey::FTownPlot{P,Face,HalfWidth,HalfDepth});
                 bool Near=P.Y>-510.;
                 Batch& Shell=Near?Solid:Detail;
@@ -619,6 +634,282 @@ namespace Masonry
                 }
             }
 
+            // The bell passage spans the street. Keep the vault completely open underneath.
+            void BellPassage(double D)
+            {
+                const V P=Close(D), F=-Uphill, T=Across;
+                const FColor Ash(122,119,112);
+                for(double S:{-1.,1.})
+                {
+                    V Foot=P+T*S*4.03;
+                    Solid.Block(Foot-Z*.48,F*2.12,T*1.4,17.2,Ash,13);
+                    Plots.Add({Foot,F,1.4,2.12});
+                    for(double H:{.23,3.47,8.21,15.91,16.65})
+                        Detail.Block(Foot+Z*H,F*2.37,T*1.57,.29,Trim,Carved);
+                    for(double K:{-1.,1.})
+                    {
+                        V Pier=Foot+F*K*2.12;
+                        Kit.Add(TEXT("Canopy"),Pier,(F*K).Rotation().Yaw,V(1.3,1.7,1.42));
+                        Kit.Add(TEXT("ArchFrame"),Pier+Z*9.,(F*K).Rotation().Yaw,V(1.,1.,1.12));
+                        for(double Q:{-1.,1.})
+                        {
+                            V Post=Pier+T*Q*1.21;
+                            Detail.Round(Post-Z*.15,.31,16.92,Stone,Carved,8);
+                            Detail.Rod(Post+Z*16.76,Post+Z*19.74,.46,.01,Slate,Roof,8);
+                        }
+                    }
+                    Detail.Rod(Foot+Z*16.95,Foot+Z*17.74,2.29,1.62,Slate,Roof);
+                    Detail.Rod(Foot+Z*17.74,Foot+Z*(S<0?27.:24.),1.62,.047,Slate,Roof);
+                    Kit.Add(TEXT("Skyline"),Foot+Z*(S<0?26.8:23.8));
+                    // Radiating voussoirs and two inset ribs around a pointed arch.
+                    auto Arc=[&](double A){return P+T*S*(2.63+4.22*(FMath::Cos(A)-1.))+Z*(3.54+4.22*FMath::Sin(A));};
+                    for(int J=0;J<16;J++)
+                    {
+                        V A=Arc(J*.07403), B=Arc((J+1)*.07403);
+                        Detail.Quad(A-F*2.,B-F*2.,B+F*2.,A+F*2.,Ash,13);
+                        for(double K:{-1.,1.})
+                        {
+                            V Offset=F*K*2.;
+                            V C=A+Offset,E=B+Offset;
+                            Detail.Quad(C,E,E+Z*(8.42+P.Z-B.Z),C+Z*(8.42+P.Z-A.Z),Ash,13);
+                            Detail.Rod(C,E,.16,.16,J%3?Stone:Trim,Carved,7);
+                            Detail.Rod(C+Z*.37,E+Z*.37,.092,.092,Trim,Carved,7);
+                        }
+                    }
+                }
+                Detail.Block(P+Z*8.4,F*2.,T*2.69,5.63,Ash,13);
+                for(double H:{8.29,13.92}) Detail.Block(P+Z*H,F*2.28,T*3.23,.26,Trim,Carved);
+                for(double K:{-1.,1.})
+                {
+                    V Q=P+F*K*2.04+Z*11.17;
+                    Kit.Add(TEXT("GuildRose"),Q,(F*K).Rotation().Yaw);
+                    Glow.Rod(Q,Q+F*K*.009,1.88,0.,FColor(232,122,59),23,48);
+                    V Rim=P+Z*14.12+F*K*2.22;
+                    Detail.Quad(Rim-T*3.,Rim+T*3.,P+T*3.+Z*17.,P-T*3.+Z*17.,Slate,Roof);
+                }
+                Kit.Add(TEXT("Skyline"),P+Z*16.9,0.,V(1.43));
+            }
+
+            void Sconce(V P,V F)
+            {
+                V Q=P+F*.9+Z*2.48;
+                V A=Q+Z*.87;
+                Detail.Rod(A-F*.96,A+F*.1,.047,.034,Iron,Carved,7);
+                Detail.Rod(A-F*.88-Z*.55,A-F*.19,.043,.032,Iron,Carved,7);
+                Kit.Add(TEXT("Cresset"),Q,0.,V(.56));
+                Glow.Rod(Q+Z*.061,Q+Z*.46,.174,.189,Ember,LanternLight,8);
+                Lamps.Add(Q+Z*.24+F*.12);
+                ++Lights;
+            }
+
+            void Tenement(double Start,double End,double Side,int Storeys,int Index)
+            {
+                const V F=-Across*Side, T=Z^F;
+                const double D=(Start+End)*.5, Width=(End-Start)*.5-.034;
+                const double Setback=3.52+.38*FMath::Sin(Index*4.6);
+                const V Base=Close(D,Side*Setback), Span=T*Width;
+                Plots.Add({Base-F*4.,F,Width,4.});
+                ++Homes;
+                const bool Guild=Index%4==2;
+                const int Tone=Joinery.RandRange(126,182);
+                const FColor Chalk(Tone+9,Tone,Tone-17), Oak(79,61,49);
+                const V E=Base+Z*(3.73+2.86*Storeys);
+                Solid.Block(Base-F*4.-Z*.78,F*4.,Span,E.Z-Base.Z+.78,QuayStone,13);
+                for(double S:{-1.,1.})
+                {
+                    V J=Base+(Span-T*.15)*S;
+                    Detail.Block(J-Z*.45,F*.17,T*.17,4.1,Stone,13);
+                    for(int I=0; I<7; I++) Detail.Block(J+Z*(.54*I),F*.23,T*(I%2?.24:.36),.508,Stone,Carved);
+                    V Sill=Base+T*S*Width*.569+Z*.87+F*.03;
+                    Casement(Sill,F,(Index+(S>0))%3==1,true,true,Oak);
+                }
+                Entrance(Base+F*.04-Z*.17,F,T,Oak,true);
+                for(int J=0;J<3;J++)
+                    Detail.Block(Base+F*(.13+.26*J)-Z*.21,F*.16,T*(1.02+.07*J),.52-J*.103,Stone,14);
+                if(Index%2 && Index!=13) Sconce(Base+F*.16+T*(Index==3?-2.97:1.04),F);
+                if(Index==4 || Index==10 || Index==14)
+                {
+                    V Sign=Base+Z*3.51+F*1.29-T*1.58;
+                    Kit.Add(TEXT("MoonSign"),Sign,(-Uphill).Rotation().Yaw,V(.89));
+                    Detail.Rod(Sign+Z*.94-F*1.14,Sign+Z*.94-F*.72,.064,.06,Iron,Carved);
+                }
+                // Each successive timber floor projects further over the pavement.
+                double Lip=0.;
+                for(int J=0;J<Storeys;J++)
+                {
+                    Lip+=(J?.18:.46)+(Index%3)*.052;
+                    V A=Base+Z*(3.73+2.86*J)+F*Lip;
+                    V B=A+Z*2.86;
+                    Detail.Block(A-F*Lip*.5,F*Lip*.5,Span,2.86,Guild?Stone:Chalk,Guild?13:Limewash);
+                    Beam(A-Span,A+Span,F,.27,.17,Oak);
+                    Beam(B-Span,B+Span,F,.19,.12,Oak);
+                    for(int K=-1; K<=1; K++)
+                    {
+                        V Post=A+T*(Width-.13)*K;
+                        Beam(Post,Post+Z*2.86,F,.18,.107,Oak);
+                        for(double S:{-1.,1.})
+                        {
+                            if(S*K>0.) continue;
+                            Beam(Post+Z*.15,Post+T*(S*.73)+Z*1.65,F,.132,.078,Oak);
+                        }
+                    }
+                    for(double S:{-1.,1.})
+                    {
+                        V Q=A+T*Width*.5*S+F*.024+Z*.64;
+                        bool Lit=(Index*17+J*3+(S>0?1:4))%7<3;
+                        V W=T*.68;
+                        (Lit?Glow:Detail).Quad(Q-W,Q+W,Q+W+Z*1.5,Q-W+Z*1.5,
+                            Lit?FColor(215,123,63):Glass,Lit?23:Wood);
+                        Kit.Add(TEXT("Shutters"),Q,F.Rotation().Yaw);
+                    }
+                }
+                for(int K=-4; K<=4; K++)
+                {
+                    V Joist=Base+Z*3.61+F*.77+T*(K*Width*.213);
+                    Detail.Block(Joist-F*.49,F*.55,T*.104,.17,Oak,OakBoard);
+                    Beam(Joist-F*.73-Z*.6,Joist-F*.068,T,.14,.13,Oak);
+                }
+                const V G=E+F*Lip, Peak=G+Z*(Width*(Guild?1.48:1.08));
+                const V Back=-F*(8.2+Lip);
+                for(V Offset:{V::ZeroVector,Back})
+                    Detail.Triangle(G-Span+Offset,G+Span+Offset,Peak+Offset,Chalk,Limewash);
+                V Ridge=Peak+F*.35;
+                for(double S:{-1.,1.})
+                {
+                    V Edge=G+F*.35+S*(Span+T*.21)-Z*.23;
+                    Detail.Quad(Edge,Ridge,Peak+Back,Edge+Back-F*.35,Slate,Roof);
+                    Beam(Edge,Ridge,F,.218,.12,Oak);
+                    Beam(G+Span*.48*S,G+Span*.48*S+(Peak-G)*.52,F,.16,.091,Oak);
+                }
+                Beam(G,Peak,F,.19,.105,Oak);
+                V Stack=Peak-F*(Index%2?1.91:5.3)+T*.96;
+                Detail.Block(Stack-Z*2.2,F*.51,T*.38,3.39,Stone,13);
+                Detail.Block(Stack+Z*1.16,F*.61,T*.47,.23,Trim,Carved);
+                for(double S:{-1.,1.}) Detail.Round(Stack+Z*1.39+F*S*.255,.16,.54,QuayStone,Carved,8);
+                if(Guild) Kit.Add(TEXT("Skyline"),Ridge,0.,V(.83));
+            }
+
+            // A sagging, scalloped wool awning stretched over two oak standards.
+            void Stall(double D,double S)
+            {
+                const V P=Close(D,1.86*S), F=-Across*S;
+                const FColor Wine(109,40,36), Flax(161,135,93);
+                for(double End:{-1.,1.})
+                {
+                    const V A=P+Uphill*End*1.54;
+                    Detail.Round(A-Z*.16,.072,2.91,Bark,Wood,8);
+                    Detail.Rod(A+Z*2.52,A+Z*3.45-F*2.,.062,.077,Bark,Wood,7);
+                    Detail.Rod(A+Z*2.54,A+Z*2.96,.124,.015,Trim,Carved,7);
+                }
+                V U=Uphill*1.69;
+                const V Hook=P-U+Z*1.77;
+                Detail.Rod(Hook+Z*.72,Hook+Z*.51,.013,.013,Iron,Carved,6);
+                Kit.Add(TEXT("Cresset"),Hook,0.,V(.37));
+                Glow.Rod(Hook+Z*.04,Hook+Z*.3,.109,.125,Ember,LanternLight,8);
+                Lamps.Add(Hook+Z*.19);
+                ++Lights;
+                Detail.Rod(P-U+Z*2.49,P+U+Z*2.49,.06,.06,Bark,Wood,8);
+                for(int I=0; I<24; ++I)
+                {
+                    auto Cloth=[&](int K,double W){
+                        double A=K/12.-1.;
+                        return P+U*A-F*(W*2.1-.17)+Z*(2.53+.98*W-.22*FMath::Sin(W*UE_DOUBLE_PI)
+                            -.17*(1.-A*A)+.034*FMath::Cos(K*1.59+.8*W));
+                    };
+                    const FColor Tint=I/4%2?Flax:Wine;
+                    for(int J=0; J<6; ++J)
+                        Detail.Quad(Cloth(I,J/6.),Cloth(I+1,J/6.),Cloth(I+1,(J+1)/6.),Cloth(I,(J+1)/6.),Tint,24);
+                    V A=Cloth(I,0.), B=Cloth(I+1,0.);
+                    auto Drop=[](int K){return Z*(.21-.093*FMath::Cos(K*UE_DOUBLE_PI*.5));};
+                    Detail.Quad(A,B,B-Drop(I+1),A-Drop(I),Tint,24);
+                }
+                Solid.Block(P-F*.21-Z*.12,U*.91,F*.47,1.04,Bark,OakBoard);
+                for(int J=0;J<5;J++) Detail.Block(P+F*(.27-.212*J)+Z*.92,U*.96,F*.102,.083,Bark,OakBoard);
+                for(int J=0;J<3;J++)
+                {
+                    V Box=P-U*.68+U*(J*.57)+Z*1.01-F*.22;
+                    for(double Sign:{-1.,1.})
+                    {
+                        Detail.Block(Box+Uphill*Sign*.4,Uphill*.036,F*.368,.31,Bark,OakBoard);
+                        for(double H:{.0,.19}) Detail.Block(Box+F*Sign*.34+Z*H,Uphill*.396,F*.03,.114,Stone,OakBoard);
+                    }
+                }
+            }
+
+            void ChapterHouse()
+            {
+                V P=Close(40.), F=-Uphill;
+                Solid.Block(P-F*3.5-Z*.54,F*3.5,Across*3.66,18.,Stone,13);
+                Plots.Add({P-F*3.5,F,3.66,3.5});
+                for(int I=0;I<8;I++)
+                    Solid.Block(P+F*(3.14-.38*I)-Z*.25,F*.196,Across*(3.48-.1*I),.37+I*.16,Stone,14);
+                V Foot=P+Z*1.23;
+                Kit.Add(TEXT("Portal"),Foot,F.Rotation().Yaw,V(.72));
+                Entrance(Foot+F*.02,F,Across,Bark,true);
+                for(double Side:{-1.,1.})
+                {
+                    V Pier=P+Across*Side*3.;
+                    Kit.Add(TEXT("Canopy"),Pier,F.Rotation().Yaw);
+                    Sconce(Pier+F*.43,F);
+                    // Stepped retaining walls behind the chapel turn the route towards the quays.
+                    for(int J=0;J<5;J++)
+                    {
+                        V Wing=Pier+Across*Side*(2.+J*3.)-F*(1.+J*.46);
+                        double H=9.6-J*1.22;
+                        Solid.Block(Wing-Z*4.,F*.54,Across*1.53,H+4.,Stone,13);
+                        Detail.Block(Wing+Z*H,F*.68,Across*1.59,.24,Trim,Carved);
+                        Kit.Add(TEXT("ArchFrame"),Wing+F*.53+Z*.89,F.Rotation().Yaw,V(.86,1.16,(H-1.)/6.));
+                        Detail.Block(Wing+F*.55+Across*Side*1.34-Z*3.,F*.41,Across*.31,H+3.52,Stone,13);
+                    }
+                }
+                for(int I=-1;I<=1;I++)
+                {
+                    V J=P+Across*I*1.96+Z*8.7;
+                    Kit.Add(TEXT("ArchFrame"),J,F.Rotation().Yaw,V(1.,1.,1.25));
+                    V A=J+F*.02, W=Across*.61;
+                    Glow.Quad(A-W,A+W,A+W+Z*5.42,A-W+Z*5.42,Ember,23);
+                }
+                Detail.Block(P-F*3.5+Z*17.16,F*3.79,Across*3.91,.59,Trim,Carved);
+                Detail.Rod(P-F*3.5+Z*17.75,P-F*3.5+Z*31.,4.59,.024,Slate,Roof,8);
+            }
+
+            void VesperClose()
+            {
+                BellPassage(19.);
+                ChapterHouse();
+                Stall(2.67,1.);
+                Stall(-13.,-1.);
+                Stall(25.,-1.);
+                int Index=0;
+                for(double S:{-1.,1.})
+                {
+                    // Keep both cross streets clear and vary the skyline on each bank.
+                    for(auto Span:{FVector2D(-44,-35),FVector2D(-35,-26),FVector2D(-18,-9),
+                        FVector2D(-9,-1),FVector2D(-1,8),FVector2D(8,16.8),FVector2D(21.2,29)})
+                    {
+                        int Levels=1+(Index*5+Index/3)%3;
+                        Tenement(Span.X,Span.Y,S,Levels,Index);
+                        Index++;
+                        for(double D=Span.X+.36;D<Span.Y;D+=.74)
+                        {
+                            V P=Close(D,S*2.48);
+                            Detail.Block(P-Z*.042,Uphill*.364,Across*.153,Joinery.FRandRange(.177,.203),Stone,14);
+                            Detail.Block(P+Across*S*.71-Z*.1,Uphill*.367,Across*.563,.23,QuayStone,14);
+                            if(Joinery.FRand()<.29)
+                                Kit.Add(TEXT("FernB"),P-Across*S*.21+Z*.035,D*17.,V(Joinery.FRandRange(.22,.57)));
+                            for(int K=0;K<4;K++)
+                            {
+                                double R=Joinery.FRandRange(.021,.087);
+                                V Q=Close(D+Joinery.FRandRange(-.34,.34),S*(2.31-1.13*FMath::Square(Joinery.FRand())));
+                                Detail.Rod(Q+Z*.019,Q+Z*(.03+.59*R),R,.008,QuayStone,17,5);
+                            }
+                        }
+                    }
+                    ++Index;
+                    Sconce(Close(17.,S*2.63),-Across*S);
+                }
+            }
+
             void Streets()
             {
                 constexpr double Links[]={230.,286.,342.,415.,472.,563.,641.};
@@ -653,7 +944,7 @@ namespace Masonry
                     {
                         V T=(Lane(L,D+1.)-Lane(L,D)).GetSafeNormal();
                         V P=Lane(L,D)+(Z^T)*(Side*2.85);
-                        if(Reserved(P) || !NearHouse(P,13.) || Random.FRand()<.13+.43*Survey::Fade(375.,635.,D)) continue;
+                        if(Reserved(P) || InClose(P) || !NearHouse(P,13.) || Random.FRand()<.13+.43*Survey::Fade(375.,635.,D)) continue;
                         P.Z=Land(P);
                         Lantern(P,Range(3.45,4.63),Range(.36,.49));
                     }
@@ -664,7 +955,7 @@ namespace Masonry
                 {
                     if(FMath::Abs(L)<44. || Random.FRand()<.21f) continue;
                     V P=Lane(L,CloseDepth(L,Link));
-                    if(Reserved(P) || !NearHouse(P,13.)) continue;
+                    if(Reserved(P) || InClose(P) || !NearHouse(P,13.)) continue;
                     P.Z=Land(P);
                     Lantern(P,Range(3.4,4.25),Range(.35,.47));
                 }
@@ -698,13 +989,14 @@ namespace Masonry
         };
     }
 
-    void Burgh(Batch& Solid,Batch& Detail,Batch& Glow,TArray<V>& Lamps,TArray<Survey::FTownPlot>& Plots)
+    void Burgh(Batch& Solid,Batch& Detail,Batch& Glow,TArray<V>& Lamps,TArray<Survey::FTownPlot>& Plots,FWorkshop& Kit)
     {
         const int Before=Solid.Indices.Num()+Detail.Indices.Num()+Glow.Indices.Num();
-        FOldTown Town{Solid,Detail,Glow,Lamps,Plots};
+        FOldTown Town{Solid,Detail,Glow,Lamps,Plots,Kit};
         Town.Canal();
         Town.Streets();
         Town.Frontage();
+        Town.VesperClose();
         Town.Pave();
         const int Triangles=(Solid.Indices.Num()+Detail.Indices.Num()+Glow.Indices.Num()-Before)/3;
         UE_LOG(LogTemp,Display,TEXT("DUN_BURGH %d buildings, %d lanterns, %d triangles"),Town.Homes,Town.Lights,Triangles);

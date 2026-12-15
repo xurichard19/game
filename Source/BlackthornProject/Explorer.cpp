@@ -80,10 +80,15 @@ void AWalker::Tick(float Dt)
     const float Vista=static_cast<float>(Survey::Fade(Survey::StairHeight+5.,Survey::CrownHeight-2.,Altitude));
     View->PostProcessSettings.DepthOfFieldFocalDistance=FMath::Lerp(620.f,5500.f,Vista);
     View->PostProcessSettings.DepthOfFieldFstop=FMath::Lerp(1.72f,4.f,Vista);
+    const auto* PC=Cast<ARoamController>(GetController());
+    const int32 Rain=PC ? PC->Controls().Rain : 0;
+    if (Rain || RainMesh) UpdateRain(Rain);
+    const float RainNoise=(Rain==2?.092f:Rain?.038f:0.f)*(1.f-.68f*Shelter);
+    RainVolume=FMath::FInterpTo(RainVolume,RainNoise,Dt,4.f);
     if (!Wind) return;
     // Filtered wind and short gravel/stone transients. No music or external sound packs.
     const auto P = GetActorLocation()*.01;
-    const bool bStone = Survey::Court(P.X,P.Y) || Survey::InCitadel(P.X,P.Y);
+    const bool bStone = Survey::Court(P.X,P.Y) || Survey::InCitadel(P.X,P.Y) || Survey::InWynd(P);
     // Lengthen the stride with pace, so faster movement doesn't sound like a flurry of taps.
     if (GetCharacterMovement()->IsMovingOnGround())
     {
@@ -100,6 +105,7 @@ void AWalker::Tick(float Dt)
         Low+=.023f*(High-Low);
         float Gust = .68f+.16f*FMath::Sin(AudioTime*.86)+.13f*FMath::Sin(AudioTime*1.59);
         float Air = (Low*.68f+High*.031f)*Gust;
+        Air+=RainVolume*(High-Low+.18f*Noise)*(.88f+.12f*Gust);
         float Foot = Impact*((bStone?.11f:.22f)*High+.14f*FMath::Sin(AudioTime*(bStone?679.:420.))*Impact);
         Sample = (int16)FMath::Clamp(25000.f*(Air+Foot),-32000.f,32000.f);
         Impact*=bStone?.99892f:.99927f;
@@ -136,6 +142,8 @@ void ARoamController::LoadControls()
         if (GConfig->GetInt(ControlSection, TEXT("WalkSpeedCm"), Value, ControlsIni))
             Preferences.Speed.Set(Value);
         GConfig->GetBool(ControlSection, TEXT("Night"), Preferences.bNight, ControlsIni);
+        if (GConfig->GetInt(ControlSection, TEXT("Rain"), Value, ControlsIni))
+            Preferences.Rain=FMath::Clamp(Value,0,2);
     }
     SetLighting(Preferences.bNight);
 }
@@ -152,6 +160,7 @@ void ARoamController::SaveControls() const
     GConfig->SetInt(ControlSection, TEXT("SensitivityPercent"), Preferences.Sensitivity.Value, ControlsIni);
     GConfig->SetInt(ControlSection, TEXT("WalkSpeedCm"), Preferences.Speed.Value, ControlsIni);
     GConfig->SetBool(ControlSection, TEXT("Night"), Preferences.bNight, ControlsIni);
+    GConfig->SetInt(ControlSection, TEXT("Rain"), Preferences.Rain, ControlsIni);
     GConfig->Flush(false, ControlsIni);
 }
 
@@ -214,6 +223,11 @@ void ARoamController::TickSettings(float Dt)
                     SetLighting(X >= Panel.SwitchLeft + Panel.Segment);
                     return;
                 }
+                else if (Focused == EItem::Weather)
+                {
+                    Preferences.Rain=FMath::Clamp(int32((X-Panel.WeatherLeft)/Panel.WeatherSegment),0,2);
+                    return;
+                }
                 else
                     bActivate = true;
             }
@@ -248,6 +262,11 @@ void ARoamController::TickSettings(float Dt)
     {
         if (bActivate) SetLighting(!Preferences.bNight);
         else if (Delta && Preferences.bNight != (Delta > 0)) SetLighting(Delta > 0);
+        return;
+    }
+    else if (Focused == EItem::Weather)
+    {
+        Preferences.Rain=bActivate ? (Preferences.Rain+1)%3 : FMath::Clamp(Preferences.Rain+Delta,0,2);
         return;
     }
     else if (Delta)
@@ -294,12 +313,13 @@ bool ARoamController::Travel(FVector2D UV)
 bool ARoamController::JumpToLandmark(ELandmark Destination)
 {
     if (Destination==ELandmark::Overlook) return FinishTravel(Survey::OverlookSpawn(),Survey::OverlookView());
+    if (Destination==ELandmark::Wynd) return FinishTravel(Survey::WyndSpawn(),Survey::WyndView());
     if (Destination==ELandmark::Forest || Destination==ELandmark::Town)
     {
         const bool Forest=Destination==ELandmark::Forest;
         const auto P=(Forest ? Survey::ForestPin() : Survey::TownPin())/Survey::WorldScale;
         if (!Travel(Survey::ToUV(P.X,P.Y))) return false;
-        SetControlRotation(Forest ? FRotator(6.,-106.,0.) : FRotator(10.,77.,0.));
+        SetControlRotation(Forest ? FRotator(6.,-106.,0.) : FRotator(11.,75.,0.));
         return true;
     }
     if (Destination==ELandmark::Crown)
@@ -355,6 +375,7 @@ void ARoamController::PlayerTick(float Dt)
     }
     TOptional<ELandmark> Destination;
     if (WasInputKeyJustPressed(EKeys::C)) Destination=ELandmark::Crown;
+    else if (WasInputKeyJustPressed(EKeys::V)) Destination=ELandmark::Wynd;
     else if (WasInputKeyJustPressed(EKeys::B)) Destination=ELandmark::Overlook;
     else if (WasInputKeyJustPressed(EKeys::F)) Destination=ELandmark::Forest;
     else if (WasInputKeyJustPressed(EKeys::T)) Destination=ELandmark::Town;
@@ -380,6 +401,7 @@ void ARoamController::PlayerTick(float Dt)
                 : Map->GroundsLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Grounds)
                 : Map->CrownLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Crown)
                 : Map->TownLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Town)
+                : Map->WyndLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Wynd)
                 : Map->ForestLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Forest)
                 : Travel((Click-Map->ChartOrigin)/Map->ChartSize);
             if (!bLanded) RejectedUntil=GetWorld()->TimeSeconds+1.65;
@@ -564,18 +586,154 @@ void ARoamController::InspectLandmarks(int32 T)
         SetControlRotation(FRotator(-6.,78.,0.));
     }
     if (T==410 && !bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("Gallery.png"),false,false);
+    if (T==413) Press(EKeys::T,true);
+    if (T==416) Press(EKeys::T,false);
+    if (T==451 && !bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("Vesper.png"),false,false);
+    if (T==454)
+    {
+        SetControlRotation(FRotator(5.,Survey::Uphill.Rotation().Yaw,0.));
+        Press(EKeys::LeftShift,true);
+        Press(EKeys::W,true);
+    }
+    if (T==686)
+    {
+        Press(EKeys::W,false);
+        Press(EKeys::LeftShift,false);
+        SetControlRotation(FRotator(24.,81.,0.));
+    }
+    if (T==710)
+    {
+        const double D=(P/Survey::WorldScale-Survey::CloseOrigin)|Survey::Uphill;
+        const bool Crossed=Move->IsMovingOnGround() && D>27. && D<37.;
+        UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_PASSAGE %s %.1f m"),Crossed?TEXT("PASS"):TEXT("FAIL"),D);
+        if(!bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("ChapterHouse.png"),false,false);
+    }
+    if (T==714) Press(EKeys::V,true);
+    if (T==717) Press(EKeys::V,false);
+    if (T==772 && !bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("HighWynd.png"),false,false);
+    if (T==775) Press(EKeys::N,true);
+    if (T==778) Press(EKeys::N,false);
+    if (T==827 && !bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("HighWyndNight.png"),false,false);
+    if (T==830) SetControlRotation(FRotator(-3.,Survey::WyndYaw-27.,0.));
+    if (T==856 && !bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("MoonInn.png"),false,false);
+    if (T==860)
+    {
+        SetControlRotation(FRotator(1.,Survey::WyndYaw-5.,0.));
+        Press(EKeys::N,true);
+        Press(EKeys::LeftShift,true);
+        Press(EKeys::W,true);
+    }
+    if (T==863) Press(EKeys::N,false);
+    if (T==1012)
+    {
+        Press(EKeys::W,false);
+        Press(EKeys::LeftShift,false);
+    }
+    if (T==1030)
+    {
+        const double D=(P/Survey::WorldScale-Survey::WyndBase)|Survey::WyndForward;
+        const bool Passed=D>22. && D<30. && Move->IsMovingOnGround();
+        UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_WYND %s %.1f m"),Passed?TEXT("PASS"):TEXT("FAIL"),D);
+        if (!bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("BeyondArch.png"),false,false);
+    }
+    if (T==1032) Press(EKeys::M,true);
+    if (T==1034) Press(EKeys::M,false);
+    if (T==1042)
+    {
+        if (bSmoke) Press(EKeys::V,true);
+        else if (const auto* Map=Cast<ASurveyHUD>(GetHUD()))
+        {
+            InspectionPointer=Map->WyndLabel.GetCenter();
+            Press(EKeys::LeftMouseButton,true);
+        }
+    }
+    if (T==1045)
+    {
+        Press(bSmoke?EKeys::V:EKeys::LeftMouseButton,false);
+        InspectionPointer.Reset();
+    }
+    if (T==1070)
+    {
+        bStairsCheck &= !IsMapOpen() && P.Equals(Survey::WyndSpawn(),34.) &&
+            GetControlRotation().Equals(Survey::WyndView(),.2);
+    }
+    // Preview both rainfall settings at the same location and restore dry skies.
+    if (T==1085) Press(EKeys::Escape,true);
+    if (T==1087) Press(EKeys::Escape,false);
+    if (T==1088 || T==1092 || T==1096) Press(EKeys::Down,true);
+    if (T==1090 || T==1094 || T==1098) Press(EKeys::Down,false);
+    if (T==1100) Press(EKeys::Right,true);
+    if (T==1102)
+    {
+        Press(EKeys::Right,false);
+        bWeatherCheck=IsSettingsOpen() && Focused==Roam::EItem::Weather && Preferences.Rain==1;
+        Press(EKeys::Escape,true);
+    }
+    if (T==1104) Press(EKeys::Escape,false);
+    if (T==1132 && !bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("Drizzle.png"),false,false);
+    if (T==1135) Preferences.Rain=2;
+    if (T==1176 && !bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("Rain.png"),false,false);
+    if (T==1179) Preferences.Rain=0;
+
+    // Walk from the base of the return stair to the middle of the arch.
+    if (T==1182)
+    {
+        const FVector Start=Survey::WyndSpawn()+Survey::WorldScale*(Survey::WyndForward*35.41+Survey::WyndRight*2.47);
+        FinishTravel(Start,FRotator(4.,Survey::WyndYaw+180.,0.));
+    }
+    if (T==1196) Press(EKeys::W,true);
+    if (T==1375) SetControlRotation(FRotator(0.,Survey::WyndYaw-90.,0.));
+    if (T==1428) Press(EKeys::W,false);
+    if (T==1444)
+    {
+        const FVector Offset=P/Survey::WorldScale-Survey::WyndBase;
+        const double Along=Offset|Survey::WyndForward, Across=Offset|Survey::WyndRight;
+        const bool Passed=FMath::Abs(Along-21.)<1. && Across<-.4 && Offset.Z>5.3 && Move->IsMovingOnGround();
+        UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_BRIDGE %s %.2f %.2f %.2f"),Passed?TEXT("PASS"):TEXT("FAIL"),Along,Across,Offset.Z);
+        SetControlRotation(FRotator(3.,Survey::WyndYaw+24.,0.));
+    }
+    if (T==1465 && !bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("Bridge.png"),false,false);
 }
 
 void ARoamController::Inspect()
 {
     const int32 Frame=++InspectionFrame;
+    // Measure wall time rather than the inspection's simulation clock.
+    static const bool TownBench=FParse::Param(FCommandLine::Get(),TEXT("TownBench"));
+    static const bool WyndBench=FParse::Param(FCommandLine::Get(),TEXT("WyndBench"));
+    if (TownBench || WyndBench)
+    {
+        static double Start;
+        if (Frame==1) { SetLighting(true); bMinimap=false; }
+        if (Frame==20 && !JumpToLandmark(WyndBench?ELandmark::Wynd:ELandmark::Town)) FPlatformMisc::RequestExitWithStatus(false,1);
+        if (Frame>=120)
+        {
+            if (Frame==120) Start=FPlatformTime::Seconds();
+            FRotator View=WyndBench?Survey::WyndView():FRotator(9.,77.,0.);
+            View.Yaw+=22.*FMath::Sin((Frame-120)*UE_DOUBLE_PI/180.);
+            SetControlRotation(View);
+            if (Frame==480)
+            {
+                UE_LOG(LogTemp,Display,TEXT("%s_BENCH %.2f ms/frame"),WyndBench?TEXT("WYND"):TEXT("TOWN"),(FPlatformTime::Seconds()-Start)*1000./360.);
+                FPlatformMisc::RequestExit(false);
+            }
+        }
+        return;
+    }
+    if (Frame==(bSmoke?13:64))
+    {
+        const bool Ready=GetPawn()->GetActorLocation().Equals(Survey::WyndSpawn(),34.) &&
+            GetControlRotation().Equals(Survey::WyndView(),.2) && GetCharacter()->GetCharacterMovement()->IsMovingOnGround();
+        UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_START %s"),Ready?TEXT("PASS"):TEXT("FAIL"));
+        JumpToLandmark(ELandmark::Overlook);
+    }
     const int32 StairFrame=Frame-(bSmoke?25:125);
     auto LightingIs=[this](bool bNight)
     {
         const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
         return Mode && Mode->IsNight()==bNight && Preferences.bNight==bNight;
     };
-    // Begin at the true player spawn. Hide the HUD via H and walk down the
+    // Begin at the Overlook. Hide the HUD via H and walk down the
     // stair using W. No scripted camera translation is involved.
     if (StairFrame==0)
     {
@@ -640,7 +798,7 @@ void ARoamController::Inspect()
         }
     }
     if (StairFrame==292 && !bSmoke) FScreenshotRequest::RequestScreenshot(TEXT("Citadel.png"),false,false);
-    constexpr int32 LandmarkDuration=414;
+    constexpr int32 LandmarkDuration=1470;
     if (StairFrame>=296 && StairFrame<296+LandmarkDuration) InspectLandmarks(StairFrame-296);
     if (StairFrame==296+LandmarkDuration) Press(EKeys::G,true);
     if (StairFrame==299+LandmarkDuration) Press(EKeys::G,false);
@@ -775,12 +933,27 @@ void ARoamController::Inspect()
         if (Test==129) { bLightingCheck &= LightingIs(true); Press(EKeys::N,false); }
         if (Test==130 && !bSmoke) Press(EKeys::Left,true);
         if (Test==132 && !bSmoke) { bLightingCheck &= LightingIs(false); Press(EKeys::Left,false); }
-        if (Test==136)
+        if (Test==135 && !bSmoke)
         {
+            int32 W,H;
+            GetViewportSize(W,H);
+            const Roam::FPanel Panel(W,H);
+            InspectionPointer=FVector2D(Panel.Left+Panel.Scale*(Panel.WeatherLeft+Panel.WeatherSegment*2.5),
+                                         Panel.Top+Panel.Scale*(Panel.WeatherTop+Panel.SwitchHeight*.5));
+            Press(EKeys::LeftMouseButton,true);
+        }
+        if (Test==137)
+        {
+            if (!bSmoke)
+            {
+                Press(EKeys::LeftMouseButton,false);
+                InspectionPointer.Reset();
+                bWeatherCheck &= Focused==Roam::EItem::Weather && Preferences.Rain==2;
+            }
             bLightingCheck &= IsSettingsOpen() && LightingIs(true);
             Press(EKeys::Escape,true);
         }
-        if (Test==138)
+        if (Test==139)
         {
             Press(EKeys::Escape,false);
             bSettingsCheck &= Overlay == Roam::EOverlay::None;
@@ -793,6 +966,7 @@ void ARoamController::Inspect()
                     GConfig->LoadFile(ControlsIni);
                     SetLighting(false);
                     LoadControls();
+                    bWeatherCheck &= Preferences.Rain==2;
                     bLightingCheck &= LightingIs(true);
                     bReloadCheck = Preferences.Sensitivity.Value==155 && Preferences.Speed.Value==510;
                     GConfig->UnloadFile(ControlsIni);
@@ -809,6 +983,8 @@ void ARoamController::Inspect()
         }
         if (Test==144)
         {
+            UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_WEATHER %s"),bWeatherCheck?TEXT("PASS"):TEXT("FAIL"));
+            bSettingsCheck &= bWeatherCheck;
             bLightingCheck &= (bSmoke || bReloadCheck) && LightingIs(true);
             UE_LOG(LogTemp,Display,TEXT("DUN_LIGHTING %s"),bLightingCheck?TEXT("PASS"):TEXT("FAIL"));
             bSettingsCheck &= (bSmoke || (bDragCheck && bReloadCheck)) &&

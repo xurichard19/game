@@ -104,8 +104,10 @@ namespace Masonry
     };
 
     struct FWorkshop;
+    void HighWynd(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* Lit,
+        FWorkshop& Kit,TArray<Survey::FTownPlot>& Plots);
     void Citadel(Batch& Solid,Batch& Detail,Batch& Glow,Batch& CrownGuard);
-    void Burgh(Batch& Solid,Batch& Detail,Batch& Glow,TArray<V>& Lamps,TArray<Survey::FTownPlot>& Plots);
+    void Burgh(Batch& Solid,Batch& Detail,Batch& Glow,TArray<V>& Lamps,TArray<Survey::FTownPlot>& Plots,FWorkshop& Kit);
     void Staircase(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Leaves);
     void Castle(Batch& Solid,Batch& Detail,Batch& Glow,FWorkshop& Kit);
     void Landscape(AActor* Owner, UMaterialInterface* Surface, UMaterialInterface* Leaves,FWorkshop& Kit);
