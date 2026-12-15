@@ -4,9 +4,13 @@ Explore Greywater Vale, a deserted Scottish castle town built into both sides of
 
 ![Market Bridge and the upper wards](docs/views/ValeMarket.jpg)
 
-Browse the [four approved Gothic concepts](docs/design/README.md) alongside their in-game views, or explore the [interactive region map](docs/design/Greywater-Gothic.html).
+[Watch the 14-second walk](docs/views/GreywaterWalk.mp4) or [compare the four paintings with both builds](docs/design/Compare.html). The [interactive region map](docs/design/Greywater-Gothic.html) shows the original plan.
 
-Follow the gold route on the [map](docs/views/ValeChart.jpg) west through [High Wynd](docs/views/ValeWynd.jpg). The old inn stands on the left below the covered gallery. Climb the hairpins to the keep and turn up the Crown Stair for [the view over the town](docs/views/ValeCrown.jpg). Come back down to cross [High Arch](docs/views/ValeArch.jpg) towards the cathedral. The longer eastern loop leads through Fir Wood and onto [the cliff path](docs/views/ValeLedge.jpg).
+Follow the gold route on the [map](docs/views/ValeChart.jpg) west through [High Wynd](docs/views/ValeWynd.jpg). The old inn stands on the left below the covered gallery. Climb the hairpins to the keep and turn up the Crown Stair for [the view over the town](docs/views/ValeCrown.jpg). Continue north off the summit terrace and take the right fork at the saddle. The path curves under a rock overhang facing St Orra's. To go straight there, press **M**, choose **The Ledge** and switch to Day with **N** if needed.
+
+![St Orra's spires rising through the mist from The Ledge](docs/views/ValeLedge.jpg)
+
+Back in the castle ward, cross [High Arch](docs/views/ValeArch.jpg) to visit the cathedral. The older eastern trail through Fir Wood is still open.
 
 These 1440p captures show the [moonlit river](docs/views/ValeMoon.jpg), [quayside](docs/views/ValeQuay.jpg), [timber gallery](docs/views/ValeGallery.jpg), [castle gate](docs/views/ValeGate.jpg) and [Crown Stair at night](docs/views/ValeDescent.jpg).
 

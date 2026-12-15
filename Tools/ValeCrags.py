@@ -9,7 +9,7 @@ from random import Random
 import bmesh
 import bpy
 from mathutils.bvhtree import BVHTree
-from mathutils.noise import noise, noise_vector
+from mathutils.noise import noise, noise_vector, seed_set
 
 from Keep import Carving
 
@@ -75,7 +75,7 @@ def shell(obj):
     # Unite the individual pieces so neither seams nor orphaned fragments
     # can show when looking up from directly under a ledge.
     bpy.context.view_layer.objects.active = obj
-    obj.data.remesh_voxel_size = .118
+    obj.data.remesh_voxel_size = .092
     bpy.ops.object.voxel_remesh()
     bm = bmesh.new()
     bm.from_mesh(obj.data)
@@ -88,7 +88,7 @@ def shell(obj):
                 front.append(other)
                 other.tag = True
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.tag], context='VERTS')
-    bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=.62,
+    bmesh.ops.smooth_vert(bm, verts=list(bm.verts), factor=.41,
                           use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bm.to_mesh(obj.data)
     bm.free()
@@ -101,15 +101,19 @@ def weather(mesh, dip, lean, phase):
         u,vv,w = noise_vector((x*.38, y*.51 + phase, z*.32))
         # Oblique compression and differential erosion along the bedding.
         joint = y+z*.15 + .31*u + x*.17
-        layer = z+x*.11 + y*.37 + .32*vv
+        layer = z+x*.11 + y*.37 + .23*vv
         seam = min(abs(joint-j) for j in (-5.3,-3.2,-.84,.61,2.98,4.57))
         slit = min(abs(layer-j) for j in (-7.3,-4.51,-3.12,.52,1.44,4.9,7.62))
         cut = max(0.,1.-seam/.33)**2 + max(0.,1.-slit/.29)**2
-        flake = noise((x*1.15, joint*1.62+phase, layer*2.38))
-        grain = noise((x*4.31,y*4.17,z*3.53+phase))
-        v.co = (x+.88*u+.26*flake+.069*grain-.54*cut-.062*z,
-                y+.49*vv+lean*z+.044*grain,
-                z+.5*w+dip*y-.123*x+.071*flake+.027*grain)
+        # Differential erosion exposes thin angular shelves on each bed.
+        # Break up their edges in the solid so the roofs of caves catch light.
+        flake = noise((x*.92, joint*1.38+phase, layer*2.64))
+        grain = noise((x*3.51,y*3.47,z*3.13+phase))
+        shelf = abs(noise((x*.54,joint*.63,layer*1.31+phase)))
+        lip = .26*min(1., 2.7*shelf) + .32*flake + .10*grain
+        v.co = (x+.88*u+lip-.68*cut-.062*z,
+                y+.49*vv+lean*z+.067*grain,
+                z+.5*w+dip*y-.123*x+.12*flake+.046*grain)
 
 
 def dress(obj, count):
@@ -144,18 +148,16 @@ def dress(obj, count):
     for v in mesh.vertices:
         v.co = tuple((p-(a+b)*.5)*s for p,a,b,s in zip(v.co,lo,hi,scale))
     mesh.update()
-    # Tint follows the local rock, leaving the final roughness, normal maps,
-    # rain streaks and fine lichen to the inn's stone finish.
+    # Finish 48 projects wet rock across adjacent pieces in world space.
+    # Bake only the local strata here. Moss follows the final slope in game.
     mesh.materials.clear()
     palette = {}
     for f in mesh.polygons:
         f.use_smooth = True
         x,y,z = f.center
         stratum = noise((x*.155, y*.21, z*.26))
-        value = 89+2*round(3.*stratum)
-        shelf = f.normal.z + .72*noise((x*.21, y*.38, z*.31))
-        moss = max(0,min(5,round(5*(shelf-.36))))
-        tint = f"32_{value-moss}_{value+2+moss}_{value+5-moss*3}"
+        value = 82+round(7.*stratum)
+        tint = f"48_{value}_{value+2}_{value+4}"
         if tint not in palette:
             palette[tint] = len(palette)
             mesh.materials.append(bpy.data.materials.get(tint) or bpy.data.materials.new(tint))
@@ -164,13 +166,15 @@ def dress(obj, count):
 
 def build():
     kit = {}
-    for name, seed, courses, dip, lean, faces in (
-            ("ValeCragA", 1351, (3,5), .23, -.14, 14200),
-            ("ValeCragB", 2966, (5,8), -.45, .16, 15500),
-            ("ValeCragC", 247, (1,3), .51, -.27, 12900)):
+    for name, seed, courses, dip, lean, erosion, phase, faces in (
+            ("ValeCragA", 1351, (3,5), .23, -.14, 1353, 135.1, 14200),
+            ("ValeCragB", 2966, (5,8), -.45, .16, 2970, 296.55, 15500),
+            ("ValeCragC", 247, (1,3), .51, -.27, 247, 24.7, 12900)):
         obj = bedrock(Random(seed), courses).finish(name)
         shell(obj)
-        weather(obj.data, dip, lean, seed*.1)
+        # Blender's vector noise has its own seed, independent of Random.
+        seed_set(erosion)
+        weather(obj.data, dip, lean, phase)
         dress(obj, faces)
         kit[name] = [obj]
     return kit

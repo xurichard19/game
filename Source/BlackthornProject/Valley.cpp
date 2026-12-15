@@ -246,7 +246,11 @@ namespace
             const double N=R.FRandRange(133,308), E=R.FRandRange(-236,-87);
             const double H=Bed(N,E);
             if(Survey::RoadDistance(N,E)<8.||Survey::InCastle(N,E,4.)||FMath::Abs(E+115)<10.)continue;
-            Kit.Add(Cliff[I%3],V(N,E,H-6.2),R.FRandRange(-130,180),V(1.3,1.25,1.1));
+            // The service stair and courtyard sit outside the keep footprint.
+            // Reserve the entire terrace, including the rock's rotated radius.
+            const float Turn=R.FRandRange(-130,180);
+            if(Survey::Court(N,E) || (N>193. && N<224. && FMath::Abs(E+183.)<23.)) continue;
+            Kit.Add(Cliff[I%3],V(N,E,H-6.2),Turn,V(1.3,1.25,1.1));
         }
         for(int I=0;I<10;++I)
         {

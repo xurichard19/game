@@ -4,7 +4,7 @@
 
 Use the [concept art gallery](design/README.md) to compare each intended view with its in-game capture. The [interactive Gothic map](design/Greywater-Gothic.html) and [full-resolution map](design/Greywater-Gothic.png) show the planned routes and sightlines. Distances on the map are design estimates. The active road network, grades and pins live in [the survey](../Source/BlackthornProject/Survey.cpp).
 
-Start on Market Bridge. Cross west, climb High Wynd under the enclosed gallery, then take the turns up to the castle ward. The optional Crown Stair on the east flank of the castle climbs 49 m to the overlook. Return to the ward and head down to the High Arch. Cross to St Orra's, explore the churchyard or the ledge through Fir Wood, then descend through Vesper Close and cross the low bridge to complete the circuit.
+Start on Market Bridge. Cross west, climb High Wynd under the enclosed gallery, then take the turns up to the castle ward. Crown Stair climbs 49 m beside the castle. At the summit continue north and take the right fork to The Ledge. Follow the loop back to the saddle, descend through the ward and cross High Arch. Explore St Orra's churchyard or the older eastern path through Fir Wood, then descend through Vesper Close and cross the low bridge to complete the circuit.
 
 ### Four views to review first
 
@@ -15,7 +15,31 @@ Run the [camera study](architecture.md#targeted-checks). Compare the same PNGs a
 | Market Bridge | [`Market`](views/ValeMarket.jpg), [`Moon`](views/ValeMoon.jpg) | Look upstream. Check the mill wheel on the left, the river channel below the pointed arch and separation between the forked keep and three cathedral spires. |
 | High Wynd | [`Wynd`](views/ValeWynd.jpg), `Tenement`, `Door`, [`Gallery`](views/ValeGallery.jpg) | Look above the enclosed passage for the keep. Turn toward the inn and inspect the ironwork, timber grain, shutters and stone at arm's length. |
 | Crown | `Stair`, [`Crown`](views/ValeCrown.jpg), [`Descent`](views/ValeDescent.jpg) | Walk down beside the four turrets. Inspect coping, foot clearance, skyline, mist and the lamps below. |
-| The Ledge | [`Ledge`](views/ValeLedge.jpg), `Spire`, `Gorge` | Approach from the firs. Check the rock opening, the depth of the drop and light passing through the spires. |
+| The Ledge | [`Ledge`](views/ValeLedge.jpg), `Spire`, `Gorge` | Approach from the Crown. Check the rock opening, the depth of the drop and light passing through the spires. |
+
+### From the paintings to the walk
+
+[Watch the four locations in motion](views/GreywaterWalk.mp4). The clip uses normal movement and scripted turns with the minimap hidden. The camera settles at each map pin before moving. The [gallery](design/README.md) includes the previous build for comparison.
+
+- **The Ledge.** Check the reveal at the overhang, then walk to [the outer bend](views/ValeRim.jpg). The stone screen at the right edge should slide out of frame, leaving all three spires clear of the lower clouds. In the painting the mountains almost disappear. In the game their ridges remain visible above the mist.
+- **Market Bridge.** Follow the [ferry steps](views/ValeFerrySteps.jpg) from the river to the eastern quay. Look back at the mill wheel. The game retains a wider channel and a more regular waterfront than the painting.
+- **High Wynd.** Walk to the [draper's cart](views/ValeDraper.jpg) and look up at the uneven bays. The roof gap and gallery frame the keep, though the near stone courses still repeat more regularly than in the painting.
+- **Crown Stair.** Descend to [the third tower](views/ValeCliffStair.jpg). Check the view back to the river at night and the rail against the cliff at sunrise.
+
+### Cliff walk results
+
+The 1440p review passed 39 fixed views, all eight destination clicks and 67 ground-level checks. The walker cleared 294 sections in each direction, covering 12.42 km each way. Tests also covered both parapet jumps, the churchyard wall, retreat from the mist, all four boundary crossings, the ford splash, weather, lighting and settings.
+
+The RTX 4060 assembled 146,260 instances of 75 mesh types in 1.68 seconds after engine startup with no missing meshes. The previous build took 1.67 seconds. The figures below come from one offscreen DirectX 12 run per build at 2560 × 1440. Each 360° pan includes 360 measured frames after warm-up. The camera follows the named destination, so some positions changed between builds.
+
+| View | Earlier mean | Current mean | Current FPS | 95th percentile | 99th percentile |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| The Ledge at sunrise | New route | 10.72 ms | 93 | 13.00 ms | 13.45 ms |
+| High Wynd at night | 10.48 ms | 12.40 ms | 81 | 17.36 ms | 17.95 ms |
+| Crown at night | 11.30 ms | 12.91 ms | 77 | 15.44 ms | 15.98 ms |
+| Market Bridge at sunrise | 11.62 ms | 14.18 ms | 71 | 23.35 ms | 23.82 ms |
+
+The bridge and High Wynd exceeded the 16.67 ms budget for 60 FPS during part of the turn. Use the [benchmark](architecture.md#targeted-checks) to check the cost of further changes. Inspect the bridge first when profiling reflections and overlapping fog.
 
 ### Continue around the region
 
@@ -38,7 +62,7 @@ Use the [walk test](architecture.md#targeted-checks) on each route in both direc
 
 ### Castle ward and St Orra's
 
-These pairs use the same horizontal position and viewing angle. The camera follows the new ground height. Use `.\Play.cmd audit 1440p` to repeat the 48 stops in the [review route](../Tools/ReviewRoute.txt).
+These pairs use the same horizontal position and viewing angle. The camera follows the new ground height. Use `.\Play.cmd audit 1440p` to repeat the 67 stops in the [review route](../Tools/ReviewRoute.txt).
 
 | Approach | Earlier | Current |
 | --- | --- | --- |
@@ -46,11 +70,13 @@ These pairs use the same horizontal position and viewing angle. The camera follo
 | Upper ward | [Sloping pavement](views/OldWard.jpg) | [Retaining wall and stair](views/ValeWard.jpg) with [lamps on masonry piers](views/ValeStairStart.jpg) |
 | St Orra's from High Arch | [Rock trench](views/OldChapel.jpg) | [Regraded bank](views/ValeChapel.jpg) and [processional stair](views/ValePilgrim.jpg) |
 
-Check the [side door](views/ValeDoorway.jpg) for headroom and the [upper steps](views/ValeChancel.jpg) for gaps in the paving. Both route runs passed all 278 legs, covering 12.04 km each way.
+Check the [side door](views/ValeDoorway.jpg) for headroom and the [upper steps](views/ValeChancel.jpg) for gaps in the paving.
 
 The [Market Bridge jump](views/BridgeJump.mp4) shows the lower parapet collision and splash. The measured jump reached 1.31 m. The same test cleared the High Arch parapet and a low churchyard wall. The [boundary crossing](views/Mist.mp4) shows the minimap fading with the landscape. All four edges returned the walker to a different road heading inland. A partial crossing followed by a retreat kept the walker on the original road.
 
-The 39 standard view checks and eight map destinations passed at both 1280 by 720 and 2560 by 1440. The 1440p benchmark on the RTX 4060 assembled 143,405 instances of 71 mesh types in 1.67 seconds after engine startup, with no missing meshes.
+### Measurements before the cliff walk
+
+The earlier walking tests covered 278 legs and 12.04 km each way. The 39 standard view checks and eight map destinations passed at both 1280 by 720 and 2560 by 1440. The 1440p benchmark on the RTX 4060 assembled 143,405 instances of 71 mesh types in 1.67 seconds after engine startup, with no missing meshes.
 
 | Offscreen camera pan | Mean frame time | 95th percentile | 99th percentile |
 | --- | ---: | ---: | ---: |

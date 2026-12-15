@@ -13,6 +13,7 @@ import InnDoor
 import WyndMasonry
 from InnRoof import relief, truss
 from Keep import Carving, pointed, circle
+from ValeTrade import cart
 
 OAK = "33_91_68_52"
 BLACK = "33_57_45_37"
@@ -23,10 +24,11 @@ PATINA = "38_72_76_67"
 ASH = "32_122_117_108"
 TRIM = "32_143_137_127"
 SHADE = "32_90_88_86"
-QUOINS = (ASH, "32_113_110_106", "32_134_127_117", "32_108_105_101")
+QUOINS = (ASH, "32_113_110_106", "32_134_127_117", "32_108_105_101",
+          "32_94_93_89", "32_108_99_85", "32_112_115_109", "32_124_119_105")
 CLOUD = "23_30_37_43"
-HEARTH = ("23_145_92_55", "23_110_69_34", "23_170_111_70")
-LIME = "39_146_136_120"
+HEARTH = ("23_116_77_48", "23_89_57_33", "23_130_91_62")
+LIME = "39_125_121_110"
 SLATE = "46_65_70_77"
 LEAD = "34_68_71_77"
 MASONRY = ("45_124_120_112", "45_109_108_106", "45_124_109_97",
@@ -119,10 +121,27 @@ def casement(m, y, sill, rng, h=1.56, width=1.06, timber=False):
             rail(m, .191, y, sill+dz, .038, width+.08, .054, IRON)
 
 
-def return_walls(m, levels, x, rng):
+def chimney_breast(m, top):
+    # A sandstone flue rises along the party wall and narrows at the gable.
+    # Keep its face inside the depth already taken by the return sills.
+    rings=[]
+    for z,w in ((-2.,.844),(2.1,.844),(3.05,.566),(top-.94,.566),
+                (top-.18,.41),(top+.16,.41)):
+        rings.append([(u,v,z) for u,v in ((-.14,-w),(.116,-w),(.174,.07-w),
+                                         (.174,w-.07),(.116,w),(-.14,w))])
+    m.loft(rings,"45_99_97_91")
+    for z,w in ((.37,1.78),(2.04,1.77),(3.076,1.273),(top-.97,1.23)):
+        rail(m,.214,0,z,.278,w,.151,SHADE)
+        rail(m,.229,0,z+.09,.29,w+.09,.082,ASH)
+    stack(m,-.31,0,top-.34,3.28,1,"45_110_105_98")
+
+
+def return_walls(m, variant, levels, x, rng):
     # Four different exposures. Long side walls have fewer openings by the roof.
     for xx, yy, angle in ((-9,0,pi), (-4.5,-4.99,-pi/2), (-4.5,4.99,pi/2)):
         k = len(m.p)
+        if yy and (variant in (0,4) or (variant==2 and yy<0)):
+            chimney_breast(m,GROUND+(levels-1)*PITCH)
         for i in range(levels):
             low = 0 if not i else GROUND+(i-1)*PITCH
             if i:
@@ -131,6 +150,21 @@ def return_walls(m, levels, x, rng):
             for y in ((-2.9,0,2.9) if xx == -9 else (-2.22,2.51)):
                 casement(m, y, low+.83, rng, 1.77 if xx == -9 else 1.38,
                          1.19 if xx == -9 else .88)
+                if yy and (i==0 or variant==3):
+                    # Deep stone relief on windows facing the lane.
+                    for s in (-1,1):
+                        stile(m,.137,y+s*.523,low+.71,.195,.144,1.58,ASH)
+                        rail(m,.136,y+s*.394,low+.511,.184,.182,.197,SHADE)
+                    rail(m,.183,y,low+2.31,.21,1.43,.089,TRIM)
+                    for d in (-.256,.256):
+                        stile(m,.063,y+d,low+.832,.04,.026,1.31,IRON,.004)
+                if i==0 and yy:
+                    # The pavement often lies well below the back of a house.
+                    # A grille replaces a blank cellar wall on those slopes.
+                    rail(m,.036,y,-1.09,.115,.854,.501,TAR)
+                    rail(m,.133,y,-.602,.164,1.11,.154,ASH)
+                    for j in range(-2,3):
+                        stile(m,.084,y+.154*j,-1.115,.051,.034,.525,IRON,.007)
         place(m, k, xx, yy, angle)
 
 
@@ -147,9 +181,12 @@ def jetty(m, x, z, rng):
         m.loft([[(a, y+s, z+h) for a,h in profile] for s in (-.113,.113)], OAK)
         stile(m, .133, y, z-1.115, .15, .208, .809, BLACK)
         m.tablet(.08, y, z-1.19, .25, .27, .139, ASH, .028)
+    # The soffit has its own narrow planks, visible on the uphill approach.
+    for j in range(-14,15):
+        rail(m,x-.022,j*.343,z-.077+.013*sin(17*j),x+.059,.342,.083,WOOD[j%4],.009)
 
 
-def oriel(m, x, z):
+def oriel(m, x, z, lit=True):
     """Canted oak bay carried on two carved corbels."""
     outline = [(-.11,-1.332),(.637,-.892),(.637,.892),(-.11,1.332)]
     def profile(h, scale):
@@ -165,11 +202,12 @@ def oriel(m, x, z):
                   (.522,.158),(.559,.385),(-.129,.476))]
                 for d in (-.082,.082)], OAK)
         m.tablet(x+.051,y,z-.771,.319,.22,.123,BLACK,.019)
+    glass = HEARTH[1] if lit else CLOUD
     for y in (-.426,.426):
-        pane(m,x+.651,y,z+.643,.364,1.782,HEARTH[1],OAK,False)
+        pane(m,x+.651,y,z+.643,.364,1.782,glass,OAK,False)
     for s in (-1,1):
         k=len(m.p)
-        pane(m,.012,0,z+.643,.293,1.778,HEARTH[1],OAK,False)
+        pane(m,.012,0,z+.643,.293,1.778,glass,OAK,False)
         place(m,k,x+.264,s*1.118,s*1.038)
         stile(m,x+.705,s*.873,z+.562,.139,.144,1.942,BLACK)
     rail(m,x+.746,0,z+.606,.147,1.92,.093,OAK)
@@ -205,8 +243,8 @@ def upper(m, variant, levels, x, rng):
             if variant == 3 and y > 0 and i >= 2:
                 continue   # The stair turret covers this bay.
             pair = variant not in (2, 3) or (variant == 3 and not y)
-            if variant == 1 and i == 1 and y == 0:
-                oriel(m,x,z)
+            if i == 1 and ((variant == 1 and y == 0) or (variant == 0 and y < 0)):
+                oriel(m,x,z,variant==1)
             elif variant == 4:
                 # Timber transoms below the loading loft.
                 k=len(m.p)
@@ -308,6 +346,15 @@ def roof(m, variant, eave, x, rise, rng):
             gutter = ridge+s*(run+lip)
             m.tube([(u,gutter,eave-lip*h/run-.023) for u in (-9.21,x+.281)],
                    .103,PATINA,9,axis=(0,0,1))
+            if not twin or s*ridge > 0:
+                # Tapered tails beneath the gutter, framed between party walls.
+                for j in range(11):
+                    start=-8.79+(8.57+x)*j/10
+                    foot=eave-lip*h/run-.016
+                    m.loft([[(a,gutter+s*b,foot+c) for b,c in
+                             ((-.36,-.315),(-.203,-.293),(.047,-.124),
+                              (.047,-.036),(-.36,.012))]
+                            for a in (start,start+.119)],WOOD[(j+variant)%4])
             # Extra physical laps at the eave rows, visible edge-on from below.
             for i in range(5):
                 u=i*.196*run/h
@@ -316,7 +363,7 @@ def roof(m, variant, eave, x, rise, rng):
                          for d,t in ((0,-.015),(0,.045),(.17*run/h,.159))]
                         for xx in (-9.142,x+.213)],"27_61_65_73")
             if not twin and variant != 3:
-                for p in ((-2.12,-5.092) if variant == 0 else (-4.825,)):
+                for p in ((-2.12,-6.91) if variant==0 else (-6.78,) if variant==4 else (-4.825,)):
                     k=len(m.p)
                     dormer(m,rng)
                     place(m,k,p,s*4.27,s*pi/2)
@@ -329,9 +376,21 @@ def roof(m, variant, eave, x, rise, rng):
                 step = run/n
                 for j in range(n):
                     y = ridge+s*(j+.5)*step
-                    high = peak-j*h/n+.518
+                    high = peak-j*h/n+.518+.022*sin(j*31.8+variant+s)
                     rail(m,x+.262,y,high-h/n-.685,.392,step+.009,h/n+.691,rng.choice(QUOINS))
                     rail(m,x+.306,y,high,.47,step+.054,.112,TRIM,.022)
+                if not twin or s*ridge > 0:
+                    # A skewputt carries the projecting stone stair at each rake.
+                    y=ridge+s*(run-.178)
+                    m.loft([[(x+u,y+v,eave+h0) for u,h0 in
+                             ((-.1,-.919),(.104,-.919),(.113,-.67),(.192,-.617),
+                              (.241,-.399),(.341,-.294),(.341,.011),(-.1,.011))]
+                            for v in (-.188,.188)],SHADE)
+                    rail(m,x+.439,y,eave-.227,.643,.538,.133,TRIM)
+                    rail(m,x+.338,y,eave-.08,.511,.441,.245,ASH)
+                    if variant==3:
+                        m.turn(x+.052,y,eave+.447,[(0,.198),(.236,.221),
+                               (.276,.162),(.572,.129),(1.34,.007)],TRIM,8)
         m.tube([(u,ridge,peak+.129) for u in (-9.28,x+.297)],.139,LEAD,9,axis=(0,0,1))
         if variant != 4:
             m.turn(x+.168,ridge,peak+.025,[(0,.107),(.592,.134),(.694,.103),(.715,.065),
@@ -399,7 +458,7 @@ def tenement(m, variant):
         for k in range(14):
             w = .386 if k%2 else .579
             rail(m,.11,s*(4.987-w*.5),-.465+k*.282,.277,w,.276,rng.choice(QUOINS))
-    return_walls(m,levels,x,rng)
+    return_walls(m,variant,levels,x,rng)
     upper(m,variant,levels,x,rng)
     roof(m,variant,eave,x,rise,rng)
     if variant == 3:
@@ -413,7 +472,7 @@ def tenement(m, variant):
     m.bow(.103,door,1.81*scale,.935*scale,1.14*scale,.166*scale,ASH,10,6)
     for i, y in enumerate(GROUND_WINDOWS[variant]):
         pair = i == 0
-        lit = HEARTH[0] if (variant,i) in ((0,0),(2,1),(4,0)) else CLOUD
+        lit = HEARTH[0] if (variant,i) in ((1,0),(2,1),(4,0)) else CLOUD
         window(m,.049,y,.869,rng,True,pair,lit)
     for i,y in enumerate(GROUND_WINDOWS[variant]):
         rail(m,.154,y,.528,.162,1.54 if not i else .914,.113,TRIM)
@@ -428,7 +487,7 @@ def masonry(m, variant, door, scale, rng):
     y0 = -4.66
     z = .212
     for j in range(12):
-        high = .212+(j+1)*.265+rng.uniform(-.018,.018)
+        high = .212+(j+1)*.265+rng.uniform(-.041,.041)
         gaps = [(y0,4.66)]
         for center,r,low,top in cuts:
             if high < low or z > top:
@@ -442,17 +501,23 @@ def masonry(m, variant, door, scale, rng):
             gaps = nxt
         for a,b in gaps:
             while a < b-.06:
-                end = a+rng.uniform(.372,.771)
-                if end > b-.23: end=b
-                chips = [rng.uniform(.009,.037) for _ in range(4)]
-                depth = rng.uniform(.032,.051)
+                end = a+rng.uniform(.319,.793)
+                if end > b-.246: end=b
+                chips = [rng.uniform(.009,.062) for _ in range(4)]
+                depth = rng.uniform(.032,.078)
                 rings=[]
-                for x,w in ((-.026,.003),(depth-.011,.003),(depth,.016)):
+                # Give the exposed faces a slight batter. One fractured arris
+                # catches a narrower highlight above an uneven mortar joint.
+                fracture=rng.randrange(8)
+                batter=rng.uniform(-.087,.074)
+                for x,w in ((-.026,.004),(depth-.016,.005),(depth,.021)):
                     l,r=a+w,end-w
                     s,t=z+w,high-w
                     ring=((l+chips[0],s),(r-chips[1],s),(r,s+chips[1]),(r,t-chips[2]),
                           (r-chips[2],t),(l+chips[3],t),(l,t-chips[3]),(l,s+chips[0]))
-                    rings.append([(x+rng.uniform(-.002,.002),u,v) for u,v in ring])
+                    rings.append([(x+batter*(v-z-.131)+rng.uniform(-.006,.006)
+                                   -(.02 if index==fracture else 0.),u,v)
+                                  for index,(u,v) in enumerate(ring)])
                 m.loft(rings,rng.choice(QUOINS))
                 a=end
         z=high
@@ -576,6 +641,15 @@ def street(m, variant):
                         m.tube([(.09,y+offset+side*t,z+t*1.48) for t in (a,b)],.009,IRON,4)
     sconce(m, variant != 3)
     working_front(m,variant,rng)
+    # The ties are recessed into the mortar. The iron ends are visible beneath
+    # the sill or on the narrow piers between paired lights.
+    if variant in (0,2,3):
+        for y in ((-1.244,2.291) if variant!=2 else (-2.443,2.443)):
+            for i in range(1,levels):
+                z=GROUND+(i-1)*PITCH+.212
+                truss(m,x+.139,y-.125,z-.226,y+.125,z+.236,.049,IRON)
+                truss(m,x+.119,y+.141,z-.197,y-.144,z+.207,.054,IRON)
+                m.tube([(x-.014,y,z),(x+.168,y,z)],.055,PATINA,8,axis=(0,1,0))
     # The elbow drains into the gutter, never into the projecting floor above.
     u = 4.707 if variant != 2 else -4.72
     top = GROUND+(levels-1)*PITCH
@@ -588,6 +662,42 @@ def street(m, variant):
         m.turn(y,u,.36+j*1.608,[(0,.067),(.016,.081),(.041,.086),
                   (.077,.075),(.084,.081),(.096,.065)],IRON,12)
         m.tablet(y-.115,u,.385+j*1.608,.193,.046,.071,IRON,.007)
+
+
+def draper(m):
+    """The dyer's handcart at the inn. The oilcloth is tied over two bent bows."""
+    cart(m)
+    k=len(m.p)
+    for u in (-1.996,-.028):
+        m.tube([(u,.606*cos(a*pi/12),1.612+.51*sin(a*pi/12)) for a in range(13)],
+               .037,WOOD[0],7)
+    # A single double-sided cloth. Its folds hang freely below the sideboards
+    # but flatten over the bows. The wet middle dips between those supports.
+    def fold(t, v):
+        a=abs(v)
+        x=-2.106+t*2.21
+        drape=max(0.,(a-.6)*2.5)
+        sag=sin(pi*t)
+        pleat=sin(37*t+.64*sin(14*t)+4*v)+.44*sin(72*t+8*v)
+        y=.793*sin(2.06*v)+(.044*pleat+.08*v+.161*v*sag)*drape
+        z=1.309+.9*cos(1.83*v)-sag*(.123+.049*v)+.026*pleat
+        z-=drape*(.53-.39*sag+.074*cos(t*17+2*v))
+        return x+.057*sin(v*8+t*14)*drape,y,z
+    rows=[]
+    for i in range(53):
+        line=[fold(i/52.,j/16.) for j in range(-16,17)]
+        rows.append(line+[(x,.981*y,z-.014) for x,y,z in reversed(line)])
+    m.loft(rows,"44_134_124_104")
+    for s in (-1,1):
+        m.tube([fold(i/52.,s) for i in range(53)],.014,"36_93_79_51",5,axis=(0,1,0))
+    for t in (.052,.587,.926):
+        m.tube([(x,y*1.02,z+.012) for x,y,z in (fold(t,j/16.) for j in range(-16,17))],
+               .016,"36_92_76_55",6)
+    # Match the tilt of the loaded bed before reducing to handcart size.
+    c,s=cos(.249),sin(.249)
+    m.p[k:]=[(-.993+(x+.993)*c+(z-.682)*s, y, .682-(x+.993)*s+(z-.682)*c)
+             for x,y,z in m.p[k:]]
+    m.p[:]=[(.57*x,.57*y,.57*z) for x,y,z in m.p]
 
 
 def gallery(m):
@@ -606,8 +716,11 @@ def gallery(m):
             y=j*.94
             stile(m,.079,y,.339,.113,.821,.294,rng.choice(WOOD))
             casement(m,y,.736,rng,1.545,.583,True)
-            for d in (-.15,.15):
-                stile(m,.116,y+d,.434,.066,.041,.167,OAK)
+            for d in (.347,.627,1.248):
+                rail(m,.063,y,.736+d,.028,.59,.024,LEAD,.004)
+            # Slender crosses under the windows, riveted at the lap.
+            truss(m,.152,y-.38,.335,y+.38,.578,.052,OAK)
+            truss(m,.126,y-.38,.578,y+.38,.335,.061,OAK)
         for j in range(-4,4):
             y=(j+.5)*.94
             stile(m,.193,y,.237,.237,.138,2.58,BLACK)
@@ -629,17 +742,20 @@ def gallery(m):
     # The roof is pitched across the street. Eaves shelter both window banks.
     for s in (-1,1):
         for r in range(10):
-            joints = [-3.41]+[-3.41+(j-.5*(r%2))* .341+rng.uniform(-.011,.011)
+            joints = [-3.41]+[-3.41+(j-.5*(r%2))* .341+rng.uniform(-.037,.037)
                               for j in range(1,20+r%2)] + [3.41]
             for a,b in zip(joints,joints[1:]):
-                y0,y1=r*.161+rng.uniform(-.008,.008),(r+1)*.161+.053
+                y0,y1=r*.161+rng.uniform(-.026,.026),(r+1)*.161+.053
                 def pos(x,y,h):
                     return (x,s*(1.661-y),2.826+y*1.075+h)
                 m.loft([[pos(x,y,h) for y,h in ((y0,-.082),(y1,-.057),(y1,.019),(y0,.089))]
-                        for x in (a+.002,b-.002)],rng.choice(("27_58_63_71","27_69_72_77","27_62_65_73")))
+                        for x in (a+.004,b-.004)],rng.choice(("27_77_81_82","27_97_98_96","27_67_73_79")))
         m.tube([(x,1.68*s,2.788) for x in (-3.416,3.416)],.083,PATINA,9,axis=(0,0,1))
     relief(m,3.415,6.83,[(-1.646,2.78),(1.646,2.78),(0,4.59)],BLACK)
     m.tube([(x,0,4.634) for x in (-3.428,3.428)],.116,LEAD,10,axis=(0,0,1))
+    # Lower the pitch and settle the ridge slightly between the two houses.
+    m.p[:]=[(x,y,z*.885-.277*max(0.,z-2.79)-.037*(1.-(x/3.45)**2))
+            for x,y,z in m.p]
 
 
 def build():
@@ -649,8 +765,14 @@ def build():
             name = "Vale"+tag+suffix
             model = Carving()
             maker(model, i)
+            # Settle the structure and the cullable joinery together. The two
+            # layers share an affine lean, so every window stays in its rebate.
+            lean=(.006,.014,-.002,.004,.009)[i]
+            deflected=(.004,-.003,.005,-.002,.001)[i]
+            model.p[:]=[(a+lean*z,b,z+deflected*b) for a,b,z in model.p]
             result[name] = [model.finish(name)]
-    model = Carving()
-    gallery(model)
-    result["ValeGallery"] = [model.finish("ValeGallery")]
+    for name, maker in (("ValeGallery", gallery), ("ValeDraper", draper)):
+        model = Carving()
+        maker(model)
+        result[name] = [model.finish(name)]
     return result

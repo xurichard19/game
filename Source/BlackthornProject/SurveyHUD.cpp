@@ -218,9 +218,9 @@ void ASurveyHUD::DrawHUD()
                      2*Half.X-2*S,2*Half.Y-2*S);
             Label(Name,C.X,C.Y,1.f,Accent);
         };
-        Destination(TEXT("Crown"),Survey::CrownSpawn(),{.339,.103},CrownLabel);
-        Destination(TEXT("Fir Wood"),Survey::ForestPin(),{.705,.103},ForestLabel);
-        Destination(TEXT("The Ledge"),Survey::OverlookSpawn(),{.829,.239},OverlookLabel);
+        Destination(TEXT("Crown"),Survey::CrownSpawn(),{.262,.089},CrownLabel);
+        Destination(TEXT("Fir Wood"),Survey::ForestPin(),{.778,.089},ForestLabel);
+        Destination(TEXT("The Ledge"),Survey::OverlookSpawn(),{.52,.089},OverlookLabel);
         Destination(TEXT("High Arch"),Survey::ArchSpawn(),{.423,.320},ArchLabel);
         Destination(TEXT("High Wynd"),Survey::WyndSpawn(),{.153,.514},WyndLabel);
         Destination(TEXT("Vesper Close"),Survey::TownPin(),{.846,.566},TownLabel);

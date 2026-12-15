@@ -5,9 +5,16 @@ namespace Masonry
 {
     namespace
     {
+        // The western loop runs counterclockwise around the rock above the
+        // castle turn. The older, lower path approaches from Fir Wood.
+        bool UpperWalk(const Survey::FStreet& S)
+        {
+            return S.Type==Survey::Ledge && S.A.Y<50.;
+        }
+
         bool OnLedge(const Survey::FStreet& S)
         {
-            return S.Type==Survey::Ledge && S.A.X<=241. && S.A.Y<=126.;
+            return UpperWalk(S) || (S.Type==Survey::Ledge && S.A.X<=241. && S.A.Y<=126.);
         }
 
         bool HasPaving(const Survey::FStreet& S)
@@ -56,11 +63,42 @@ namespace Masonry
         void StoneFan(FVale& Vale,V Node,V L,V R)
         {
             Vale.Floor.Triangle(Node,L,R,Stone,Ground);
+            if(Node.Z>140.)
+            {
+                const V Bed=Z*.031;
+                Vale.Trim.Triangle(Node-Bed,L-Bed,R-Bed,FColor(70,70,68),32);
+                return;
+            }
             const V Normal=((L-Node)^(R-Node)).GetSafeNormal();
             const int32 I=Vale.Trim.Pos.Num();
             for(V P:{Node,L,R})
                 Vale.Trim.Push(P-Z*.031,Normal,FColor(165,156,143),Ground,2.);
             Vale.Trim.Indices.Append({I,I+2,I+1});
+        }
+
+        // Cut a tapered row into each side of the turn. Adjacent rows
+        // share the bisector so that even their outside corners meet.
+        void CutFlags(Batch& Facing,V Node,V Wing,V L,V R)
+        {
+            V A=Node-Wing,B=L;
+            for(int I=1;I<=6;++I)
+            {
+                const double T=I/6.;
+                const V C=FMath::Lerp(L,R,T),D=Node+Wing*(2.*T-1.);
+                const V Mid=(A+B+C+D)*.25;
+                const V Corners[]={A,B,C,D};
+                V Top[4];
+                for(int J=0;J<4;++J)
+                    Top[J]=FMath::Lerp(Corners[J],Mid,.057)-Z*.006;
+                const uint8 Tone=119+(I*11%16);
+                Facing.Quad(Top[0],Top[1],Top[2],Top[3],FColor(Tone,Tone,Tone+2),26);
+                for(int J=0;J<4;++J)
+                {
+                    const int K=(J+1)%4;
+                    Facing.Quad(Corners[J]-Z*.04,Corners[K]-Z*.04,Top[K],Top[J],Stone,32);
+                }
+                A=D; B=C;
+            }
         }
 
         void Landing(FVale& Vale,V Node,V End,V Wing)
@@ -72,6 +110,123 @@ namespace Masonry
             Retain(Vale.Trim,R-Bed,Node-Bed);
             // Seal the last half-rise under the high end of a flight.
             if(End.Z<Node.Z) Retain(Vale.Trim,L-Bed,R-Bed);
+        }
+
+        // A few broad flagstones span the narrow shelf. Their mortared
+        // undersides touch, independent of the flat collision above them.
+        void Flags(FVale& Vale,V A,V B,V W)
+        {
+            const V D=B-A;
+            const int N=FMath::Max(1,FMath::RoundToInt(D.Size()/.68));
+            Vale.Floor.Quad(A-W,B-W,B+W,A+W,Stone);
+            const V Scale(D.Size()/(N*.42),W.Size()*.5,.73);
+            const FRotator Forward=D.Rotation(),Reverse=(-D).Rotation();
+            for(int I=0;I<N;++I)
+                Vale.Kit.Slope((I*7%17)<9?TEXT("ValeTreadA"):TEXT("ValeTreadB"),
+                    A+D*((I+.5)/N),I%3?Forward:Reverse,Scale);
+        }
+
+        // Turn the basalt's exposed face downward. The thicker rear
+        // beds key into the hillside, the thinner lips shadow the path.
+        void Overhang(FWorkshop& Kit,V A,V Along,V Out)
+        {
+            auto Bed=[&](const TCHAR* Rock,double Run,double In,double Lift,
+                         double Dip,double Skew,V Scale)
+            {
+                const V At=A+Along*Run-Out*In+Z*Lift;
+                Kit.Slope(Rock,At,FRotator(Dip,Out.Rotation().Yaw+Skew,0.),Scale);
+            };
+            Bed(TEXT("ValeCragC"),7.1,4.7,8.6,-36.,-8.,{.88,1.35,.87});
+            Bed(TEXT("ValeCragA"),12.,4.4,9.3,-25.,9.,{.95,1.11,.81});
+            Bed(TEXT("ValeCragB"),16.8,1.16,5.,-67.,-3.,{.49,.75,.64});
+            Bed(TEXT("ValeCragA"),18.5,2.,5.55,-66.,7.,{.62,.7,.49});
+            Bed(TEXT("ValeCragC"),18.8,3.81,6.7,-46.,16.,{.71,.91,.49});
+            Bed(TEXT("ValeCragB"),15.7,2.57,2.03,-16.,4.,{.34,.57,.36});
+
+            // A splinter of the spur remains on the river side of the
+            // notch. Build it into the bank from the waterline upward.
+            Kit.Slope(TEXT("ValeCragA"),{217.,24.,74.},{7.,79.,-13.},{2.4,1.76,4.53});
+            Kit.Slope(TEXT("ValeCragC"),{221.,20.,115.},{12.,92.,7.},{1.74,1.59,3.68});
+            Kit.Slope(TEXT("ValeCragB"),{222.,21.7,153.},{8.,113.,-8.},{1.22,1.23,2.67});
+            Kit.Slope(TEXT("ValeCragA"),{223.,17.,157.},{-11.,162.,5.},{1.66,1.11,2.42});
+            Kit.Slope(TEXT("ValeCragB"),{227.,12.,128.},{-9.,206.,13.},{1.44,1.76,2.75});
+            Kit.Slope(TEXT("ValeCragC"),{212.,13.,103.},{8.,147.,7.},{2.1,1.87,3.68});
+            Kit.Slope(TEXT("ValeCragA"),{211.,10.,61.},{19.,160.,13.},{2.2,2.3,3.9});
+        }
+
+        void CliffWalk(FVale& Vale,const Survey::FStreet& S,V Out,FRandomStream& Wear)
+        {
+            const V A=S.A,D=S.B-A;
+            if(A.Y< -69.) return; // Open approach across the saddle.
+            const double Length=D.Size2D();
+            const V Along=D/Length;
+            const double Face=Out.Rotation().Yaw;
+            // Mitre the parapets on outside turns, including the hairpin at
+            // the north end. Leave the first and last metres open at the fork.
+            auto Parapet=[&](V End,double Sign)
+            {
+                if(End.Y== -69.) return End+Out*1.5-Along*(Sign*2.8);
+                for(const auto& Other:Survey::Streets())
+                {
+                    if(!UpperWalk(Other) || !(Sign>0.?Other.A:Other.B).Equals(End,.01)) continue;
+                    const V Next=(Z^(Other.B-Other.A)).GetSafeNormal();
+                    return End+(Next+Out)*(1.5/(1.+(Out|Next)));
+                }
+                return End+Out*1.5;
+            };
+            const V Start=Parapet(A,-1.),Run=Parapet(S.B,1.)-Start;
+            const int N=FMath::Max(1,FMath::RoundToInt(Run.Size()/2.25));
+            const FRotator Tilt=Run.Rotation();
+            const V Side=(Z^Run).GetSafeNormal();
+            const V Half=Run*(.5/N);
+            const double Scale=Half.Size()*.5;
+            for(int I=0;I<N;++I)
+            {
+                const V P=Start+Half*(2*I+1)+Side*Wear.FRandRange(-.052f,.035f);
+                const bool Lost=Wear.FRand()<.19f;
+                const double Height=Lost?.30:Wear.FRandRange(.58f,.87f);
+                Vale.Kit.Slope(TEXT("ValeWall"),P,Tilt,V(Scale,1.,Height));
+                Vale.Blockers.Block(P-Z*1.4,Half,Side*.263,1.4+.92*Height,Stone);
+                if(Lost)
+                    Vale.Kit.Add(TEXT("MossRockB"),P-Half*.37+Z*.167,Face+8.,V(.38,.77,.31));
+                if(Wear.FRand()<.52f)
+                    Vale.Kit.Add(TEXT("WyndIvy"),P+Side*.223+Z*(Height*.89),Face,V(.74,.69,1.12));
+                else
+                    Vale.Kit.Slope(TEXT("ValeGravel"),P+Z*(Height*.92-.011),Tilt,V(.74,.29,.54));
+                Vale.Kit.Slope(TEXT("ValeGravel"),P-Side*.427-Z*.014,Tilt,V(.83,.31,.59));
+            }
+            // Keep the projecting ends of each bed clear of the next bend.
+            // At the fork the two paths converge much more sharply.
+            const double Begin=A.Y== -69.?11.5:4.2;
+            const double End=Length-(S.B.Y== -69.?11.5:4.2);
+            const V Centre=A+Along*((Begin+End)*.5)-Out*2.4-Z*.41;
+            Vale.Blockers.Block(Centre,Along*((End-Begin)*.5+3.75),Out*1.05,4.5,Stone);
+            const FName Rock[]={TEXT("ValeCragA"),TEXT("ValeCragB"),TEXT("ValeCragC")};
+            const int Gaps=FMath::Max(1,FMath::CeilToInt((End-Begin)/5.6));
+            const FRotator Grade=D.Rotation();
+            for(int I=0;I<=Gaps;++I)
+            {
+                const V P=A+Along*FMath::Lerp(Begin,End,double(I)/Gaps);
+                const double Skew=Wear.FRandRange(-7.f,7.f);
+                const double Rise=Wear.FRandRange(.52f,1.13f);
+                Vale.Kit.Slope(Rock[Wear.RandRange(0,2)],P-Out*3.39+Z*2.79,
+                    FRotator(-14.,Face+Skew,0.),V(.53,.62,Rise));
+                // Take the outer face into the gorge where it is exposed.
+                // Buried beds need no second course on the uphill return.
+                const V Toe=P+Out*6.;
+                const double Fall=P.Z-Understory::FloorAt(Toe.X,Toe.Y);
+                if(Fall>1.)
+                {
+                    Vale.Kit.Slope(Rock[Wear.RandRange(0,2)],P-Out*1.97-Z*13.4,
+                        FRotator(1.,Face-Skew,0.),V(1.28,.92,1.25));
+                    if(Fall>9.)
+                        Vale.Kit.Slope(Rock[I%3],Toe-Z*(Fall*.65+8.),
+                            FRotator(14.,Face+Skew*2.,Skew),V(1.53,.95,.75+Fall*.062));
+                }
+                Vale.Kit.Slope(TEXT("ValeGravel"),P-Out*1.15-Z*.012,Grade,V(1.13,.37,.68));
+                Vale.Kit.Add(TEXT("FernD"),P-Out*1.12-Z*.043,Face+I*37.,V(.88));
+            }
+            if(A.Y==6.) Overhang(Vale.Kit,A,Along,Out);
         }
     }
 
@@ -146,6 +301,7 @@ namespace Masonry
         struct FApproach { V Left,Right; double Angle; };
         TMap<V,TArray<FApproach>> Junctions;
         FRandomStream Litter(37741);
+        FRandomStream Wear(7631);
         for(const auto& Street:Survey::Streets())
         {
             const V A=Street.A,B=Street.B,D=B-A;
@@ -158,17 +314,20 @@ namespace Masonry
             // opposing landings can never fold back across the same steps.
             const double WidthScale=FMath::Min(1.,Length*.86/(Start+Finish));
             const V W=Right*Street.Half*WidthScale;
-            const V First=A+D*(Start*WidthScale/Length);
+            const bool Terrace=UpperWalk(Street) && A.X==304.;
+            const V First=Terrace?A:A+D*(Start*WidthScale/Length);
             const V Last=B-D*(Finish*WidthScale/Length);
             Junctions.FindOrAdd(A).Add({First-W,First+W,D.Rotation().Yaw});
             Junctions.FindOrAdd(B).Add({Last+W,Last-W,(-D).Rotation().Yaw});
-            Landing(*this,A,First,W);
-            Pave(First,Last,2.*Street.Half*WidthScale,Slope>.193);
+            if(!Terrace) Landing(*this,A,First,W);
+            if(UpperWalk(Street) && Slope<=.193) Flags(*this,First,Last,W);
+            else Pave(First,Last,2.*Street.Half*WidthScale,Slope>.193);
             Landing(*this,B,Last,-W);
             const V Soffit=Z*.126;
             Retain(Trim,First-W-Soffit,Last-W-Soffit);
             Retain(Trim,Last+W-Soffit,First+W-Soffit);
-            if(OnLedge(Street))
+            if(UpperWalk(Street)) CliffWalk(*this,Street,Right,Wear);
+            else if(OnLedge(Street))
             {
                 WallRun(A+Right*1.55,B+Right*1.55,true);
                 for(int I=0;I<4;++I)
@@ -192,6 +351,12 @@ namespace Masonry
             if(Arms.Num()<2) continue;
             Arms.Sort([](const FApproach& A,const FApproach& B){return A.Angle<B.Angle;});
             const V Node=Pair.Key;
+            if(Node.Z>140. && Arms.Num()==2)
+            {
+                const V Wing=(Arms[0].Right-Arms[0].Left-Arms[1].Right+Arms[1].Left)*.25;
+                CutFlags(Trim,Node,Wing,Arms[0].Left,Arms[0].Right);
+                CutFlags(Trim,Node,-Wing,Arms[1].Left,Arms[1].Right);
+            }
             for(int I=0;I<Arms.Num();++I)
             {
                 const V L=Arms[I].Right,R=Arms[(I+1)%Arms.Num()].Left;

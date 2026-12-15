@@ -130,12 +130,11 @@ void FVale::StreetLife()
         Kit.Add(TEXT("WyndLeaves"),P-Y*1.41+Z*.009,8.,V(1.32));
         break;
     }
-    // A pair of handling points on each quay. The grade here is the raised
+    // Handling points on each quay. The grade here is the raised
     // causeway itself, not the ground beneath the quay wall.
     for(double Side:{-1.,1.})
     for(int I:{1,4,8})
     {
-        if(Side<0 && I==8)continue; // mill wheel
         auto Edge=[Side](double N)
         {
             return V(N,Survey::Channel(N)+Side*(Survey::Radius(N)+.75),10.12+(N+178.)*.042);

@@ -1,6 +1,6 @@
 """St Orra's. The west door faces +X. All six parts share its ground origin."""
 from contextlib import contextmanager
-from math import cos, pi, sin, sqrt
+from math import atan2, cos, pi, sin, sqrt
 from random import Random
 
 from Keep import Carving, circle, pointed
@@ -127,83 +127,159 @@ def pinnacle(m,x,y,z,h,w):
                                              (.298*h,.026*w)],TRIM,5)
 
 
+# Lantern tiers measured from the west-door sill. The long lower openings stay
+# nearly vertical before the stonework turns in towards the lead-covered cap.
+TIERS = ((45.,7.32),(65.,6.45),(82.,5.17),(96.,3.62),
+         (107.,2.26),(115.,1.20),(122.,.39))
+
+
+def light(m, tier):
+    """A splayed, pierced lancet in one face of the octagon."""
+    (low,r),(high,end)=TIERS[tier:tier+2]
+    rise=high-low
+    span=r*sin(pi/8)
+    # Each stone lies on the same tapered face, from the recessed soffit
+    # through the projecting hood. Leave air between the two sides of the tower.
+    def at(u,z,depth=0.):
+        k=1.+(end/r-1.)*z/rise
+        return (k*(r*cos(pi/8)+depth),k*u,z+low)
+    width=.73*span
+    head=1.82*width
+    spring=rise-head-.39*span
+    arch=[pointed(width,head,i/6) for i in range(7)]
+    edge=[(1.,0.),(1.,.36),(1.,.72),(1.,1.),(.68,1.),(.34,1.),(0.,1.)]
+    for s in (-1,1):
+        # A full spandrel closes the irregular gap above the archivolt.
+        rings=[]
+        for (u,h),(v,t) in zip(arch,edge):
+            inside=s*u,spring+h
+            outside=s*v*span,spring+t*(rise-spring)
+            rings.append([at(*inside,-.33*span),at(*inside),at(*outside),
+                          at(*outside,-.33*span)])
+        m.loft(rings,STONE)
+        m.loft([[at(s*y,z,d) for y,d in ((width,0.),(span,0.),
+                (span,-.33*span),(width,-.33*span))] for z in (0.,spring)],STONE)
+    rib=[at(x,spring+z) for x,z in arch]
+    m.tube(rib+[(x,-y,z) for x,y,z in rib[-2::-1]],.1*span,GREY,6)
+    for z,d in ((rise-.23*span,.14*span),(rise,.04*span)):
+        m.loft([[at(s*span,z+dz,dx) for dz,dx in
+                ((0.,-.44*span),(0.,d),(.081*span,d),(.132*span,-.21*span))]
+                for s in (-1,1)],GREY)
+    # Paired lights below a quatrefoil. Upper openings are intentionally
+    # simpler to keep a legible silhouette from the market bridge.
+    if tier<3:
+        m.tube([at(0.,z) for z in (0.,spring-.31,spring)],
+               [.079*span,.056*span,.09*span],GREY,6,axis=(0,1,0))
+        for s in (-1,1):
+            curve=[pointed(width*.5,width*.73,j/4) for j in range(5)]
+            m.tube([at(s*(u+.5*width),spring+z) for u,z in
+                    curve+[(-v,t) for v,t in curve[-2::-1]]],.059*span,GREY,5)
+        m.rosette(*at(0.,spring+1.026*width),.356*width,4,TRIM,.193,16)
+
+
 def needle(m):
-    """True open-work octagonal belfry and taper. No solid cone behind the ribs."""
-    start,base,top = 45.,61.,122.
-    r = 6.84
-    # The eight piers are the load path. Rounded rolls follow the leading edges.
-    m.turn(0,0,start-.65,[(0,8.09),(.81,8.1),(1.1,8.15),(1.34,7.62)],STONE,8)
+    """Compound shafts, open lanterns and stepped ranks of crocketed pinnacles."""
+    m.turn(0,0,44.38,[(0,8.09),(.81,8.1),(1.1,8.15),(1.34,7.62)],STONE,8)
     for angle in circle(8):
         with place(m,0,0,angle=angle):
-            m.turn(r,0,start,[(0,1.18),(.61,1.28),(1.2,.98),(9.,.77),(9.41,.91),
-                               (9.77,.82),(15.,.75),(15.97,.93)],STONE,10,.136)
-            m.turn(r+.68,0,start,[(0,.38),(14.,.21),(16.,.277)],TRIM,7)
-            pinnacle(m,r+.97,0,start+5.21,14.24,.61)
+            for tier in range(len(TIERS)-2):
+                light(m,tier)
         with place(m,0,0,angle=angle+pi/8):
-            x=r*cos(pi/8)
-            hood(m,x,2.64,5.66,54.84,.44,STONE)
-            hood(m,x+.33,2.64,5.45,54.84,.138,TRIM)
-            m.turn(x,0,start,[(0,.34),(1,.284),(9.,.16),(9.55,.22)],GREY,7)
+            # Buttressed corners rise out of the lantern. The moulding
+            # continues up the arris between the setbacks in the pier.
+            m.loft([[(r+x*r,y*r,z) for x,y in
+                     ((-.18,-.09),(.036,-.117),(.108,-.052),(.108,.052),
+                      (.036,.117),(-.18,.09))] for z,r in TIERS],BASE)
+            m.tube([(1.095*r,0.,z) for z,r in TIERS],
+                   [.046*r+.044 for z,r in TIERS],GREY,6,axis=(0,1,0))
+            for (z,r),(peak,end) in zip(TIERS,TIERS[1:]):
+                if z<96.:
+                    # Each canopy grows from the corner below. Its free
+                    # point stands clear of the retreating face above.
+                    w=.115*r
+                    m.turn(1.074*r,0,z,[(0.,w*1.19),(.52,w*1.36),
+                           (1.16,w),(peak-z-1.,w*.83)],STONE,8,.15)
+                    pinnacle(m,1.074*r,0,peak-4.,13.3*r/7.,w*.93)
+                else:
+                    # Restrict foliage to the crown, where it breaks the sky.
+                    count=round((peak-z)/2.05)
+                    for j in range(count):
+                        f=(j+.41)/count
+                        x=1.10*(r+(end-r)*f)
+                        h=z+(peak-z)*f
+                        w=.19+.108*x
+                        m.tube([(x+u*w,0,h+v*w) for u,v in
+                                ((0,0),(1.27,.46),(1.71,1.23),(1.47,1.66))],
+                               [.62*w,.43*w,.51*w,.131*w],GREY,5,axis=(0,1,0))
+    with place(m,0,0,angle=pi/8):
+        m.turn(0,0,114.87,[(0,1.21),(6.91,.391)],SLATE,8)
+    m.turn(0,0,120.47,[(0,.58),(.85,.571),(1.28,.715),(1.64,.419),
+                       (1.89,.22),(2.28,.172)],TRIM,8)
+    m.turn(0,0,122.48,[(0,.179),(3.39,.11),(3.53,.032)],IRON,8)
+    m.tube([(0,y,124.67) for y in (-1.48,-1.31,1.31,1.48)],
+           [.163,.101,.101,.163],IRON,6)
+
+
+def flyer(m, start, finish, drop):
+    """A raking arch, roll mouldings and a lead flashing between two piers."""
+    x,y,z=start
+    dx,dy,dz=(b-a for a,b in zip(start,finish))
+    with place(m,x,y,z,atan2(dy,dx)):
+        length=sqrt(dx*dx+dy*dy)
+        section=[]
+        for i in range(15):
+            a=i*pi/28
+            t=sin(a)
+            top=dz*t
+            section.append((length*t,top,top-1.19-drop*(1.-cos(a))))
+        m.loft([[(u,k,h) for k,h in ((-.65,v),(.65,v),(.65,w),(-.65,w))]
+                for u,v,w in section],STONE)
+        m.loft([[(u,k,v+h) for k,h in ((-.77,-.08),(-.77,.12),(-.52,.316),
+                 (.52,.316),(.77,.12),(.77,-.08))] for u,v,_ in (section[0],section[-1])],GREY)
+        for s in (-1,1):
+            m.tube([(u,.596*s,w) for u,v,w in section],.164,GREY,6,axis=(0,1,0))
+
+
+def corner_turrets(m):
+    # Continue each of the square tower's four corner piers in a cluster
+    # of outboard shafts, braced against the octagonal lantern.
+    for angle in circle(4):
+        with place(m,0,0,angle=angle+pi/4):
+            m.turn(12.17,0,6.1,[(0,.59),(1.56,.96),(21.56,.9),
+                   (22.03,1.12),(22.9,.95),(36.74,.784),(37.25,.941)],BASE,8,.09)
             for s in (-1,1):
-                with place(m,0,s*1.24):
-                    hood(m,x,1.24,2.92,54.3,.176,GREY,6)
-            m.rosette(x,0,58.079,1.172,4,TRIM,.174,24)
-
-    def radius(z):
-        return .32+(r-.32)*max(0.,(top-z)/(top-base))**1.14
-
-    # Each storey's tracery sits in an inclined plane between neighbouring ribs.
-    levels = [base,70.,78.,85.,91.5,97.5,103.,108.,112.5,116.75,top]
-    for i,z in enumerate(levels):
-        rr=radius(z)
-        m.tube([(rr*cos(a),rr*sin(a),z) for a in circle(8)],
-               .063*rr+.084,GREY,6,True,(0,0,1))
-        if i>=len(levels)-2:
-            continue
-        height=levels[i+1]-z
-        for angle in circle(8):
-            with place(m,0,0,z,angle+pi/8):
-                curve=[]
-                for j in range(7):
-                    y,rise=pointed(rr*sin(pi/8),.738*height,j/6)
-                    h=.262*height+rise
-                    width=radius(z+h)
-                    curve.append((width*cos(pi/8),y*width/rr,h))
-                m.tube(curve+[(x,-y,h) for x,y,h in curve[-2::-1]],.035*rr+.07,STONE,5)
-                if i<4:
-                    # A long central mullion split into two little curved shoulders.
-                    r1=rr*cos(pi/8)
-                    r2=radius(z+height*.418)*cos(pi/8)
-                    m.tube([(r1,0,0),(r2,0,height*.418)],.033*rr,GREY,5,axis=(0,1,0))
-                    for s in (-1,1):
-                        m.tube([(r2,s*rr*u,height*v) for u,v in
-                                ((0,.385),(.159,.666),(.229,.615),(.299,.328))],
-                               .028*rr,GREY,5)
-    for angle in circle(8):
-        with place(m,0,0,angle=angle):
-            m.turn(r,0,base-.88,[(0,.98),(.56,1.04),(1.23,.99),(2.49,.24)],GREY,8)
-            m.tube([(radius(z),0,z) for z in levels],
-                   [.093*radius(z)+.134 for z in levels],STONE,8,False,(0,1,0))
-            # Hooked stone foliage breaks the edge of the thin silhouette.
-            for j in range(28):
-                z=base+1.29+j*2.115
-                w=.24+.074*radius(z)
-                x=radius(z)+w*.51
-                m.tube([(x+u*w,0,z+v*w) for u,v in ((0,0),(1.39,.48),(1.92,1.16),
-                         (1.83,1.66))],[.58*w,.44*w,.48*w,.165*w],GREY,5,False,(0,1,0))
-    m.turn(0,0,119.9,[(0,.673),(1.98,.53),(2.21,.792),(2.56,.687),
-                      (2.75,.41),(3.26,.288),(3.91,.121)],TRIM,10)
-    m.turn(0,0,123.5,[(0,.17),(2.27,.091),(2.51,.036)],COPPER,8)
-    for a in (0.,pi/2):
-        with place(m,0,0,angle=a):
-            m.tube([(0,y,125.1) for y in (-.799,-.625,.625,.799)],
-                   [.139,.084,.084,.139],COPPER,6)
+                m.turn(12.73,.614*s,7.5,[(0,.267),(20.46,.231),(21.,.325),
+                       (21.44,.246),(35.5,.187),(38.6,.052)],GREY,6)
+            pinnacle(m,12.17,0,42.74,16.4,.91)
+            flyer(m,(6.21,0.,57.72),(12.1,0.,49.32),5.35)
 
 
 def spires(m):
+    # A pair of inclined flyers meets on the ridge behind the west gable.
+    m.turn(-5.25,0,41.78,[(0,1.46),(8.75,1.12),(9.71,1.36)],STONE,8)
+    pinnacle(m,-5.25,0,51.,10.7,.94)
     for s in (-1,1):
         with place(m,-8.,16.*s):
             needle(m)
+            corner_turrets(m)
+        flyer(m,(-5.25,s*9.6,62.8),(-5.25,0.,51.26),6.83)
+        # The outboard load path terminates on the existing second aisle
+        # buttress and the transept. No added footings in the churchyard.
+        for x,y,z,top,w in ((-27.,23.48,22.94,49.36,1.45),
+                            (-36.,23.48,22.94,44.31,1.30),
+                            (-45.47,23.48,31.94,39.12,1.21)):
+            m.turn(x,y*s,z,[(0,w),(top-z-.88,.81*w),(top-z,.91*w)],STONE,8,.083)
+            pinnacle(m,x,y*s,top-.74,11.7,w*.76)
+            for j in (-1,1):
+                m.turn(x,y*s+.91*w*j,z,[(0,.351),(top-z,.25)],GREY,6)
+        flyer(m,(-14.1,s*18.49,63.77),(-27.,s*23.48,49.23),14.)
+        flyer(m,(-27.,s*23.48,49.23),(-36.,s*23.48,44.28),8.57)
+        flyer(m,(-36.,s*23.48,44.28),(-45.47,s*23.48,38.82),6.81)
+        with place(m,-36.,s*23.48,32.):
+            for dx in (-4.5,4.5):
+                with place(m,dx,0.,angle=pi/2):
+                    hood(m,0.,4.5,6.1,-1.51,.45,STONE)
+        flyer(m,(-52.18,s*4.45,58.6),(-45.47,s*23.48,38.82),7.53)
 
 
 def crossing(m):

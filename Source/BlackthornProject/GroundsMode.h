@@ -26,6 +26,8 @@ private:
     float Mist = 0.f;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> SkyMaterial;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> GlassMaterial;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> MistMaterial;
+    UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> Lanterns;
     UPROPERTY() TObjectPtr<class UDirectionalLightComponent> Sun;
     UPROPERTY() TObjectPtr<class UExponentialHeightFogComponent> Haze;
     UPROPERTY() TObjectPtr<class USkyLightComponent> SkyLight;

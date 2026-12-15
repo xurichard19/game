@@ -36,14 +36,9 @@ AWalker::AWalker()
     View->SetRelativeLocation(FVector(0,0,77));
     View->bUsePawnControlRotation = true;
     View->FieldOfView = 77;
-    // Hold focus on the approaching steps, letting distant lanterns bloom softly.
-    auto& Lens=View->PostProcessSettings;
-    Lens.bOverride_DepthOfFieldFocalDistance=true;
-    Lens.DepthOfFieldFocalDistance=620.f;
-    Lens.bOverride_DepthOfFieldFstop=true;
-    Lens.DepthOfFieldFstop=1.72f;
-    Lens.bOverride_DepthOfFieldSensorWidth=true;
-    Lens.DepthOfFieldSensorWidth=36.f;
+    // Resolve the distant tracery and near paving in the same view.
+    View->PostProcessSettings.bOverride_DepthOfFieldFocalDistance=true;
+    View->PostProcessSettings.DepthOfFieldFocalDistance=0.f;
     GetCharacterMovement()->MaxWalkSpeed = Roam::FControls{}.Pace(false);
     GetCharacterMovement()->MaxAcceleration = 3200;
     GetCharacterMovement()->BrakingDecelerationWalking = 3400;
@@ -63,7 +58,6 @@ void AWalker::BeginPlay()
         View->bOverrideAspectRatioAxisConstraint=true;
         View->AspectRatioAxisConstraint=EAspectRatioAxisConstraint::AspectRatio_MaintainXFOV;
         View->FieldOfView=41.f;
-        View->PostProcessSettings.DepthOfFieldSensorWidth=19.f;
     }
     Wave=MakeShared<FRiverWake>();
     if (!GetWorld()->AllowAudioPlayback()) return;
@@ -96,10 +90,6 @@ void AWalker::Tick(float Dt)
         const float Dip=LandingDrop*FMath::Sin(UE_PI*T)*FMath::Square(1.f-T)*2.55f;
         View->SetRelativeLocation(FVector(0,0,77.-Dip));
     }
-    const double Altitude=GetActorLocation().Z*.01;
-    View->PostProcessBlendWeight=Survey::Fade(90.,165.,Altitude);
-    View->PostProcessSettings.DepthOfFieldFocalDistance=3600.f;
-    View->PostProcessSettings.DepthOfFieldFstop=5.6f;
     const auto* PC=Cast<ARoamController>(GetController());
     const int32 Rain=PC ? PC->Controls().Rain : 0;
     UpdateRiver(Dt,Rain);
@@ -108,8 +98,6 @@ void AWalker::Tick(float Dt)
     RainVolume=FMath::FInterpTo(RainVolume,RainNoise,Dt,4.f);
     if (!Wind) return;
     // Filtered wind and short gravel/stone transients. No music or external sound packs.
-    const auto P = GetActorLocation()*.01;
-    const bool bStone = Survey::Court(P.X,P.Y) || Survey::OnBridge(P.X,P.Y) || Survey::RoadDistance(P.X,P.Y)<0.;
     // Keep rapid footfalls out of the dry mix when entering the river.
     const bool Wet=InWater();
     if(Wet) { StepFraction=0.; Impact=0.f; }
@@ -121,16 +109,22 @@ void AWalker::Tick(float Dt)
         if (StepFraction >= 1.) { StepFraction = FMath::Frac(StepFraction); Impact = 1; }
     }
     if (Wind->GetAvailableAudioByteCount()>1920) return;
+    const auto P = GetActorLocation()*.01;
+    const bool bStone = Impact>.0001f && (Survey::Court(P.X,P.Y) || Survey::OnBridge(P.X,P.Y) || Survey::RoadDistance(P.X,P.Y)<0.);
+    // Linear interpolation is sufficient for the two sub-hertz wind envelopes.
     int16 Samples[960];
+    auto GustAt=[](double T){return .68f+.16f*FMath::Sin(T*.86)+.13f*FMath::Sin(T*1.59);};
+    float Gust=GustAt(AudioTime);
+    const float Ramp=(GustAt(AudioTime+UE_ARRAY_COUNT(Samples)/24000.)-Gust)/UE_ARRAY_COUNT(Samples);
     for (int16& Sample : Samples)
     {
         const float Noise=Breeze.FRandRange(-1.f,1.f);
         High+=.26f*(Noise-High);
         Low+=.023f*(High-Low);
-        float Gust = .68f+.16f*FMath::Sin(AudioTime*.86)+.13f*FMath::Sin(AudioTime*1.59);
+        Gust+=Ramp;
         float Air = (Low*.68f+High*.031f)*Gust;
         Air+=RainVolume*(High-Low+.18f*Noise)*(.88f+.12f*Gust);
-        float Foot = Impact*((bStone?.11f:.22f)*High+.14f*FMath::Sin(AudioTime*(bStone?679.:420.))*Impact);
+        float Foot = Impact>.0001f ? Impact*((bStone?.11f:.22f)*High+.14f*FMath::Sin(AudioTime*(bStone?679.:420.))*Impact) : 0.f;
         // Turbulent air in the water gives a short bright splash followed
         // by a slower low gurgle. The river itself fades with bank distance.
         Rush+=.106f*(Noise-Rush);
@@ -182,7 +176,8 @@ void ARoamController::LoadControls()
 void ARoamController::SetLighting(bool bNight)
 {
     Preferences.bNight = bNight;
-    if (auto* Mode = GetWorld()->GetAuthGameMode<AGroundsMode>()) Mode->SetNight(bNight);
+    if (auto* Mode = GetWorld()->GetAuthGameMode<AGroundsMode>(); Mode && Mode->IsNight()!=bNight)
+        Mode->SetNight(bNight);
 }
 
 void ARoamController::SaveControls() const
@@ -507,7 +502,7 @@ void ARoamController::Inspect()
         }
         TArray<FString> Words;
         Stops[Next].ParseIntoArrayWS(Words);
-        if(Words.Num()!=6)
+        if(Words.Num()!=6 && Words.Num()!=7)
         {
             UE_LOG(LogTemp,Warning,TEXT("VALE_AUDIT FAIL row %d"),Next+1);
             ++Next; return;
@@ -518,7 +513,9 @@ void ARoamController::Inspect()
             const double X=FCString::Atod(*Words[1]),Y=FCString::Atod(*Words[2]);
             const FRotator Face(FCString::Atod(*Words[4]),FCString::Atod(*Words[3]),0.);
             FHitResult Hit;
-            const FVector P(X*100.,Y*100.,Survey::Elevation(X,Y)*100.);
+            // Some stair flights stand well above the hillside.
+            const double Z=Words.Num()==7 ? FCString::Atod(*Words[6]) : Survey::Elevation(X,Y);
+            const FVector P(X*100.,Y*100.,Z*100.);
             FCollisionQueryParams Q(SCENE_QUERY_STAT(ReviewFloor),false,GetPawn());
             if(!GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,165),P-FVector(0,0,800),ECC_Pawn,Q)
                 || !FinishTravel(Hit.ImpactPoint+FVector(0,0,102),Face))
@@ -536,6 +533,39 @@ void ARoamController::Inspect()
         }
         return;
     }
+    // Reproducible eye-level walkthrough for reviewing the four concept views.
+    // Capture follows the ordinary movement component, with the HUD hidden.
+    static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("ValeFilm"));
+    if(Film)
+    {
+        constexpr int Hold=36,Duration=210;
+        const int I=(Frame-1)/(Hold+Duration),T=(Frame-1)%(Hold+Duration);
+        static constexpr ELandmark Places[]={ELandmark::Grounds,ELandmark::Wynd,
+            ELandmark::Crown,ELandmark::Overlook};
+        static FRotator Start;
+        if(I>=UE_ARRAY_COUNT(Places)){FPlatformMisc::RequestExit(false);return;}
+        if(T==0)
+        {
+            bMinimap=false;
+            SetLighting(I==2);
+            if(!JumpToLandmark(Places[I]))
+            {
+                UE_LOG(LogTemp,Error,TEXT("VALE_LANDING film blocked"));
+                FPlatformMisc::RequestExit(false);return;
+            }
+            Start=GetControlRotation();
+        }
+        if(T<Hold) return;
+        const double U=Survey::Fade(Hold,Hold+Duration-1,T);
+        constexpr double Heading[]={90.,4.4,180.,95.4};
+        constexpr double Turn[]={9.,2.,-5.,13.};
+        SetControlRotation(Start+FRotator((I==1?4.:1.)*(U-.5),Turn[I]*(U-.5),0.));
+        GetPawn()->AddMovementInput(FRotator(0,Heading[I],0).Vector(),I==0?.10f:.32f);
+        if(T%2==0)
+            FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Pass%03d.png"),
+                (I*Duration+T-Hold)/2),false,false);
+        return;
+    }
     static const bool Study=FParse::Param(FCommandLine::Get(),TEXT("ValeStudy"));
     static const bool Bench=FParse::Param(FCommandLine::Get(),TEXT("ValeBench"));
     if(Bench)
@@ -544,7 +574,8 @@ void ARoamController::Inspect()
         static const FPan Pans[]={
             {ELandmark::Wynd,TEXT("HighWynd"),6.},
             {ELandmark::Grounds,TEXT("MarketBridge"),11.},
-            {ELandmark::Crown,TEXT("Crown"),-17.}
+            {ELandmark::Crown,TEXT("Crown"),-17.},
+            {ELandmark::Overlook,TEXT("Ledge"),3.5}
         };
         const int Shot=(Frame-1)/480,Local=1+(Frame-1)%480;
         if(Shot>=UE_ARRAY_COUNT(Pans)) return;
@@ -560,7 +591,7 @@ void ARoamController::Inspect()
                 FPlatformMisc::RequestExit(false);
                 return;
             }
-            SetLighting(Shot!=1);
+            SetLighting(Shot==0 || Shot==2);
         }
         if(Local>=120)
         {
@@ -615,7 +646,7 @@ void ARoamController::Inspect()
         {ELandmark::Arch,false,TEXT("ArchRoad"),{131.,69.},{23.,83.,0.}},
         {ELandmark::Overlook,true,TEXT("Gorge")},
         {ELandmark::Forest,true,TEXT("Pines")},
-        {ELandmark::Crown,true,TEXT("Descent"),{280.,-115.},{-18.,173.,0.}},
+        {ELandmark::Crown,true,TEXT("Descent"),{289.,-114.55},{-22.,166.,0.}},
         {ELandmark::Wynd,false,TEXT("Gallery"),{-66.,-191.6},{17.,5.,0.}},
         {ELandmark::Crown,true,TEXT("WestRidge"),{206.,-250.},{-4.,-147.,0.}},
         {ELandmark::Crown,false,TEXT("WestHills"),{206.,-250.},{-4.,-147.,0.}},
@@ -634,7 +665,8 @@ void ARoamController::Inspect()
     };
     if(Frame==2){ bMinimap=false; SetLighting(false); }
     const int32 Delay=Study?29:42;
-    const int32 Base=61+UE_ARRAY_COUNT(Views)*Delay;
+    static const bool Concepts=FParse::Param(FCommandLine::Get(),TEXT("ValeConcepts"));
+    const int32 Base=61+(Concepts?8:UE_ARRAY_COUNT(Views))*Delay;
     if(Frame==54)
     {
         bVisitsCheck=GetPawn()->GetActorLocation().Equals(Survey::MarketSpawn(),34.) &&
@@ -667,6 +699,7 @@ void ARoamController::Inspect()
     }
     if(Frame==Base)
     {
+        if(Concepts){FPlatformMisc::RequestExit(false);return;}
         SetLighting(false);
         bMinimap=true;
         JumpToLandmark(ELandmark::Grounds);

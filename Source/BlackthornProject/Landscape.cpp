@@ -10,7 +10,9 @@ double Survey::Canopy(FVector P)
     const double A=P.X,B=P.Y;
     const double Ward=FMath::Max(FMath::Abs(A-228.)-102.,FMath::Abs(B+163.)-102.);
     const double Town=FMath::Max(FMath::Abs(A+37.)-228.,FMath::Abs(B-2.)-267.);
-    const double LedgeGap=FMath::Max(FMath::Abs(A-205.)-31.,FMath::Abs(B-99.)-46.);
+    // Keep the outer edge bare on both sides of the gorge. The crest
+    // must read against the sky when viewed from below the rock shelf.
+    const double LedgeGap=FMath::Max(FMath::Abs(A-213.)-39.,FMath::Abs(B-49.)-96.);
     const double Fringe=FMath::Min3(Ward,Town,LedgeGap);
     if(Fringe<=0.) return 0.;
     auto Bell=[&](double U,double W,double Depth,double Width)
@@ -753,8 +755,8 @@ namespace Masonry
                 for(int I=0;I<122;++I)
                 {
                     V P(Bracken.Range(55.,215.),Bracken.Range(87.,253.),0.);
-                    if(!Site.Clear(P,2.8) || P.X<89. || (P.X<163. && P.Y<181.) ||
-                        (P.X<170. && P.Y<237.) || P.X>206.) continue;
+                    if(!Site.Clear(P,2.8) || P.X<89. || (P.X<170. && P.Y<237.) ||
+                        P.X>206. || P.Y<167.) continue;
                     V Up;
                     P.Z=FloorAt(P.X,P.Y,&Up)-.22;
                     if(Up.Z<.83)continue;

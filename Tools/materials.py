@@ -82,7 +82,13 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
     else:
         mat = ue.AssetToolsHelpers.get_asset_tools().create_asset(
             name, "/Game/Materials", ue.Material, ue.MaterialFactoryNew())
-    mat.set_editor_property("two_sided", True)
+    mat.set_editor_property("two_sided", name != "M_Haar")
+    if name == "M_Haar":
+        # Render the inside of each bank once. The shader clips its ray at opaque depth.
+        mat.set_editor_property("blend_mode", ue.BlendMode.BLEND_TRANSLUCENT)
+        mat.set_editor_property("disable_depth_test", True)
+        mat.set_editor_property("use_translucency_vertex_fog", False)
+        mat.set_editor_property("translucency_pass", ue.MaterialTranslucencyPass.MTP_BEFORE_DOF)
     if unlit:
         mat.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_UNLIT)
     elif name == "M_Leaves" or masked:
@@ -137,6 +143,15 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
     ue.log("BLACKTHORN_MATERIAL " + path)
 
 
+images["Cloud"] = ue.load_asset("/Engine/EngineSky/VolumetricClouds/T_VolumeNoiseShape64")
+scans["Cloud"] = ("T_VolumeNoiseShape64", True)
+build("M_Haar", {"TimeSec": ue.MaterialExpressionTime, "Observer":ue.MaterialExpressionCameraPositionWS,
+                 "Pos":ue.MaterialExpressionWorldPosition,"Hub":ue.MaterialExpressionObjectPositionWS,
+                 "Range":ue.MaterialExpressionTextureCoordinate,"Paint":ue.MaterialExpressionVertexColor,
+                 "Depth":ue.MaterialExpressionSceneDepth, "Surface":ue.MaterialExpressionPixelDepth,
+                 "Moonlight":ue.MaterialExpressionScalarParameter,"Cloud":ue.MaterialExpressionTextureObject},
+      [("Density", kind.CMOT_FLOAT1,mp.MP_OPACITY)], unlit=True)
+del scans["Cloud"]
 build("M_Sky", {"TimeSec": ue.MaterialExpressionTime, "Eye": ue.MaterialExpressionCameraVectorWS,
                 "Observer": ue.MaterialExpressionCameraPositionWS,
                 "Storm": ue.MaterialExpressionTextureObject,

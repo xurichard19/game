@@ -60,6 +60,121 @@ namespace Masonry
             Vale.Blockers.Round(P-Z*Socket,Radius,Socket+9.*Scale.Z,Stone,Wall,32);
         }
 
+        void Buttress(FVale& Vale,V P);
+
+        // The descending curtain is several storeys high. A broad core
+        // supports the slender dressed coping and its pairs of half-rounds.
+        void CurtainBay(FVale& Vale,V A,V B)
+        {
+            const V Along=(B-A)*.5,Side=(Z^Along).GetSafeNormal(),Mid=(A+B)*.5;
+            double Depth=2.;
+            for(int I=0;I<=16;++I)
+            for(double Edge:{-.87,.87})
+            {
+                const V P=FMath::Lerp(A,B,I/16.)+Side*Edge;
+                Depth=FMath::Max(Depth,P.Z-Understory::FloorAt(P.X,P.Y)+2.);
+            }
+            Vale.WallRun(A,B,true);
+            Vale.Trim.Block(Mid-Z*Depth,Along,Side*.81,Depth-.62,Stone,13);
+            Vale.Trim.Block(Mid-Z*.64,Along,Side*.91,.19,Masonry::Trim,32);
+            Vale.Blockers.Block(Mid-Z*Depth,Along,Side*.88,Depth-.45,Stone);
+            for(double T:{.33,.67})
+            {
+                const V P=FMath::Lerp(A,B,T);
+                Buttress(Vale,P+Side*.78);
+                Vale.Kit.Add(TEXT("WyndIvy"),P-Side*.90-Z*.42,(-Side).Rotation().Yaw,V(1.1,1.61,2.53));
+            }
+        }
+
+        // Nineteen reusable flights share one walking plane. The capstones
+        // on the open side and iron on the sheer side have separate crests.
+        void CrownStair(FVale& Vale)
+        {
+            const V Foot(201.,-115.,130.),Top(294.,-115.,Survey::CrownHeight);
+            const V D=Top-Foot,Middle=Foot+D*.5,Edge=Y*1.42;
+            Vale.Pave({199,-120,130.052},{199,-113,130.052},4.);
+            Vale.Floor.Quad(Foot-Edge,Top-Edge,Top+Edge,Foot+Edge,Stone);
+            Vale.Blockers.Block(Middle+Edge-Z*.41,D*.5,Y*.24,1.25,Stone);
+            Vale.Blockers.Block(Middle-Edge-Z*.41,D*.5,Y*.24,.85,Stone);
+            Vale.Blockers.Block(Middle-Y*1.35+Z*.44,D*.5,Y*.041,.59,Iron);
+            const FName Runs[]={TEXT("ValeCrownA"),TEXT("ValeCrownB"),TEXT("ValeCrownC")};
+            FRandomStream Joint(3617);
+            for(int I=0;I<19;++I)
+            {
+                Vale.Kit.Add(Runs[(I+I/3+I/8)%3],Foot+D*(I/19.));
+                // Roots sit in the sheltered corner of a specific tread.
+                for(int Hand:{-1,1})
+                {
+                    const int K=I*16+Joint.RandRange(1,14);
+                    const V Root=Foot+D*((K+.5)/304.)+Y*(1.13*Hand);
+                    const double Size=Joint.FRandRange(.37f,.75f);
+                    if(K%3!=0)
+                        Vale.Kit.Add(K%2?TEXT("FernA"):TEXT("WyndTuft"),Root-Z*.061,K*117.,V(Size));
+                    if(Hand<0)
+                        Vale.Kit.Add(K%2?TEXT("MossRockA"):TEXT("MossRockD"),Root-Y*.31-Z*.22,
+                            I*87.,V(.43,.33,.49));
+                    else if(I%3!=0)
+                        Vale.Kit.Add(TEXT("WyndIvy"),Root+V(0.,.519,.82),90.,V(.94,1.34,.96+.42*(I%4)));
+                }
+            }
+            // The tail of the stair is cut into the rock. The low end of the
+            // outcrop breaks into short spalls before the first watchtower.
+            const FName Outcrops[]={TEXT("ValeCragA"),TEXT("ValeCragB"),TEXT("ValeCragC")};
+            for(int I=0;I<=10;++I)
+            {
+                const V P=Foot+D*(.1*I);
+                Vale.Kit.Add(Outcrops[(I+1)%3],P-Y*7.-Z*19.,90.,V(1.18,1.14,1.96));
+                if(I<4) continue;
+                Vale.Kit.Slope(Outcrops[I%3],P+Y*1.55-Z*(26.1+I*.53),
+                    FRotator(-6.+I,82.+(I%3)*7.,I%2?8.:-12.),V(1.45,1.13,1.61+.042*I));
+                const bool Crest=I>=9;
+                Vale.Kit.Slope(Outcrops[(I+2)%3],P-Y*6.55-Z*(Crest?2.48:8.25),
+                    FRotator(0.,90.,I%2?13.:27.),V(1.25,1.15,Crest?1.58+.18*(I%3):.78));
+            }
+            // Local +X points east. A fixed yaw bounds the projection over
+            // the rail. Break the bank at the tower to expose its cap and
+            // watch-room above the descending steps.
+            for(int I=0;I<4;++I)
+            {
+                const V P=Foot+D*(.885+I*.041);
+                const double Reach=Joint.FRandRange(.34f,.67f);
+                const double Width=Joint.FRandRange(.43f,.74f);
+                Vale.Kit.Slope(Outcrops[I%3],P-Y*(1.27+4.*Reach)+Z*((I+2)%3-.5),
+                    FRotator(0.,90.,Joint.FRandRange(-12.f,34.f)),V(Reach,Width,.68+.11*I));
+            }
+            // Both abutments terminate on natural ground, including the
+            // deep outer face below the last three pitches and terrace.
+            double Base=127.;
+            for(int I=0;I<=103;++I)
+            for(double Side:{-1.64,1.64})
+                Base=FMath::Min(Base,Understory::FloorAt(Foot.X+I,Foot.Y+Side)-.8);
+            const double Depth=Top.Z-Base;
+            Vale.Trim.Block(Middle-Z*Depth,D*.5,Y*1.61,Depth-.43,Stone,13);
+            Vale.Blockers.Block(Middle-Z*Depth,D*.5,Y*1.61,Depth-.38,Stone);
+            const V End=Top+X*10.;
+            Vale.Pave(Top,End,2.84);
+            Vale.WallRun(Top+Edge,End+Edge,true);
+            Vale.WallRun(Top-Edge,End-Edge,true);
+            // The ledge path leaves the terrace at its open north end.
+            Vale.Trim.Box(Top+X*5.-Z*Depth,10.,2.84,Depth-.086,Stone,13);
+            // Stagger the ward towers across the spur. Each lower turret
+            // steps clear of its neighbour when seen from the summit.
+            WatchTower(Vale,{249.,-120.4,160.},9.,V(.91,.91,.88));
+            const V Gate(229.,-108.4,145.4);
+            WatchTower(Vale,Gate,-38.,V(.91,.91,.92));
+            // The lower curtain steps east from the gate. Turn some of the
+            // inhabited windows towards the river rather than the stair.
+            Vale.WallRun({229.,-113.54,144.52},Gate-Z*.88,true);
+            const V Drop(18.,-16.8,17.);
+            const double Facing[]={-16.,89.,-2.};
+            for(int I=0;I<3;++I)
+            {
+                const V P=V(216.,-92.5,133.)-Drop*I;
+                WatchTower(Vale,P,Facing[I],V(.95-.035*I));
+                CurtainBay(Vale,P,I?P+Drop:Gate);
+            }
+        }
+
         // Half-round buttresses break the long exposed courses in the
         // outer ward. A weathered bevel carries the coping at each turn.
         void Buttress(FVale& Vale,V P)
@@ -269,7 +384,7 @@ namespace Masonry
                 }
             }
         }
-        const V Mill(-88.,2.35,Survey::Water(-88.)-.32);
+        const V Mill(-139.9,-3.62,Survey::Water(-139.9)-.32);
         Kit.Add(TEXT("ValeMill"),Mill,128.);
         const V F=FRotator(0.,128.,0.).Vector(),R=Z^F;
         Blockers.Block(Mill-F*5.-Z*3.,F*5.,R*7.,23.,Stone);
@@ -384,59 +499,7 @@ namespace Masonry
             }
             else Kit.Add(I%2?TEXT("FernC"):TEXT("FernB"),Base-Z*.085,I*73.,V(Scree.FRandRange(.85f,1.55f)));
         }
-        // Crown stair wraps the east side. The massive retaining wall keys
-        // into the rock. A separate continuous ramp carries the collision.
-        const V Foot(201.,-115.,130.),Top(294.,-115.,179.);
-        Pave({199,-120,130.052},{199,-113,130.052},4.);
-        Pave(Foot,Top,4.24,true,true);
-        // Seat each forged foot normal to the pitching coping. Both runs
-        // stop before the landing, leaving the full width for the turn.
-        const V Flight=Top-Foot;
-        const FRotator RailAngle=Flight.Rotation();
-        const V Plinth=RailAngle.RotateVector(Z*.912);
-        for(double Side:{-1.,1.})
-        {
-            const V Offset=Y*Side*2.12;
-            Handrail(*this,Foot+Offset,Top+Offset,.56);
-            for(int I=0;I<7;++I)
-            {
-                const V Joint=Foot+Y*(Side*2.385)+Plinth+Flight*((I+.48-.17*Side)/7.);
-                Kit.Slope(TEXT("WyndIvy"),Joint,FRotator(0.,90.*Side,RailAngle.Pitch*Side),
-                    V(.94,1.41,1.57+.31*(I%4)));
-            }
-        }
-        Pave(Top,{304.,-115.,179.},4.24);
-        WallRun(Top+Y*2.12,{304.,-112.88,179.},true);
-        WallRun(Top-Y*2.12,{304.,-117.12,179.},true);
-        WallRun({304.,-117.12,179.},{304.,-112.88,179.},true);
-        // The parapets now meet the rock below. A bed beneath the look-out
-        // carries its floor even after the individual flags cull at distance.
-        Trim.Box({299.,-115.,178.57},10.,4.24,.365,Stone,13);
-        for(int I=0;I<4;++I)
-        {
-            const V P=Foot+(Top-Foot)*(.13+I*.205)-Y*6.58-Z*5.3;
-            WatchTower(*this,P,0.,V(1.,1.,1.+.025*I));
-            Kit.Add(TEXT("WyndLantern"),P+Y*4.46+Z*6.24,0.,V(1.12));
-            Lights.Add(P+Y*5.+Z*6.6);
-            Blockers.Box(P+Y*4.46+Z*6.24,.24,.24,.6,Iron);
-        }
-        for(int I=0;I<=10;++I)
-        {
-            V P=Foot+(Top-Foot)*(I*.10);
-            P.Z-=19.;
-            Kit.Add(I%2?TEXT("ValeCragB"):TEXT("ValeCragC"),P-Y*7.,90.,V(1.18,1.14,1.96));
-            // Offset shelves below the exposed east face soften its long
-            // straight foundation without intruding onto the stairs.
-            if(I>=4)
-                Kit.Slope(I%3?TEXT("ValeCragA"):TEXT("ValeCragC"),P+Y*1.55-Z*(7.1+I*.53),
-                    FRotator(-6.+I,82.+(I%3)*7.,I%2?8.:-12.),V(1.45,1.13,1.61+.042*I));
-        }
-        for(int I=0;I<4;++I)
-        {
-            const V P(204.-I*15.,-86.+I*8.8,121.-I*13.);
-            WatchTower(*this,P,0.,V(.95-.035*I));
-            if(I) WallRun(P,P+V(15.,-8.8,13.),true);
-        }
+        CrownStair(*this);
 
         Processional(*this);
         const V Door(123.,139.,82.);

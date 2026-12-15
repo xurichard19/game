@@ -79,12 +79,17 @@ turn+=boulder*float2(.68*sin(2.8*p.y+1.7*t),.51*cos(3.8*p.x+2.1*t+lee.x));
 float3 swell=flow.band(p*.235+turn*.14+t*float2(.246,.021),float2(.852,.524),.87);
 float2 warp=turn*.22+.18*swell.yz;
 float3 chop=flow.band(p*.91+warp+t*float2(.702,-.103),float2(.79,-.613),.74);
-float3 riffle=flow.band(p*3.31+chop.yz*.19+turn+t*float2(2.11,.34),float2(.621,.784),.64);
-float3 glint=flow.band(p*11.32+warp+t*float2(4.17,-.93),float2(.971,-.239),.59);
-float2 slope=.071*visible.x*swell.yz+.078*visible.y*chop.yz
+// Stop sampling finer waves once the pixel footprint erases them.
+float3 riffle=float3(.5,0.,0.), glint=riffle;
+[branch] if (visible.z>0.)
+    riffle=flow.band(p*3.31+chop.yz*.19+turn+t*float2(2.11,.34),float2(.621,.784),.64);
+[branch] if (visible.w>0.)
+    glint=flow.band(p*11.32+warp+t*float2(4.17,-.93),float2(.971,-.239),.59);
+float2 slope=.055*visible.x*swell.yz+.057*visible.y*chop.yz
             +.068*visible.z*riffle.yz+.045*visible.w*glint.yz;
 float eddy=saturate(.5+(swell.x-.5)*visible.x+.51*(chop.x-.5)*visible.y);
-float fleck=flow.band(p*24.7+t*float2(5.4,.27),float2(.6,.8),.94).x;
+float fleck=.5;
+[branch] if (visible.w>0.) fleck=flow.band(p*24.7+t*float2(5.4,.27),float2(.6,.8),.94).x;
 float bubbles=saturate(.5+(riffle.x-.5)*visible.z+.47*(glint.x-.5)*visible.w);
 slope=slope*(.86+.34*eddy+.48*shallows)+.046*turn*visible.y;
 float froth=shallows*smoothstep(.51,.82,.51*eddy+.49*bubbles)*visible.y;
@@ -109,9 +114,9 @@ float grade=.011+.038*saturate(1.-upstream*upstream);
 SurfaceNormal=normalize(float3(-slope-float2(grade,0.),1.));
 // Water's normal-incidence reflectance is close to .02 in linear light.
 Reflectance=lerp(.255,.37,froth);
-SurfaceRoughness=.079+.038*eddy+.043*(1.-visible.z)+.029*bank+.29*froth+.069*RainStrength;
+SurfaceRoughness=.051+.037*eddy+.033*(1.-visible.z)+.029*bank+.29*froth+.069*RainStrength;
 Crevices=.48+.52*smoothstep(.015,.78,water);
-float3 body=lerp(float3(.006,.018,.023),float3(.021,.043,.046),bank);
+float3 body=lerp(float3(.004,.011,.014),float3(.021,.043,.046),bank);
 // In the shallow ford the streambed shows through between reflections.
 float ford=1.-smoothstep(9.,32.,abs(p.x+328.));
 if(ford>0.) {

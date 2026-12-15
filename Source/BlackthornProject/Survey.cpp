@@ -88,6 +88,12 @@ namespace Survey
         // Processional steps climb back to the west porch from the
         // sheltered side of the bridge road, framing the rose window.
         Lane(Close, {{568,370,78},{571,384,76},{580,388,75.45},{601,380,80.5},{608,377,81}});
+        // Leave the Crown terrace to the north. Across the saddle, take
+        // the right fork to pass beneath the overhang facing St Orra's.
+        Lane(Ledge, {{385,196,179},{385,181,179},{401,165,172},{431,173,165},
+                     {447,206,158},{475,239,152},{492,252,151},{506,255,151},
+                     {527,257,152},{537,253,153},{540,246,154},{538,231,152},
+                     {522,215,149},{508,191,151},{474,164,157},{449,157,161},{431,173,165}});
         return Plan;
     }
 
@@ -227,6 +233,30 @@ namespace Survey
                         const double CliffEdge=81.-.089*(X-177.)-Y;
                         H=FMath::Lerp(H,FMath::Min(H,Flow+13.+.6*R),Fade(2.,13.,CliffEdge)*
                             Fade(137.,169.,X)*(1.-Fade(219.,252.,X)));
+                        // Leave the river open under the western bluff. Only the
+                        // rim is levelled to the path below, the summit stays rough.
+                        if (X>172 && X<397 && Y>-122 && Y<Mid && R>4.)
+                        {
+                            const double Warp=Noise(X,Y,16.)*4.+Noise(X,Y,5.)*1.65;
+                            const double Foot=Fade(172.,230.,X)*Fade(-122.,-74.,Y)
+                                            *(1.-Fade(337.,397.,X))*Fade(4.,22.,R);
+                            // A hanging valley opens below the Crown stair.
+                            // The escarpment curls back north from St Orra's.
+                            const double Bend=FMath::Max(0.,-1.08*Y);
+                            const double Cliff=Fade(183.,251.,X-Bend+Warp*1.7);
+                            const double Ridge=147.+Warp*2.9+27.*Noise(X,Y,36.)+15.*Fade(265.,345.,X);
+                            // Two spurs break the long skyline seen upriver. A
+                            // narrower rib supports the needle beside the ledge.
+                            const double Crown=FMath::Square((X-277.)/46.)+FMath::Square((Y+13.-Warp)/37.);
+                            const double Rib=FMath::Square((X-225.)/26.)+FMath::Square((Y-9.+.28*(X-228.)+Warp)/15.);
+                            const double Fell=FMath::Lerp(Flow+21.+R*.47,Ridge,Cliff);
+                            const double Tor=FMath::Max(Fell,154.+Warp*2.+(1.-Fade(.04,1.,Crown))*33.);
+                            H=FMath::Lerp(H,FMath::Lerp(Fell,Tor,1.-Fade(.12,1.,FMath::Min(Crown,Rib))),Foot);
+                            // The river has eaten into the outside of the
+                            // elbow, separating the spire from the footpath.
+                            const double GorgeLip=Fade(3.,20.,Y)*Fade(173.,217.,X)*(1.-Fade(239.,251.,X));
+                            H=FMath::Lerp(H,FMath::Min(H,Flow+16.+.69*R+Warp),GorgeLip);
+                        }
                         // Soften the abrupt end of the upper terraces above the mills.
                         const double Bank=Fade(18.,58.,R)*(1.-Fade(64.,117.,R));
                         H=FMath::Lerp(H,FMath::Min(H,Flow+26.+.30*R+7.*Noise(X,Y,25.)),
@@ -266,7 +296,14 @@ namespace Survey
                                 Shoulder=FMath::Lerp(Shoulder,FMath::Clamp(C.Clear+Lip-X,1.6,10.),
                                     Ward*Fade(195.,202.,X));
                             }
-                            H=FMath::Lerp(double(C.Level),H,Fade(.6,Shoulder,C.Clear));
+                            // The two-metre terrain triangles can span a steep
+                            // cut diagonally. Leave a recess under both kerbs.
+                            if(C.Level>140.f)
+                            {
+                                const double Rim=Fade(2.,9.,Y)*(1.-Fade(242.,246.,X));
+                                H=FMath::Lerp(double(C.Level)-.17,H,Fade(2.2-Rim*2.7,6.8-Rim*2.1,C.Clear));
+                            }
+                            else H=FMath::Lerp(double(C.Level),H,Fade(.6,Shoulder,C.Clear));
                         }
                         // Seat the ward's raised walk against the uphill side of
                         // the pack road. Leave a recess under the stone flight.

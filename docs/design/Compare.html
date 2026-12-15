@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Greywater Vale · From painting to play</title>
+<style>
+:root{color-scheme:dark;background:#101516;color:#f0ebdd;font:15px/1.5 "Segoe UI",sans-serif;--gold:#e1c184}
+body{max-width:1900px;margin:auto;padding:clamp(18px,3vw,60px)}
+header,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+small,figcaption{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+h1,h2{font:normal clamp(36px,4.2vw,70px)/1.2 Georgia,serif;margin:4px 0}
+h2{font-size:clamp(23px,2vw,35px);margin:1.1em 0 .45em}
+a{color:var(--gold);text-underline-offset:4px}
+nav{border-block:1px solid #384244;margin:20px 0;padding:12px 0;color:#bdc3bd}
+label{white-space:nowrap;cursor:pointer}input{accent-color:var(--gold);margin:0 .45em 0 0}
+div{display:flex;flex-wrap:wrap;gap:8px 22px}
+section{display:flex;gap:clamp(8px,1vw,20px)}
+figure{flex:1;min-width:0;margin:0}
+img{display:block;width:100%;height:auto;background:#191f20}
+figcaption{margin:8px 0 4px;letter-spacing:.12em}
+figure:last-child figcaption{color:#ebe9df}
+body:has(#art:checked) figure:nth-child(2),body:has(#past:checked) figure:first-child{display:none}
+@media(max-width:760px){section{flex-direction:column}figure{flex:auto}nav{font-size:14px}}
+</style>
+<header>
+  <h1><small style="display:block;font-family:Segoe UI,sans-serif">Blackthorn Project</small>Greywater Vale</h1>
+  <div><a href="../views/GreywaterWalk.mp4">Watch the walk · 0:14</a><a href="../views/ValeChart.jpg">In-game map</a></div>
+</header>
+<nav aria-label="Comparison">
+  <div>
+    <label><input type="radio" name="pair" checked>All three</label>
+    <label><input type="radio" name="pair" id="art">Concept and game</label>
+    <label><input type="radio" name="pair" id="past">Before and after</label>
+  </div>
+  <span>Select an image for full size. Camera positions vary between builds.</span>
+</nav>
+<h2>The Ledge</h2>
+<section aria-label="The Ledge">
+  <figure><a href="concepts/TheLedge.png"><img src="concepts/TheLedge.png" alt="The Ledge, concept art"></a><figcaption>Concept art</figcaption></figure>
+  <figure><a href="../views/BeforeLedge.jpg"><img src="../views/BeforeLedge.jpg" alt="The Ledge, previous build"></a><figcaption>Previous build</figcaption></figure>
+  <figure><a href="../views/ValeLedge.jpg"><img src="../views/ValeLedge.jpg" alt="The Ledge, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
+</section>
+<h2>High Wynd</h2>
+<section aria-label="High Wynd">
+  <figure><a href="concepts/HighWynd.png"><img src="concepts/HighWynd.png" alt="High Wynd, concept art"></a><figcaption>Concept art</figcaption></figure>
+  <figure><a href="../views/BeforeWynd.jpg"><img src="../views/BeforeWynd.jpg" alt="High Wynd, previous build"></a><figcaption>Previous build</figcaption></figure>
+  <figure><a href="../views/ValeWynd.jpg"><img src="../views/ValeWynd.jpg" alt="High Wynd, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
+</section>
+<h2>Crown Stair</h2>
+<section aria-label="Crown Stair">
+  <figure><a href="concepts/CrownStair.png"><img src="concepts/CrownStair.png" alt="Crown Stair, concept art"></a><figcaption>Concept art</figcaption></figure>
+  <figure><a href="../views/BeforeDescent.jpg"><img src="../views/BeforeDescent.jpg" alt="Crown Stair, previous build"></a><figcaption>Previous build</figcaption></figure>
+  <figure><a href="../views/ValeCrown.jpg"><img src="../views/ValeCrown.jpg" alt="Crown Stair, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
+</section>
+<h2>Market Bridge</h2>
+<section aria-label="Market Bridge">
+  <figure><a href="concepts/MarketBridge.png"><img src="concepts/MarketBridge.png" alt="Market Bridge, concept art"></a><figcaption>Concept art</figcaption></figure>
+  <figure><a href="../views/BeforeMarket.jpg"><img src="../views/BeforeMarket.jpg" alt="Market Bridge, previous build"></a><figcaption>Previous build</figcaption></figure>
+  <figure><a href="../views/ValeMarket.jpg"><img src="../views/ValeMarket.jpg" alt="Market Bridge, current build · 1440p"></a><figcaption>Current build · 1440p</figcaption></figure>
+</section>
+</html>

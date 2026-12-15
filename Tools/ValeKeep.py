@@ -516,10 +516,65 @@ def watch(m,rng):
     drum(m,rng,0.,0.,3.4,-22.,9.,12.,True)
 
 
+def crown_flight(m, rng):
+    """One of nineteen sixteen-rise pitches. Origin at the foot, +X uphill."""
+    from ValeStreet import bond, dressed, whinstone
+    run, rise = 93./19, 49./19
+    slope = rise/run
+    # A recessed bed closes the risers behind joints and broken noses.
+    m.loft([[(x,y,x*slope+h) for y,h in
+             ((-1.46,-.54),(1.46,-.54),(1.46,-.143),(-1.46,-.143))]
+            for x in (0.,run)], SHADOW)
+    for i in range(16):
+        start, end = i*run/16, (i+1)*run/16
+        mid = (start+end)*.5
+        # Break the longer flags along diagonal joints. The opposing edges
+        # of a split share the same displacement and the same bedding.
+        shear = rng.uniform(-.67,.67)
+        def laid(x,y,z):
+            cut = (shear*(x-mid)+.017*sin(19*x))*(1.-(y/1.38)**2)
+            groove = max(0.,1.-((y+.17)/.93)**2)
+            return x,y+cut,mid*slope+z-groove*(.011+.004*sin(y*12+x*3))
+        for a,b in bond(rng,-1.38,1.38,rng.choice((2,3,3,4)),.23):
+            z = rng.uniform(-.004,.005)
+            bevel = rng.uniform(.012,.027)
+            dressed(m,rng,(start,end,a+.003,b-.003),
+                    [(-.26,.006,.003),(-.081,0.,0.),(z-.027,0.,0.),
+                     (z-.007,.005,.004),(z,bevel,bevel)],
+                    whinstone(rng,43,115),laid,cuts=3,wear=.012)
+
+    for side,cap in ((1,.84),(-1,.44)):
+        def bank(x,y,z):
+            return x,side*(1.42+y),x*slope+z
+        m.loft([[bank(x,y,h) for y,h in ((-.205,-1.67),(.205,-1.67),
+                                           (.205,cap-.075),(-.205,cap-.075))]
+                for x in (0.,run)],RUBBLE)
+        for i in range(5 if side>0 else 3):
+            z = cap-i*.226
+            for a,b in bond(rng,0.,run,rng.randint(7,10),.19):
+                h = z+rng.uniform(-.026,.028)
+                width = rng.uniform(.229,.269)
+                dressed(m,rng,(a+.004,b-.004,-width,width),
+                        [(z-.257,.012,.016),(z-.181,0.,0.),(h-.054,.003,.004),
+                         (h-.018,.021,.023),(h,.049,.043)],
+                        whinstone(rng,32,96),bank,cuts=2,wear=.023)
+    # Short iron sockets and collars pin the rail into the uphill cheek.
+    def rail(x):
+        return (x,-1.35,.996+x*slope)
+    m.tube([rail(0.),rail(run)],.036,IRON,12,axis=(0,1,0))
+    for x in (run*.25,run*.75):
+        m.turn(x,-1.35,x*slope,[(.32,.07),(.49,.07),(.52,.047),(.54,.031),
+                                (.895,.031),(.921,.047),(.99,.048)],IRON,12)
+        m.tube([rail(x+d) for d in (-.063,-.053,.053,.063)],
+               [.043,.053,.053,.043],SCALE,12,axis=(0,1,0))
+
+
 def build():
     kit={}
     for i,(name,author) in enumerate((('ValeKeep',summit),('ValeKeepWard',ward),
-                                       ('ValeKeepGate',gate),('ValeTurret',watch))):
+                                       ('ValeKeepGate',gate),('ValeTurret',watch),
+                                       ('ValeCrownA',crown_flight),('ValeCrownB',crown_flight),
+                                       ('ValeCrownC',crown_flight))):
         mesh=Carving()
         author(mesh,Random(453+i))
         kit[name]=[mesh.finish(name)]

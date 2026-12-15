@@ -15,11 +15,11 @@ echo Starting Blackthorn Project. The first launch may take some time to prepare
 set "MODE=-fullscreen"
 set "SIZE="
 set "CHECK="
-for %%M in (inspect study walk reverse bench roam audit) do if /I "%~1"=="%%M" set "CHECK=%%M"
+for %%M in (inspect study concepts film walk reverse bench roam audit) do if /I "%~1"=="%%M" set "CHECK=%%M"
 if defined CHECK set "MODE=-windowed"
 if /I "%~1"=="windowed" set "MODE=-windowed"
 if /I "%MODE%"=="-windowed" set "SIZE=-ResX=1600 -ResY=900"
-if /I "%CHECK%"=="bench" set "SIZE=-ResX=1920 -ResY=1080"
+for %%M in (bench film) do if /I "%CHECK%"=="%%M" set "SIZE=-ResX=1920 -ResY=1080"
 if /I "%~1"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
 if /I "%~2"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
 rem Use the current desktop size instead of reusing the last window's dimensions.
@@ -33,6 +33,7 @@ exit /b 0
 :inspect
 set "LOG=%CD%\Saved\Logs\Vale%CHECK%.log"
 set "TEST=-RenderOffscreen -DunInspect -Vale%CHECK%"
+if /I "%CHECK%"=="concepts" set "TEST=%TEST% -ValeStudy"
 for %%M in (walk reverse) do if /I "%CHECK%"=="%%M" set "TEST=-nullrhi -DunSmoke -Vale%CHECK%"
 "%UE59_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\BlackthornProject.uproject" %OPTIONS% "-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=%CD%\DerivedDataCache" -NoZenAutoLaunch -NoSound -NoLogTimes -NoAssetRegistryCache -NoAnalytics -NoCrashDialog -NoShaderWorkerDebug -NoVSync %TEST% -UseFixedTimeStep -FPS=60 -unattended -ForceRes "-UserDir=%CD%\Saved\Dev\Vale%CHECK%" "-abslog=%LOG%"
 if errorlevel 1 goto :testfail
@@ -57,7 +58,17 @@ if /I "%CHECK%"=="bench" (
     findstr /C:"VALE_BENCH mean=" "%LOG%" || goto :testfail
     goto :passed
 )
-for %%T in (BLACKTHORN_START BLACKTHORN_VISITS) do findstr /C:"%%T PASS" "%LOG%" >nul || goto :testfail
+if /I "%CHECK%"=="film" (
+    findstr /C:"Pass419" "%LOG%" >nul || goto :testfail
+    goto :passed
+)
+findstr /C:"BLACKTHORN_START PASS" "%LOG%" >nul || goto :testfail
+if /I "%CHECK%"=="concepts" (
+    findstr /R /C:"VALE_VIEW .* FAIL" "%LOG%" >nul && goto :testfail
+    findstr /C:"VALE_VIEW Crown PASS" "%LOG%" >nul || goto :testfail
+    goto :passed
+)
+findstr /C:"BLACKTHORN_VISITS PASS" "%LOG%" >nul || goto :testfail
 if /I "%CHECK%"=="study" goto :passed
 for %%T in (VALE_WATER DUN_TEST DUN_SETTINGS DUN_LIGHTING BLACKTHORN_WEATHER BLACKTHORN_JUMP) do findstr /C:"%%T PASS" "%LOG%" >nul || goto :testfail
 findstr /C:"DUN_INPUT map open=1" "%LOG%" >nul || goto :testfail

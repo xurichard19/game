@@ -55,7 +55,7 @@ The western and eastern slopes are smoothed in six passes with the road elevatio
 
 The default walking speed is 5 m/s. Left Shift doubles it. Mouse sensitivity defaults to 0.09 degrees per count. Space launches a single grounded jump at 620 cm/s. Gravity starts at 1.5 times the engine value and increases smoothly to 2.05 as the walker falls. The flat-ground rise is about 1.31 m. The landing dip affects the viewpoint only. Opening a menu stops grounded movement and allows an airborne character to finish falling. Resuming saves speed, sensitivity, time of day and weather to the `CastleGrounds.Controls` section of Unreal's game user settings.
 
-The minimap shows 340 m across. The full chart shows the entire region using the same north-up relief texture. Press **M** and click one of the eight gold labels to travel to a named destination on the [review route](roadmap.md). The Crown landing checks the deck at 179 m. Forest, town and ford pins use the ordinary ground trace.
+The minimap shows 340 m across. The full chart shows the entire region using the same north-up relief texture. Press **M** and click one of the eight gold labels to travel to a named destination on the [review route](roadmap.md). The Crown landing checks the deck at 179 m. The Ledge pin now lands on the upper path above the gorge. The eastern trail through the firs remains open. Forest, town and ford pins use the ordinary ground trace.
 
 For other clicks, the controller checks the map bounds, excludes the main building footprints and rejects river points away from a crossing. A vertical trace must first hit a surface tagged `OpenGround` with a normal Z of at least 0.75. A capsule test checks standing room. A rejected click leaves the map open.
 
@@ -69,7 +69,11 @@ At **South Ford**, the travel system checks a dry landing west of the crossing. 
 
 ## Light and weather
 
-**N** switches between foggy sunrise and moonlight. The game updates the directional light, fog layers, sky material, water lighting and skylight capture together. The sun and moon discs in `Tools/M_Sky.hlsl` follow the opposite of the respective light direction in `Grounds.cpp`. Local mist sits above the river. Short-range point lights illuminate the stone near lanterns. Screen-space reflections can disappear when the reflected object leaves the frame.
+**N** switches between foggy sunrise and moonlight. The game updates the directional light, fog layers, sky material, water lighting and skylight capture together. The sun and moon discs in `Tools/M_Sky.hlsl` follow the opposite of the respective light direction in `Grounds.cpp`. Short-range point lights illuminate the stone near lanterns. Screen-space reflections can disappear when the reflected object leaves the frame.
+
+[M_Haar](../Tools/M_Haar.hlsl) integrates fog density across the visible chord of each mist bank. Scene depth clips the ray at walls, trees and terrain. Two samples from a shared volume texture break up the banks. At street level the upper banks thin out so the cathedral entrance stays readable. Check the same mist from `Ledge`, `Arch` and `Saint` before changing density.
+
+The renderer uses temporally filtered ground-truth ambient occlusion at half resolution, 16× anisotropic filtering and screen-space reflections. The river shader skips fine wave bands when the pixel footprint grows larger than their visible pattern. The cliff collision mesh reuses one twelve-sided ring across all three crag variants. The Crown uses 19 instances of three baked stair modules over continuous collision.
 
 The weather setting is independent of the hour. **After rain** leaves wet paving. **Light rain** and **Downpour** draw 530 and 1,900 streaks respectively. The moving mesh wraps around the camera. Shelter affects the rain and sound. The walker generates wind, footfalls and rain audio at runtime.
 
@@ -103,7 +107,7 @@ Each module returns a dictionary mapping asset names to lists of Blender objects
 
 ### Import
 
-If an HLSL shader changed, rebuild its material before importing dependent meshes. The example updates the shared inn material. Other examples include `M_Moor`, `M_River`, `M_Glass` and `M_Sky`. Separate names with commas and no spaces. The material script imports missing texture assets. Reimport any changed source image into its existing Unreal texture.
+If an HLSL shader changed, rebuild its material before importing dependent meshes. The example updates the shared inn material. Other examples include `M_Moor`, `M_Haar`, `M_River`, `M_Glass` and `M_Sky`. Separate names with commas and no spaces. The material script imports missing texture assets. Reimport any changed source image into its existing Unreal texture.
 
 ```powershell
 $author = @('-run=pythonscript', '-EnablePlugins=PythonScriptPlugin', '-nullrhi', '-unattended')
@@ -164,6 +168,8 @@ Review the log and the frames together. The landmark check tests the landing and
 Run each command from the repository root. [Play.cmd](../Play.cmd) gives each check its own user directory and log. For example, the study writes `Saved/Logs/Valestudy.log` and puts its chart and screenshots under `Saved/Dev/Valestudy/Saved/Screenshots/WindowsEditor`. The names in [the review route](roadmap.md) match the camera studies.
 
 ```powershell
+.\Play.cmd concepts 1440p
+.\Play.cmd film
 .\Play.cmd study 1440p
 .\Play.cmd walk
 .\Play.cmd reverse
@@ -172,8 +178,10 @@ Run each command from the repository root. [Play.cmd](../Play.cmd) gives each ch
 .\Play.cmd bench 1440p
 ```
 
+- **Concepts** runs the first eight study views, including all four [gallery](design/Compare.html) compositions. It exits after the Crown shot.
+- **Film** saves 420 PNGs at 1080p using normal movement input and scripted camera turns. Each location gets 36 settling frames and 210 frames of motion at a fixed 60 Hz. Play the saved frames at 30 FPS for [14 seconds of footage](views/GreywaterWalk.mp4). This capture does not measure performance.
 - **Study** visits the fixed views and exits after the chart. Use `inspect` for the input tests as well. The full run writes a separate `LightingCheck.png` during its lighting check.
 - **Walk** follows the main survey stations on foot, including both bridges. It restarts at the stair junction for the Crown and at the start of disconnected runs of lanes, cart tracks, closes, trails and the ledge. **Reverse** repeats the test in the other direction. Both follow route centerlines and stop three metres inside the map boundary. A failed leg stays failed even when the test resumes from the next point. Check both `VALE_CIRCUIT PASS` and `VALE_WALK PASS`. For a failure, inspect `VALE_LEG FAIL`, `VALE_OBSTACLE` and `VALE_UNDERFOOT`.
 - **Roam** jumps from Market Bridge, High Arch and a churchyard wall, retreats from partial fog, then tests all four edges. Inspect the `VALE_VAULT`, `VALE_RETREAT`, `VALE_MIST` and `VALE_ROAM` records. The map is opened on the east crossing and the minimap hidden on the north crossing.
-- **Audit** captures the [review route](../Tools/ReviewRoute.txt) using actual character movement. Each row gives a name, north and east coordinates in metres, yaw and pitch in degrees, and forward input duration in frames. Each shot starts from a traced floor and settles before the input. Inspect the resulting frames for placement quality.
-- **Bench** measures three 360-degree pans. It visits High Wynd at night, Market Bridge at sunrise and the Crown at night. After 120 warm-up frames per camera it records 360 wall-clock intervals and prints mean, 95th and 99th percentile frame times in `VALE_BENCH`. The fixed step controls the simulation. Compare wall-clock times on the same hardware, resolution and cache state. `VALE_LOAD` measures world assembly including asset loads. Unreal's `LogLoad` covers broader startup work.
+- **Audit** captures the [review route](../Tools/ReviewRoute.txt) using actual character movement. Each row gives a name, north and east coordinates in metres, yaw and pitch in degrees, and forward input duration in frames. An optional final number supplies a starting height in metres for tracing elevated stairs. Each shot starts from a traced floor and settles before the input. Inspect the resulting frames for placement quality.
+- **Bench** measures four 360-degree pans. It visits High Wynd at night, Market Bridge at sunrise, the Crown at night and The Ledge at sunrise. After 120 warm-up frames per camera it records 360 wall-clock intervals and prints mean, 95th and 99th percentile frame times in `VALE_BENCH`. The fixed step controls the simulation. Compare wall-clock times on the same hardware, resolution and cache state. `VALE_LOAD` measures world assembly including asset loads. Unreal's `LogLoad` covers broader startup work.

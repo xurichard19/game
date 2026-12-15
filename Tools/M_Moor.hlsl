@@ -1,16 +1,19 @@
 // Triangles share a surface shader. UV0 selects a family, UV0.y provides road coverage.
 // Position is in centimetres, so all textures retain their physical scale on differently sized meshes.
 struct Grain {
-    float hash(float2 v) {
-        float3 q=frac(v.xyx*.1031);
-        q+=dot(q,q.yzx+33.33);
-        return frac((q.x+q.y)*q.z);
-    }
+    // Mix the four lattice corners together. Two integer avalanche rounds
+    // give stable, non-periodic variation over negative and positive metres.
     float n(float2 v) {
-        float2 i=floor(v),f=frac(v);
-        f=f*f*(3.-2.*f);
-        return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),
-                    lerp(hash(i+float2(0,1)),hash(i+1),f.x),f.y);
+        uint2 i=asuint(int2(floor(v)));
+        const uint stepX=0x9e3779b1u, stepY=0x51a54e6du;
+        uint4 h=(i.x*stepX+i.y*stepY)+uint4(0u,stepX,stepY,stepX+stepY);
+        h=(h^(h>>16))*0x7feb352du;
+        h=(h^(h>>15))*0x846ca68bu;
+        float4 taps=float4(h)*(1./4294967296.);
+        float2 w=frac(v);
+        w=w*w*(3.-2.*w);
+        float2 rows=lerp(taps.xz,taps.yw,w.x);
+        return lerp(rows.x,rows.y,w.y);
     }
     float lum(float3 c){return dot(c,float3(.2126,.7152,.0722));}
     float3 plate(Texture2D atlas,SamplerState smp,float2 tile,float2 uv,float2 gx,float2 gy) {
@@ -45,7 +48,8 @@ float2 gx=ddx(uv),gy=ddy(uv);
 float dist=max(length(gx),length(gy));
 float fine=1.-smoothstep(.01,.155,dist);
 float large=g.n(uv*.23)+.43*g.n(uv*1.67)-.715;
-float detail=(g.n(uv*9.1)-.5)+fine*(.56*g.n(uv*28.75)+.42*g.n(uv*87.)-.49);
+float detail=g.n(uv*9.1)-.5;
+[branch] if(fine>0.) detail+=fine*(.56*g.n(uv*28.75)+.42*g.n(uv*87.)-.49);
 float3 base=pow(saturate(Paint.rgb),2.15);
 float h=.002*detail;
 SurfaceRoughness=.81;
@@ -106,38 +110,44 @@ if (id==26 || id==32 || id==36) {
     Reflectance=.53;
     h=id==34?.00046*detail:.00006*detail;
 } else if (id==13 || id==14 || id==17 || id==12 || id==18) {
-    // Uninterrupted quarried rock on each hewn block. Shift the cut on each stone.
-    float scale=id==12?.19:(id==13?.39:.55);
-    float2 q=uv*scale+Style.y*float2(.43,.68);
+    // Retaining walls use the coursed scan, outcrops a continuous cut.
+    // Select the whole scan set once, including its matching normal and AO.
+    bool wall=id==13;
+    float scale=wall?.48:(id==12?.19:.55);
+    float2 q=uv*scale+(wall ? .022*large : Style.y*float2(.43,.68));
     float2 sx=gx*scale,sy=gy*scale;
-    float3 stone=RockColor.SampleGrad(AtlasSampler,q,sx,sy).rgb;
-    float2 arm=RockARM.SampleGrad(AtlasSampler,q,sx,sy).rg;
-    float2 bump=RockNormal.SampleGrad(AtlasSampler,q,sx,sy).rg*2.-1.;
-    float2 blockUV=uv*.48;
-    float3 mason=BlocksColor.SampleGrad(AtlasSampler,blockUV,gx*.48,gy*.48).rgb;
-    float2 mortar=BlocksARM.SampleGrad(AtlasSampler,blockUV,gx*.48,gy*.48).rg;
-    float2 seam=BlocksNormal.SampleGrad(AtlasSampler,blockUV,gx*.48,gy*.48).rg*2.-1.;
-    float blocks=id==13?.94:0.;
+    float3 stone;
+    float2 arm;
+    [branch] if(wall) {
+        stone=BlocksColor.SampleGrad(AtlasSampler,q,sx,sy).rgb;
+        arm=BlocksARM.SampleGrad(AtlasSampler,q,sx,sy).rg;
+        relief=BlocksNormal.SampleGrad(AtlasSampler,q,sx,sy).rg*2.-1.;
+    } else {
+        stone=RockColor.SampleGrad(AtlasSampler,q,sx,sy).rgb;
+        arm=RockARM.SampleGrad(AtlasSampler,q,sx,sy).rg;
+        relief=RockNormal.SampleGrad(AtlasSampler,q,sx,sy).rg*2.-1.;
+    }
     float green=smoothstep(.055,.41,large+.17*detail+.23*(1.-arm.x));
     if(id==14) green*=.26;
-    if(id==12 || id==17) green*=1.34;
-    float3 damp=lerp(stone*1.64,mason*.86,blocks);
-    float3 lichen=lerp(float3(.18,.25,.062),float3(.053,.11,.021),saturate(2.*large+.46*detail));
-    base*=lerp(damp,lichen*(.46+2.8*g.lum(mason)),saturate(green)*.82)*3.12*(1.+.17*detail);
-    Crevices=lerp(arm.x,mortar.x,blocks);
-    base*=.34+.66*Crevices;
-    relief=lerp(bump,seam,blocks)*float2(1.15,1.15);
-    float basin=.67*g.n(uv*float2(1.21,3.4))+.33*g.n(uv*float2(4.3,5.6))+.05*detail;
-    wet=id==14 && N.z>.81 ? smoothstep(.17,.63,basin+.15*(1.-arm.x)) : 0.;
-    SurfaceRoughness=lerp(arm.y,mortar.y,blocks)*.61+.095+.09*detail+.13*green;
-    Reflectance=.48;
-    if(id==13) {
+    float3 damp=stone*(wall?float3(.81,.93,1.19):float3(1.44,1.64,1.91));
+    float3 lichen=lerp(float3(.108,.139,.063),float3(.047,.084,.037),saturate(2.*large+.46*detail));
+    base*=lerp(damp,lichen*(.46+2.8*g.lum(stone)),green*.82)*3.12*(1.+.17*detail);
+    Crevices=arm.x;
+    base*=.28+.72*Crevices;
+    relief*=1.17;
+    if(id==14 && N.z>.81) {
+        float basin=.67*g.n(uv*float2(1.21,3.4))+.33*g.n(uv*float2(4.3,5.6))+.05*detail;
+        wet=smoothstep(.17,.63,basin+.15*(1.-arm.x));
+    }
+    SurfaceRoughness=arm.y*.61+.095+.09*detail+.13*green;
+    Reflectance=.44;
+    if(wall) {
         // Rain-darkened beds and interrupted runs of lime below the capstones.
         float runoff=g.n(uv*float2(.74,.092))+.35*g.n(uv*float2(5.1,.37))+.13*detail;
         float seepage=smoothstep(.61,.94,runoff)*(1.-a.z);
-        float bloom=smoothstep(.47,.86,runoff+.38*large)*(1.-seepage)*mortar.x;
-        base=base*(1.-.39*seepage)+float3(.021,.019,.014)*bloom;
-        SurfaceRoughness=clamp(SurfaceRoughness-.15*seepage+.11*bloom,.31,.91);
+        float bloom=smoothstep(.47,.86,runoff+.38*large)*(1.-seepage)*arm.x;
+        base=base*(1.-.45*seepage)+float3(.025,.023,.015)*bloom;
+        SurfaceRoughness=clamp(SurfaceRoughness-.29*seepage+.11*bloom,.25,.91);
         Reflectance=.34+.09*seepage;
     }
     if(id==12 || id==17) {
@@ -265,12 +275,15 @@ if(id==0 || id==1 || id==6 || id==21) {
         float3 sets=SettsColor.SampleGrad(AtlasSampler,street,gx*.46,gy*.46).rgb;
         float2 sn=SettsNormal.SampleGrad(AtlasSampler,street,gx*.46,gy*.46).rg;
         float2 mask=SettsARM.SampleGrad(AtlasSampler,street,gx*.46,gy*.46).rg;
-        base=lerp(base,sets*(.7+.23*large+.12*detail),join);
-        relief=lerp(relief,(sn*2.-1.)*.81,join);
+        // The scan's golden stone is much lighter than the burgh's basalt.
+        // Match the adjoining dressed flags and hold rain in the lower seams.
+        float3 paving=lerp(g.lum(sets).xxx,sets,.24)*float3(.938,1.,1.09);
+        base=lerp(base,paving*(.346+.14*large+.091*detail),join);
+        relief=lerp(relief,(sn*2.-1.)*1.07,join);
         Crevices=lerp(Crevices,mask.r,join);
-        SurfaceRoughness=lerp(SurfaceRoughness,.24+.42*mask.g,join);
-        Reflectance=lerp(Reflectance,.4,join);
-        wet=lerp(wet,smoothstep(.32,.74,pool+.1*detail),join);
+        SurfaceRoughness=lerp(SurfaceRoughness,.18+.39*mask.g,join);
+        Reflectance=lerp(Reflectance,.355,join);
+        wet=lerp(wet,smoothstep(.55,.93,pool+.21*detail+.32*(1.-mask.r)),join);
     }
     // Moss and duff below the tree line, broken up by grass and footpaths.
     float forest=max(smoothstep(190.,365.,p.x),smoothstep(244.,414.,abs(p.y))*smoothstep(-185.,110.,p.x))*(1.-path);
@@ -311,14 +324,15 @@ if(id==0 || id==1 || id==6 || id==21) {
             LichenColor.SampleGrad(AtlasSampler,wx*scaleXZ+.026*seam,sx*scaleXZ,sy*scaleXZ).rgb,
             LichenColor.SampleGrad(AtlasSampler,wy*scaleXZ+.026*seam,tx*scaleXZ,ty*scaleXZ).rgb,along);
         float seep=smoothstep(.36,.86,seam+.32*a.z+.09*detail);
-        float3 vein=lerp(.66*cliff*float3(.81,.87,1.),strata*.47,seep*.67)*(.66+.68*seam);
+        float3 vein=lerp(cliff*float3(.78,.97,1.15),strata*float3(.34,.42,.31),seep*.75)*(.66+.68*seam);
         base=lerp(base,vein,bedrock);
         relief*=1.-bedrock;
-        N=normalize(N+bedrock*.64*lerp(float3(0.,nx.x,-nx.y),float3(ny.x,0.,-ny.y),along));
+        N=normalize(N+bedrock*.93*lerp(float3(0.,nx.x,-nx.y),float3(ny.x,0.,-ny.y),along));
         wet*=1.-bedrock;
         h*=1.-.95*bedrock;
-        SurfaceRoughness=lerp(SurfaceRoughness,.52+.36*seep,bedrock);
-        Reflectance=lerp(Reflectance,.255,bedrock);
+        float trickle=smoothstep(.67,1.02,drain+.24*detail+.09*large)*(1.-seep);
+        SurfaceRoughness=lerp(SurfaceRoughness,.51+.32*seep-.28*trickle,bedrock);
+        Reflectance=lerp(Reflectance,.32+.13*trickle,bedrock);
     }
     if(terrain) {
         // The ground carries the footprint of the nearest wall. Shade, foot

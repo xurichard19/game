@@ -4,14 +4,14 @@
 
 The [Gothic map](design/Greywater-Gothic.html) establishes the layout and four intended views. The [concept gallery](design/README.md) preserves the four original AI-generated PNGs as visual references. They stay outside Unreal's content directory. The player sees three-dimensional models and terrain built by the project.
 
-Ten [Blender modules](architecture.md#rebuilding-the-blender-models) generate 46 Vale meshes. They use the project's carving tools, material finishes and existing scans. The model names below map to packages under `Content/Workshop`.
+Ten [Blender modules](architecture.md#rebuilding-the-blender-models) generate 50 Vale meshes. They use the project's carving tools, material finishes and existing scans. The model names below map to packages under `Content/Workshop`.
 
 | Module | Exports | Details |
 | --- | --- | --- |
-| [ValeKeep.py](../Tools/ValeKeep.py) | `ValeKeep`, `ValeKeepGate`, `ValeKeepWard`, `ValeTurret` | The first three share the gate threshold. The separate round tower repeats down the cliff. |
-| [ValeCathedral.py](../Tools/ValeCathedral.py) | `ValeOrra` with suffixes `West`, `Nave`, `Aisles`, `Bell`, `Spires`, `Cross` | Six parts share the west door origin. |
+| [ValeKeep.py](../Tools/ValeKeep.py) | `ValeKeep`, `ValeKeepGate`, `ValeKeepWard`, `ValeTurret`, `ValeCrownA` through `C` | The first three share the gate threshold. The separate round tower repeats down the cliff. Three worn stair sections share the same grade and rail sockets. |
+| [ValeCathedral.py](../Tools/ValeCathedral.py) | `ValeOrra` with suffixes `West`, `Nave`, `Aisles`, `Bell`, `Spires`, `Cross` | Six parts share the west door origin. The open spires carry stone tracery, leadwork and flying arches. |
 | [ValeYard.py](../Tools/ValeYard.py) | `ValeYard` | Churchyard enclosure and weathered markers. Reuses cathedral and street carving routines. |
-| [ValeHouses.py](../Tools/ValeHouses.py) | `ValeHouseA` through `E`, `ValeFaceA` through `E`, `ValeGallery` | Each house and matching detail layer share a street datum. The gallery spans the upper floors. |
+| [ValeHouses.py](../Tools/ValeHouses.py) | `ValeHouseA` through `E`, `ValeFaceA` through `E`, `ValeGallery`, `ValeDraper` | Each house and matching detail layer share a street datum. The gallery spans the upper floors above a cloth merchant's handcart. |
 | [ValeStreet.py](../Tools/ValeStreet.py) | `ValePaveA`, `ValePaveB`, `ValeTreadA`, `ValeTreadB`, `ValeWall`, `ValeWallHigh` | Cambered paving, worn steps and coping stones. |
 | [ValeBridges.py](../Tools/ValeBridges.py) | `ValeMarketBridge`, `ValeHighArch`, `ValeMill` | Low crossing, Gothic span and wheel mill. The mill origin is at the waterline. |
 | [ValeIron.py](../Tools/ValeIron.py) | `ValeRail`, `ValeMooring` | Forged rails along Crown Stair and iron-bound oak moorings fitted to quay height. |
@@ -21,7 +21,9 @@ Ten [Blender modules](architecture.md#rebuilding-the-blender-models) generate 46
 
 [River shading](../Tools/M_River.hlsl) uses the scene's lighting and screen-space reflections. Each bank and the bridge cast a soft shadow into the animated ripples through the green vertex channel. Blue stores the influence of the bank rocks. The upper half of red marks spray particles, with the three colour channels carrying their normals.
 
-The Vale kit uses [M_Inn.hlsl](../Tools/M_Inn.hlsl). Finish 43 controls wet flags. Finishes 45 and 46 add masonry joints and overlapping slates to large surfaces. The shader combines measured UVs with world-position variation so adjacent instances can weather differently. The inn door, shutters and lantern also supply reusable modelling routines for the houses.
+[Drifting mist](../Tools/M_Haar.hlsl) uses the volume texture `/Engine/EngineSky/VolumetricClouds/T_VolumeNoiseShape64` supplied with Unreal Engine 5.9.
+
+The Vale kit uses [M_Inn.hlsl](../Tools/M_Inn.hlsl). Finish 43 controls wet flags. Finishes 45 and 46 add masonry joints and overlapping slates to large surfaces. Finish 48 projects fractured basalt and damp strata across the cliff meshes. The shader combines measured UVs with world-position variation so adjacent instances can weather differently. The inn door, shutters and lantern also supply reusable modelling routines for the houses.
 
 ## Landscape textures
 

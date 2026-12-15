@@ -55,13 +55,13 @@ namespace Survey
     }
     inline double Path(double X,double Y){return 1.-Fade(-.9,1.,RoadDistance(X,Y));}
     inline FVector MarketSpawn(){return FVector(StartNorth,StartEast,11.01)*WorldScale;}
-    inline FRotator MarketView(){return FRotator(12.5,-1.,0.);}
-    inline FVector WyndSpawn(){return FVector(-61.,-191.,41.01)*WorldScale;}
-    inline FRotator WyndView(){return FRotator(13.,4.4,0.);}
-    inline FVector CrownSpawn(){return FVector(294.3,-115.,CrownHeight+1.)*WorldScale;}
-    inline FRotator CrownView(){return FRotator(-18.,167.,0.);}
-    inline FVector OverlookSpawn(){return FVector(220.,77.18,89.79)*WorldScale;}
-    inline FRotator OverlookView(){return FRotator(25.,143.,0.);}
+    inline FRotator MarketView(){return FRotator(13.5,-1.,0.);}
+    inline FVector WyndSpawn(){return FVector(-65.2,-191.5,39.86)*WorldScale;}
+    inline FRotator WyndView(){return FRotator(15.,-4.3,0.);}
+    inline FVector CrownSpawn(){return FVector(294.3,-114.55,CrownHeight+1.)*WorldScale;}
+    inline FRotator CrownView(){return FRotator(-22.5,166.,0.);}
+    inline FVector OverlookSpawn(){return FVector(243.96,17.,152.53)*WorldScale;}
+    inline FRotator OverlookView(){return FRotator(1.,115.,0.);}
     inline FVector ForestPin(){return FVector(289.,160.,100.)*WorldScale;}
     inline FVector FordPin(){return FVector(FordNorth,-55.,3.)*WorldScale;}
     inline FVector TownPin(){return FVector(-82.,154.,24.)*WorldScale;}

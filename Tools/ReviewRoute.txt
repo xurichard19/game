@@ -46,3 +46,22 @@ Pilgrim 112 80 69 5 94
 PilgrimEnd 112 80 69 4 231
 PilgrimView 120 101 -111 -12 81
 Meadow 111 78 67 2 0
+RockPass 244.66 9.5 96 4 0
+Haar 243.96 17 115 1 0
+Needle 243.43 22.5 122 -3 0
+Rim 254 40 133 -4 0
+Skerry 285 22 152 -6 0
+Turn 327 -69 154 -10 0
+Fork 304 -115 0 3 0
+FerrySteps -156.06 30.45 -2.88 15 0
+FerryClimb -156.06 30.45 -2.88 6 237
+MillRace -152 33.78 -72 7 0
+Cellar -29.4 -189 8 3 0
+Draper -48.5 -189.3 -84 -4 0
+Landing -51.9 -190.66 -27 4 0
+EastCut 216 -104 88 14 0
+EastWard 233 -87 -142 14 0
+TowerHeel 176 -67 58 20 0
+FlightUp 273.5 -115.4 1 25 0 168.2
+CliffStair 256 -114.61 165 -20 0 159
+CrownFoot 201 -115 5 19 0
