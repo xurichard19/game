@@ -71,7 +71,9 @@ At **South Ford**, the travel system checks a dry landing west of the crossing. 
 
 ## Light and weather
 
-**N** switches between foggy sunrise and moonlight. The game updates the directional light, fog layers, sky material, water lighting and skylight capture together. The sun and moon discs in `Tools/M_Sky.hlsl` follow the opposite of the respective light direction in `Grounds.cpp`. Short-range point lights illuminate the stone near lanterns. Screen-space reflections can disappear when the reflected object leaves the frame. Three shadowed rectangular lights represent openings between roofs, keeping narrow strips of sky visible in wet stone when looking down. Two shadowed spots illuminate gaps in the firs. Both groups fade at distance and respond to **N**.
+**N** switches between golden sunrise and moonlight. At sunrise the sun clears High Arch in the Market Bridge view. The upper edges of the mist catch gold while shaded walls receive cooler skylight. At night, lanterns light the doorways and a narrow band of reflected sky picks out the wet steps.
+
+`SetNight` in [Grounds.cpp](../Source/BlackthornProject/Grounds.cpp) supplies the same `ToLight` vector to [M_Sky](../Tools/M_Sky.hlsl) and [M_Haar](../Tools/M_Haar.hlsl). The directional light shines in the opposite direction. The game updates the fog, rain, local lights and skylight capture with each switch. Three shadowed rectangular lights represent openings between roofs. Two shadowed spots illuminate gaps in the firs. Both groups fade at distance. Screen-space reflections can disappear when the reflected object leaves the frame.
 
 The project uses Virtual Shadow Maps with a directional resolution bias of zero and four directional shadow rays. Small undergrowth and gutter clusters skip shadow casting. Their cull ranges are 47–71 m and 27–45 m respectively. The terrain and the placement pass share one 821 × 821 grid of heights. `Understory::FloorAt` interpolates across the same triangles as the ground so roots, foliage and riverbank stones meet the slope.
 

@@ -17,7 +17,7 @@ if(abs(Style.x-37.)<.45)
 // A tapered rain streak covers a fraction of a pixel. The exposed leading
 // edge picks up the sky, fading to a dimmer tail in the direction of fall.
 if(abs(Style.x-29.)<.45)
-    return Paint.rgb*lerp(float3(.59,.61,.69),float3(.22,.29,.38),saturate(Moonlight));
+    return Paint.rgb*lerp(float3(.74,.55,.32),float3(.089,.138,.224),saturate(Moonlight));
 // Dirt and uneven candle light across individual panes, without animated emissive flicker.
 if (Style.x>15.5 && Style.x<16.5) return .10*pow(saturate(Paint.rgb),2.2);
 if (Style.x>14.5 && Style.x<15.5) {

@@ -26,7 +26,7 @@ Density=0.;
     float limit=length(Pos-Observer)*.01*saturate(Depth/max(Surface,1.));
     float visible=smoothstep(-spread,spread,limit-t)*(1.-smoothstep(177.,255.,t));
     Density=Paint.r*mass*visible*(1.-smoothstep(1.,10.5,h))*smoothstep(0.,.25,h);
-    return lerp(float3(.33,.329,.308),float3(.073,.091,.105),Moonlight);
+    return lerp(float3(.388,.303,.214),float3(.027,.042,.069),Moonlight);
 }
 float3 extent=Range.xxy*100.;
 float3 eye=(Observer-Hub)/extent, delta=(Pos-Observer)/extent;
@@ -61,8 +61,10 @@ float lifted=smoothstep(9600.,15100.,Observer.z);
 float tau=mass*Paint.r*density*nearFade*lerp(.77+.49*lifted,lerp(.24,1.39,lifted),upper);
 Density=1.-exp2(-tau*lerp(1.36,1.27,Moonlight));
 float light=.85+.18*wisp+.15*(eye.z+ray.z*mid);
-// Forward scattering gives a silver edge to backlit fog.
-float3 toLight=lerp(float3(.945,.151,.291),float3(-.807,.359,.469),Moonlight);
-float phase=saturate(dot(toLight,normalize(delta*extent)));
-float3 scatter=lerp(float3(.235,.273,.296),float3(.061,.10,.113),Moonlight);
-return scatter*light+lerp(float3(.168,.119,.072),float3(.044,.063,.067),Moonlight)*phase*phase*phase;
+// Catch the sunrise on the top of the mist. Cooler water vapour stays
+// in the gorge, with the strongest glow when looking towards the sun.
+float phase=saturate(dot(ToLight.xyz,normalize(delta*extent)));
+float rim=saturate(.39+.77*(eye.z+ray.z*mid)+.29*wisp);
+float3 dawn=lerp(float3(.204,.191,.184),float3(.466,.294,.142),rim);
+float3 scatter=lerp(dawn,float3(.018,.034,.061),Moonlight);
+return scatter*light+lerp(float3(.396,.19,.044),float3(.02,.033,.056),Moonlight)*phase*phase*phase;

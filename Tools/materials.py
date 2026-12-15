@@ -136,7 +136,8 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
             node.set_editor_property("default_value", 0.0)
         elif node_type == ue.MaterialExpressionVectorParameter:
             node.set_editor_property("parameter_name", label)
-            node.set_editor_property("default_value", ue.LinearColor(0.,0.,0.,0.))
+            default=ue.LinearColor(.959,.12,.256,0.) if label=="ToLight" else ue.LinearColor(0.,0.,0.,0.)
+            node.set_editor_property("default_value", default)
             output = "RGBA"
         assert edit.connect_material_expressions(node, output, shader, label), label
     assert edit.connect_material_property(shader, "", mp.MP_EMISSIVE_COLOR if unlit else mp.MP_BASE_COLOR)
@@ -172,11 +173,13 @@ build("M_Haar", {"TimeSec": ue.MaterialExpressionTime, "Observer":ue.MaterialExp
                  "Pos":ue.MaterialExpressionWorldPosition,"Hub":ue.MaterialExpressionObjectPositionWS,
                  "Range":ue.MaterialExpressionTextureCoordinate,"Paint":ue.MaterialExpressionVertexColor,
                  "Depth":ue.MaterialExpressionSceneDepth, "Surface":ue.MaterialExpressionPixelDepth,
+                 "ToLight":ue.MaterialExpressionVectorParameter,
                  "Moonlight":ue.MaterialExpressionScalarParameter,"Cloud":ue.MaterialExpressionTextureObject},
       [("Density", kind.CMOT_FLOAT1,mp.MP_OPACITY)], unlit=True)
 del scans["Cloud"]
 build("M_Sky", {"TimeSec": ue.MaterialExpressionTime, "Eye": ue.MaterialExpressionCameraVectorWS,
                 "Observer": ue.MaterialExpressionCameraPositionWS,
+                "ToLight": ue.MaterialExpressionVectorParameter,
                 "Storm": ue.MaterialExpressionTextureObject,
                 "Moonlight": ue.MaterialExpressionScalarParameter,
                 "SkyMap": ue.MaterialExpressionTextureObject}, unlit=True)

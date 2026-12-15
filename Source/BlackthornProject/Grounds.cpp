@@ -178,11 +178,9 @@ void AGroundsMode::BuildWorld()
     Haze->SetSecondFogHeightFalloff(1.85f);
     Haze->SetVolumetricFog(true);
     Haze->SetVolumetricFogDistance(26400.f);
-    Haze->SetVolumetricFogAlbedo(FColor(205,215,227));
     Haze->RegisterComponent();
 
     SkyLight=Place<USkyLightComponent>(Estate,V(0,0,90));
-    SkyLight->SetLightColor(FLinearColor(.92f,.955f,1.f));
     SkyLight->SetLowerHemisphereColor(FLinearColor(.042f,.039f,.035f));
     SkyLight->RegisterComponent();
 
@@ -201,7 +199,6 @@ void AGroundsMode::BuildWorld()
         Gap->SetMaxDistanceFadeRange(2050.f);
         Gap->SetVolumetricScatteringIntensity(.14f);
         Gap->SetIntensityUnits(ELightUnits::Lumens);
-        Gap->SetLightColor(FLinearColor(.79f,.9f,1.f),false);
         Gap->RegisterComponent();
         SkylightGaps.Add(Gap);
     };
@@ -218,7 +215,6 @@ void AGroundsMode::BuildWorld()
         Bounce->SetSourceHeight(Span*47.f);
         Bounce->SetAttenuationRadius(3300.f);
         Bounce->SetIntensityUnits(ELightUnits::Lumens);
-        Bounce->SetLightColor(FLinearColor(.94f,.95f,1.f),false);
         Bounce->SetCastShadows(true);
         Bounce->SetVolumetricScatteringIntensity(0.f);
         Bounce->SetMaxDrawDistance(7600.f);
@@ -269,7 +265,7 @@ void AGroundsMode::BuildWorld()
     Camera->bUnbound=true;
     auto& Grade=Camera->Settings;
     Grade.bOverride_ColorSaturation=true;
-    Grade.ColorSaturation=FVector4(1.,1.,.94,.72);
+    Grade.ColorSaturation=FVector4(1.,1.,.91,.81);
     Grade.bOverride_ColorContrast=true;
     Grade.ColorContrast=FVector4(1.,1.,1.,1.025);
     Grade.bOverride_VignetteIntensity=true;
@@ -301,38 +297,55 @@ void AGroundsMode::SetNight(bool bNight)
     bMoonlit=bNight;
     if (!SkyMaterial || !SkyLight || !Sun || !Haze) return;
 
-    // The virtual light travels towards the terrain. The visible discs in M_Sky
-    // use the opposite vectors, so silhouettes and reflections line up with them.
-    SkyMaterial->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
+    // The sun clears the High Arch when seen from Market Bridge. Use one
+    // direction for its disc, the lit banks of mist and cast shadows.
+    const FVector ToLight=(bNight?FVector(-.807,.359,.469):FVector(.959,.12,.256)).GetSafeNormal();
+    const FLinearColor Direction(ToLight.X,ToLight.Y,ToLight.Z,0.f);
+    for(UMaterialInstanceDynamic* Material:{SkyMaterial.Get(),MistMaterial.Get()})
+    {
+        Material->SetVectorParameterValue(TEXT("ToLight"),Direction);
+        Material->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
+    }
     GlassMaterial->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
-    MistMaterial->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
+    // Keep a narrow reflection between the roofs to pick out the wet
+    // stairs at night. Let the lamps carry the light below the eaves.
     for(URectLightComponent* Gap:SkylightGaps)
-        Gap->SetIntensity(bNight?158.f:670.f);
+    {
+        Gap->SetIntensity(bNight?126.f:730.f);
+        Gap->SetLightColor(bNight?FLinearColor(.65f,.8f,1.f):FLinearColor(1.f,.76f,.39f),false);
+    }
     for(URectLightComponent* Bounce:CourtyardLight)
-        Bounce->SetIntensity(bNight?218.f:1040.f);
+    {
+        Bounce->SetIntensity(bNight?105.f:1000.f);
+        Bounce->SetLightColor(bNight?FLinearColor(.56f,.72f,1.f):FLinearColor(1.f,.76f,.53f),false);
+    }
     for(USpotLightComponent* Beam:Sunbreaks)
     {
-        Beam->SetIntensity(bNight?3480.f:15400.f);
-        Beam->SetLightColor(bNight?FLinearColor(.38f,.61f,1.f):FLinearColor(1.f,.84f,.59f),false);
+        Beam->SetIntensity(bNight?1870.f:18400.f);
+        Beam->SetLightColor(bNight?FLinearColor(.38f,.61f,1.f):FLinearColor(1.f,.57f,.22f),false);
     }
     FRandomStream Brightness(753);
     for(UPointLightComponent* Lamp:Lanterns)
-        Lamp->SetIntensity(Brightness.FRandRange(.51f,1.38f)*(bNight?124.f:31.f));
-    Sun->SetWorldRotation((bNight?FVector(.807,-.359,-.469):FVector(-.945,-.151,-.291)).Rotation());
-    Sun->SetLightSourceAngle(bNight?2.65f:5.1f);
-    Sun->SetIntensity(bNight?1.89f:3.18f);
-    Sun->SetLightColor(bNight?FLinearColor(.61f,.83f,.92f):FLinearColor(1.f,.867f,.702f),false);
-    SkyLight->SetIntensity(bNight?2.83f:2.44f);
+        Lamp->SetIntensity(Brightness.FRandRange(.51f,1.38f)*(bNight?99.f:31.f));
+    Sun->SetWorldRotation((-ToLight).Rotation());
+    Sun->SetLightSourceAngle(bNight?2.65f:2.3f);
+    Sun->SetIntensity(bNight?.96f:4.35f);
+    Sun->SetLightColor(bNight?FLinearColor(.55f,.76f,1.f):FLinearColor(1.f,.60f,.19f),false);
+    // The sunlit horizon fills much of the capture. Cool the indirect
+    // light so walls facing away from the sunrise retain their slate tones.
+    SkyLight->SetLightColor(bNight?FLinearColor(.97f,1.f,1.f):FLinearColor(.63f,.82f,1.f));
+    SkyLight->SetIntensity(bNight?3.04f:2.26f);
 
     // Ground mist hugs the banks while a thinner veil softens the skyline.
     Haze->SetRelativeLocation(FVector(0,0,7400.));
     Haze->SetSecondFogDensity(bNight?.015f:.022f);
     Haze->SetSecondFogHeightOffset(-5920.f);
-    Haze->SetVolumetricFogScatteringDistribution(bNight?.25f:.17f);
-    Haze->SetVolumetricFogExtinctionScale(bNight?.70f:.61f);
+    Haze->SetVolumetricFogAlbedo(bNight?FColor(189,209,222):FColor(236,222,193));
+    Haze->SetVolumetricFogScatteringDistribution(bNight?.25f:.24f);
+    Haze->SetVolumetricFogExtinctionScale(bNight?.63f:.56f);
     SetBoundaryMist(Mist);
-    Haze->SetFogInscatteringColor(bNight?FLinearColor(.046f,.066f,.087f):FLinearColor(.166f,.211f,.234f));
-    Haze->SetDirectionalInscatteringColor(bNight?FLinearColor(.056f,.071f,.093f):FLinearColor(.196f,.201f,.197f));
+    Haze->SetFogInscatteringColor(bNight?FLinearColor(.016f,.029f,.046f):FLinearColor(.187f,.169f,.141f));
+    Haze->SetDirectionalInscatteringColor(bNight?FLinearColor(.023f,.033f,.061f):FLinearColor(.44f,.254f,.058f));
     SkyLight->RecaptureSky();
     UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_SKY %s"),bNight?TEXT("Night"):TEXT("Sunrise"));
 }

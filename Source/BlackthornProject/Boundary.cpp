@@ -120,10 +120,10 @@ void ASurveyHUD::DrawMist(float Weight,bool Night)
     }
     const float W=Canvas->SizeX,H=Canvas->SizeY, T=GetWorld()->TimeSeconds;
     const float U=.54f*W/H;
-    FLinearColor Air=Night ? FLinearColor(.052f,.081f,.128f) : FLinearColor(.398f,.454f,.525f);
+    FLinearColor Air=Night ? FLinearColor(.016f,.031f,.062f) : FLinearColor(.526f,.374f,.239f);
     Air.A=Weight*Weight;
     DrawRect(Air,0,0,W,H);
-    FLinearColor Wisps=Night ? FLinearColor(.123f,.171f,.239f) : FLinearColor(.599f,.635f,.667f);
+    FLinearColor Wisps=Night ? FLinearColor(.047f,.077f,.139f) : FLinearColor(.704f,.552f,.391f);
     Wisps.A=.58f*Weight;
     DrawTexture(Cloud,0,0,W,H,T*.023f,T*.006f,U,.54f,Wisps);
     Wisps.A=.38f*Weight;
