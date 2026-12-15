@@ -4,7 +4,7 @@
 
 The [Gothic map](design/Greywater-Gothic.html) establishes the layout and four intended views. The [concept gallery](design/README.md) preserves the four original AI-generated PNGs as visual references. They stay outside Unreal's content directory. The player sees three-dimensional models and terrain built by the project.
 
-Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) generate 80 Vale meshes. The model names below map to packages under `Content/Workshop`.
+Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) generate 80 outdoor Vale meshes. The model names below map to packages under `Content/Workshop`.
 
 | Module | Exports | Details |
 | --- | --- | --- |
@@ -29,6 +29,28 @@ Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) genera
 The Vale kit uses [M_Inn.hlsl](../Tools/M_Inn.hlsl). Finishes 32 and 45 use vertical wall UVs for splash height and world coordinates for mould. Finish 45 also traces the rubble height map at close range. Finish 39 accumulates streaks on limewash. Finish 43 controls wet flags. Individual turret slates use 27. Large roof slopes use the scanned courses in 46. Finish 48 projects fractured rock across the cliffs in world space. Adjacent instances weather differently. The inn door, shutters and lantern also supply reusable modelling routines for the houses.
 
 Finish 50 uses [M_Line](../Tools/M_Line.hlsl) and the existing inn twill. [LineWind](../Tools/LineWind.hlsl) reads the distance below the pegs, leaving the rope fixed. The separate material keeps vertex motion off the surrounding beams and walls. The dyed wool, sieves, washstand fittings and fallen pine use original geometry and existing textures.
+
+### St Orra’s interior
+
+The 25 original meshes use [M_Orra](../Tools/M_Orra.hlsl) with the existing rock, strata, beam and twill textures. BTK3 finishes 51–57 select flame, luminous inlay, wax, stone, paving, woven cloth and stained glass. Each room has its own origin. The nave runs along +X from the west door. The tomb starts at the foot of the stairs.
+
+| Module | `ValeOrra` suffixes |
+| --- | --- |
+| [ValeSanctuary.py](../Tools/ValeSanctuary.py) | Pier, Arcade, Aisle, Vault, East, Narthex, CryptDoor |
+| [ValeRites.py](../Tools/ValeRites.py) | Altar, Reredos, Reliquary, Pew, BannerA, BannerB, Pricket, Votive, Censer, Swag |
+| [ValeProcession.py](../Tools/ValeProcession.py) | Flags, Compass, Runner, Border |
+| [ValeSepulchre.py](../Tools/ValeSepulchre.py) | Crypt, CryptStair, Shrine, Votives |
+
+### High Wynd homes
+
+These four original Blender modules produce 31 meshes. [M_Bothy.hlsl](../Tools/M_Bothy.hlsl) uses the project's existing CC0 rock, rubble, plaster and timber scans and its woven twill. The exporter bakes local visibility into BTK3 and follows the long axis of each timber. Finish 51 lights the coals and wicks, 52 models thin horn panes and 53 adds the worn pattern on the mat.
+
+| Module | Exports | Origin |
+| --- | --- | --- |
+| [ValeRooms.py](../Tools/ValeRooms.py) | `ValeRoom` with suffixes `Flags`, `Oak`, `Joists`, `Stone`, `Lime`, `Boards`, `Left`, `Mid`, `Right`, `Pantry`, `Screen`, `Rug`, `Rushes`, `Ale`, `Dips`, `Ward` | The street wall faces +X. Side and rear panels face −X. |
+| [ValeHearth.py](../Tools/ValeHearth.py) | `ValeHearth`, `ValeHearthDress` | Both meet the wall at X = 0, facing −X. |
+| [ValeHousehold.py](../Tools/ValeHousehold.py) | `ValeBoxBed`, `ValePallet`, `ValePegRail`, `ValeKist` | Floor centre, with the head of each bed at +X and the pegs against the wall. |
+| [ValeTrades.py](../Tools/ValeTrades.py) | `ValeTrestle`, `ValeStool`, `ValeBench`, `ValeMeal`, `ValeMending`, `ValeDraughts`, `ValeLoom`, `ValeCoopery`, `ValeFishery` | The three table settings share the trestle centre at 0.78 m. The work racks face −X. |
 
 ## Landscape textures
 

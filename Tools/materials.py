@@ -261,6 +261,18 @@ build("M_Supper", {**timber,"Peel":obj,"Twill":obj},finishes,tangent=True)
 build("M_Line", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,"Twill":obj},
       [("Bump",kind.CMOT_FLOAT3,mp.MP_NORMAL),("Rough",kind.CMOT_FLOAT1,mp.MP_ROUGHNESS),
        ("Spec",kind.CMOT_FLOAT1,mp.MP_SPECULAR)],tangent=True)
+build("M_Orra", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
+                 "Pos":ue.MaterialExpressionWorldPosition,"TimeSec":ue.MaterialExpressionTime,
+                 "Origin":ue.MaterialExpressionVectorParameter,"Daylight":ue.MaterialExpressionScalarParameter,
+                 "RockColor":obj,"RockNormal":obj,"Twill":obj,
+                 **{key:obj for key in scans if key.startswith(("Beam","Strata"))}},finishes,tangent=True)
+build("M_Bothy", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
+                  "Pos":ue.MaterialExpressionWorldPosition,"TimeSec":ue.MaterialExpressionTime,
+                  "Dye":ue.MaterialExpressionVectorParameter,
+                  "Moonlight":ue.MaterialExpressionScalarParameter,"Overcast":ue.MaterialExpressionScalarParameter,
+                  "RockColor":obj,"RockNormal":obj,"LimeColor":obj,"LimeNormal":obj,"Twill":obj,
+                  **{key:obj for key in scans if key.startswith(("Beam","Rubble","Strata")) and key!="RubbleHeight"}},
+      finishes,tangent=True)
 build("M_Inn", {"Coord":coord,"Paint":ue.MaterialExpressionVertexColor,"Pos":ue.MaterialExpressionWorldPosition,
                 "Moonlight":ue.MaterialExpressionScalarParameter,"Overcast":ue.MaterialExpressionScalarParameter,
                 "RainStrength":ue.MaterialExpressionScalarParameter,"TimeSec":ue.MaterialExpressionTime,

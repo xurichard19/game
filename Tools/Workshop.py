@@ -170,7 +170,7 @@ def project(face,uv,grain=None):
         loop[uv].uv=(p[i],p[j])
 
 
-def export(name,objects):
+def export(name,objects,finish="Inn"):
     # Stream geometry directly to Unreal's editor module. Keep face material IDs
     # and tint intact without relying on the FBX importer to guess axis or units.
     positions,indices,light=bytearray(),bytearray(),bytearray()
@@ -205,7 +205,7 @@ def export(name,objects):
                 if name=="WyndLantern" and code==37:
                     slot="Glass"
                 if inn:
-                    slot="Line" if code==50 else "Inn"
+                    slot="Line" if code==50 else finish
                 elif light:
                     slot="Supper"
                     r,g,b=code,r,255
@@ -234,13 +234,15 @@ def export(name,objects):
 
 if "--vale" in sys.argv:
     from importlib import import_module
+    church=["ValeSanctuary","ValeRites","ValeSepulchre","ValeProcession"]
+    wynd=["ValeRooms","ValeHearth","ValeHousehold","ValeTrades"]
     selection=sys.argv[sys.argv.index("--vale")+1:]
     for module in selection or ["ValeKeep","ValeCathedral","ValeHouses","ValeStreet","ValeBridges","ValeCrags","ValeYard","ValeIron","ValeTrade","ValeBanks",
-                                "ValeLanding","ValeWynd","ValeUnderwood"]:
+                                "ValeLanding","ValeWynd","ValeUnderwood",*church,*wynd]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         for name,objects in import_module(module).build().items():
             assert name.startswith("Vale")
-            export(name,objects)
+            export(name,objects,"Bothy" if module in wynd else "Orra" if module in church else "Inn")
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(module+".blend")),compress=True)
     sys.exit(0)
 

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GroundsMesh.h"
 #include "Survey.h"
+#include "WyndRooms.h"
 #include "Misc/Crc.h"
 #include "Materials/MaterialInterface.h"
 
@@ -134,7 +135,7 @@ namespace Masonry
         void Streets();
         void Crossings();
         void Landmarks();
-        void Houses();
+        void Houses(TArray<FWyndDoor>& Doors);
         void StreetLife();
     };
 }

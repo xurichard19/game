@@ -21,11 +21,12 @@ Run `Play.cmd` for fullscreen or `.\Play.cmd windowed` for windowed mode. The fi
 | --- | --- |
 | WASD / Mouse | Move / Look |
 | Shift / Space | Sprint / Jump |
+| E | Enter or leave at a marked doorway |
 | M / H | Open the map / Toggle the minimap |
 | N | Cycle through sunrise, night and overcast |
 | Esc | Adjust weather, sensitivity and walking speed |
 
-Click a location on the map to fast travel.
+Click a location on the map to fast travel. At [High Wynd](docs/architecture.md#high-wynd-homes), walk up to one of the ten street doors and face it until the prompt appears. Press **E** to enter. The door behind you leads back to the same spot on the steps.
 
 <details>
 <summary>Build from source</summary>

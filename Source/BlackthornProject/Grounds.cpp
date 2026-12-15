@@ -54,7 +54,7 @@ void AGroundsMode::BuildWorld()
     Vale.Streets();
     Vale.Crossings();
     Vale.Landmarks();
-    Vale.Houses();
+    Vale.Houses(WyndDoors);
     Kit.Prepare();
     ValeTerrain(Estate,Surface,Water,Kit,Plots);
     Vale.StreetLife();
@@ -332,6 +332,8 @@ void AGroundsMode::SetSky(Roam::ESky Sky)
     const bool bNight=Sky==Roam::ESky::Night;
     const bool Grey=Sky==Roam::ESky::Overcast;
     if (!SkyMaterial || !SkyLight || !Sun || !Haze) return;
+    if(Room==EOrraRoom::Wynd) { LightWynd(); return; }
+    if(Room!=EOrraRoom::Outside) { LightChurch(); return; }
 
     // The sun clears the High Arch when seen from Market Bridge. Use one
     // direction for its disc, the lit banks of mist and cast shadows.

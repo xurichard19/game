@@ -46,6 +46,8 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         for(int32 Slot=0; Slot<Mesh->GetStaticMaterials().Num(); ++Slot)
             if(Mesh->GetMaterial(Slot)==StoneMaterial->Parent)
                 Parts->SetMaterial(Slot,StoneMaterial);
+        if(Mesh->GetMaterial(0)==StoneMaterial->Parent && StoneMaterial->Parent->GetFName()==TEXT("M_Bothy"))
+            Parts->SetCullDistances(1100,1500);
         if(Name.StartsWith(TEXT("Pine")) || Name==TEXT("ValeFaceDyeLine") || Name==TEXT("ValeFaceHouseLine"))
         {
             // Keep the shadows of trunks and pinned lines cached. Only
@@ -217,7 +219,8 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         }
         Desc.CreateTriangle(Groups[Slot],MakeArrayView(Instances));
     }
-    if(HasFinish && (Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeFace")) ||
+    const bool Home=Mesh->GetStaticMaterials()[0].MaterialSlotName==TEXT("M_Bothy");
+    if(HasFinish && (Home || Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeFace")) ||
                     Name.StartsWith(TEXT("ValeOrra")) || Name==TEXT("ValeGallery") || Name==TEXT("MoonInn")))
     {
         // Keep weighted normals continuous over bevels, but split deep jambs
@@ -261,7 +264,7 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         Src.ScreenSize.Default=I==0?1.f:(I==1?(Pine?.36f:(Small?.065f:.18f)):(I==2?(Pine?.155f:.035f):.055f));
         if(HasFinish && I>0)
         {
-            Src.ScreenSize.Default=I==1?.46f:.16f;
+            Src.ScreenSize.Default=Home?(I==1?.098f:.036f):(I==1?.46f:.16f);
             if(Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValePave")))
                 Src.ReductionSettings.PercentTriangles=I==1?.32f:.085f;
         }

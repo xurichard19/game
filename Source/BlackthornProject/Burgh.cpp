@@ -212,7 +212,7 @@ namespace
     }
 }
 
-void FVale::Houses()
+void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
 {
     FRandomStream Build(51173),Joinery(27563),Roofs(56893);
     TArray<TPair<V,int>> Fronts;
@@ -220,7 +220,8 @@ void FVale::Houses()
                           TEXT("ValeHouseE"),TEXT("ValeHouseF"),TEXT("ValeHouseG")};
     const FName Detail[]={TEXT("ValeFaceA"),TEXT("ValeFaceB"),TEXT("ValeFaceC"),TEXT("ValeFaceD"),
                           TEXT("ValeFaceE"),TEXT("ValeFaceF"),TEXT("ValeFaceG")};
-    auto House=[&](V P,V Face,double Width,double Height,int Style,bool Fixed=false)
+    auto House=[&](V P,V Face,double Width,double Height,int Style,bool Fixed=false,
+                   TOptional<EWyndHome> Home={})
     {
         const V R=Z^Face;
         const bool Inn=Style<0;
@@ -259,6 +260,7 @@ void FVale::Houses()
             P.Z+=FMath::Clamp(Bed+.1-P.Z,-.22,.36);
             Plot.Origin.Z=P.Z;
         }
+        if(Home) WyndDoors.Add({P+Jamb,Face,*Home});
         Plots.Add(Plot);
         const V U=Face*Plot.HalfDepth,W=R*Plot.HalfWidth;
         const double Drop=FootingDepth(Plot.Origin,U,W);
@@ -350,18 +352,21 @@ void FVale::Houses()
     // above the landing. The old six-piece inn keeps its original proportions.
     const V Base(-61.,-191.,40.),D=V(13.,1.,0.).GetSafeNormal(),R=Z^D;
     auto Street=[&](double U,double Side,double Z0){return Base+D*U+R*Side+Z*Z0;};
-    House(Street(5.9,-3.55,.16),R,10.,1.,-1,true);
-    House(Street(5.95,3.56,.15),-R,10.,.92,0,true);
+    House(Street(5.9,-3.55,.16),R,10.,1.,-1,true,EWyndHome::Inn);
+    House(Street(5.95,3.56,.15),-R,10.,.92,0,true,EWyndHome::Cooper);
     for(double Side:{-1.,1.})
     {
-        House(Street(-4.68,Side*3.87,-1.02),-Side*R,10.,1.,Side<0?3:1,true);
-        House(Street(16.05,Side*3.46,1.08),-Side*R,9.9,.95,Side<0?1:2,true);
-        House(Street(26.42,Side*3.65,4.11),-Side*R,10.6,.96,Side<0?0:4,true);
+        House(Street(-4.68,Side*3.87,-1.02),-Side*R,10.,1.,Side<0?3:1,true,
+              Side<0?EWyndHome::Widow:EWyndHome::Fisher);
+        House(Street(16.05,Side*3.46,1.08),-Side*R,9.9,.95,Side<0?1:2,true,
+              Side<0?EWyndHome::Weaver:EWyndHome::Mender);
+        House(Street(26.42,Side*3.65,4.11),-Side*R,10.6,.96,Side<0?0:4,true,
+              Side<0?EWyndHome::Chandler:EWyndHome::Spinner);
     }
     // Leave a break in the uphill row below the keep.
     for(int I:{-1,1})
         House(V(-18.-I*1.66,-188.+I*9.6,47.-I*.36),V(-.9864,-.1644,0.).GetSafeNormal(),
-            9.61,.82+.05*I,I+1,true);
+            9.61,.82+.05*I,I+1,true,I<0?EWyndHome::Brewhouse:EWyndHome::NetLoft);
     const V Passage=Street(21.,0.,6.18);
     Kit.Add(TEXT("ValeGallery"),Passage,R.Rotation().Yaw,V(1.12,1.,1.));
     Blockers.Block(Passage,R*3.62,D*1.53,3.66,Stone);

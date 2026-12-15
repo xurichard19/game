@@ -35,7 +35,9 @@ All C++ files below live in [Source/BlackthornProject](../Source/BlackthornProje
 | `Waterfront.cpp`, `RiverWake.cpp` | Measure foot contact, update the water material and integrate the trajectory of each droplet |
 | `Staircase.cpp` | Place paving, discrete stone treads, parapets and continuous walking surfaces along graded routes |
 | `Citadel.cpp` | Both crossings, mill, castle, Crown Stair, cathedral, churchyard and their collision shapes |
+| `Orra.cpp`, `OrraCheck.cpp` | The west door, nave, stair and tomb at St Orra’s. One interior is built on entry and released on departure. |
 | `Burgh.cpp` | Fixed High Wynd bays, inn, enclosed gallery and seeded plots on the waterfront, in side streets and among the crofts |
+| `WyndRooms.cpp`, `WyndCheck.cpp` | High Wynd thresholds, household layouts, light and collision, and the ten return trips |
 | `Landscape.cpp` | Tree cover, fern and grass placement, rocks, field walls and plot clearance |
 | `Masonry.h`, `GroundsMesh.h` | Batch generated geometry, identify collidable sections and tag surfaces suitable for map travel |
 | `Workshop.h`, `Workshop.cpp` | Editor mesh importer, reduction settings, hierarchical instances and cull distances |
@@ -60,6 +62,20 @@ The default walking speed is 5 m/s. Left Shift doubles it. Mouse sensitivity def
 The minimap shows 340 m across. The full chart shows the entire region using the same north-up relief texture. Press **M** and click one of the eight gold labels to travel to a named destination on the [review route](roadmap.md). The Crown landing checks the deck at 179 m. The Ledge pin now lands on the upper path above the gorge. The eastern trail through the firs remains open. Forest, town and ford pins use the ordinary ground trace.
 
 For other clicks, the controller checks the map bounds, excludes the main building footprints and rejects river points away from a crossing. A vertical trace must first hit a surface tagged `OpenGround` with a normal Z of at least 0.75. A capsule test checks standing room. A rejected click leaves the map open.
+
+### High Wynd homes
+
+Walk up to a street door and face it. Press **E** when its name appears. Turn back to the inside latch to return to the same spot on the steps. The chart remains available and the minimap resumes on departure. Each of the ten named doorways opens into a single furnished room. The separate cellar under the retaining wall stays shut.
+
+| ![An abandoned board game beside the fire](views/greywater/moon-inn.jpg) | ![A pallet and a box bed share the floor beside the loom](views/greywater/weavers-house.jpg) |
+| :---: | :---: |
+| Moon Inn at night | Weaver’s house at sunrise |
+| ![Cold light falls across the mending basket](views/greywater/widows-house.jpg) | ![Blue wool on the loom and a curtain at the bed](views/greywater/tailors-house.jpg) |
+| Widow’s house under cloud | Tailor’s house at sunrise |
+
+`Burgh.cpp` registers a home at the same scaled jamb used to build its approach. Keep the active room above that jamb at 730 m, beyond the chart trace. Its local +X points inside. The entrance plane is X = 0 and the chimney wall is usually X = 6.6. Match the three door and casement positions in `ValeRooms.py` to `FWyndDoor::Jamb` and the window light in `WyndRooms.cpp`. The capsule walks on a continuous floor. The lights, furniture and simple collision boxes belong to the occupied room and are released together. House walking speed is capped at 2.65 m/s.
+
+Rebuild `M_Bothy` with the material command below. Run the Blender exporter with `-- --vale ValeRooms ValeHearth ValeHousehold ValeTrades`, then filter the importer to the corresponding [31 meshes](assets.md#high-wynd-homes). The window, cooking fire and candle each cast shadows. The horn panes and reflected light change with **N**.
 
 ### The drifting boundary
 
@@ -171,7 +187,7 @@ Review the log and the frames together. The landmark check tests the landing and
 | Evidence | Meaning |
 | --- | --- |
 | `BLACKTHORN_START PASS`, `BLACKTHORN_VISITS PASS` | The walker starts on Market Bridge and completes the camera visits. Inspect each `VALE_VIEW` entry for the corresponding landing. |
-| `DUN_TEST PASS`, `DUN_INPUT` | All eight map labels work, valid ground is reachable, invalid sites are rejected and the map opens and closes. |
+| `DUN_TEST PASS`, `DUN_INPUT` | All nine map labels work, valid ground is reachable, invalid sites are rejected and the map opens and closes. |
 | `BLACKTHORN_JUMP PASS` | The character leaves the ground, reaches the expected height range and lands. |
 | `DUN_SETTINGS PASS`, `DUN_LIGHTING PASS`, `BLACKTHORN_WEATHER PASS` | Keyboard, pointer, menu state and saved preferences agree with the active scene. |
 | `VALE_WATER PASS` | The walker travels to the ford, enters on foot, jumps clear of the water, lands with one splash and returns to a dry bridge. Review `Ripples.png` and `Splash.png`. |
@@ -183,6 +199,9 @@ Run each command from the repository root. [Play.cmd](../Play.cmd) gives each ch
 
 ```powershell
 .\Play.cmd concepts 1440p
+.\Play.cmd homes 1440p
+.\Play.cmd church 1440p
+.\Play.cmd church 1440p night
 .\Play.cmd film
 .\Play.cmd study 1440p
 .\Play.cmd walk
@@ -192,6 +211,11 @@ Run each command from the repository root. [Play.cmd](../Play.cmd) gives each ch
 .\Play.cmd bench 1440p
 ```
 
+**St Orra’s** opens from the west steps. Face the doors and press **E**. At the compass in the nave, turn right for the tomb. The same key opens the return doors. The church check climbs the porch, uses each door, walks the 90 steps both ways and times a full turn in each room. Look for `ORRA_CHECK PASS`, both `ORRA_STAIR PASS` lines and the `ORRA_PAN` timings. The second run replaces the first set of captures.
+
+Rebuild the interior with `M_Orra` and the Blender modules `ValeSanctuary`, `ValeRites`, `ValeProcession` and `ValeSepulchre`. The stair treads and their shader use a 1/3 m run. Match the 15 m drop and both landings to `Orra::Stair` and the collision ramp in `Orra.cpp`.
+
+- **Homes** uses the E key in both directions, walks inside, compares the return location with the original porch and checks map travel under heavy rain. Look for `WYND_HOMES PASS 10 doors` and `WYND_CHART PASS`. Each `WYND_LOAD` measures room assembly in milliseconds. After 40 warm-up frames in the Moon Inn, `WYND_PAN` reports mean and 95th percentile frame times over a full 360-frame turn. Compare the matching Day and Night captures, then check Window, Walk and Latch at eye level.
 - **Concepts** runs the first twelve study views. The final four match the [paintings](design/README.md) under overcast skies. Look for `WyndHaar`, `MarketHaar`, `CrownHaar` and `LedgeHaar`.
 - **Film** saves 420 PNGs at 1080p using normal movement input and scripted camera turns. Each location gets 36 settling frames and 210 frames of motion at a fixed 60 Hz. Play the saved frames at 30 FPS for [14 seconds of footage](views/GreywaterWalk.mp4). This capture does not measure performance.
 - **Study** visits the 43 fixed views and exits after the chart. Use `inspect` for the input tests as well. The full run writes a separate `LightingCheck.png` during its lighting check.

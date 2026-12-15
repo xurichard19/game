@@ -141,7 +141,20 @@ void ASurveyHUD::DrawHUD()
     auto* PC=Cast<ARoamController>(GetOwningPlayerController());
     if (!PC || !PC->GetPawn() || !Canvas) return;
     const bool Full=PC->IsMapOpen();
-    if (PC->IsSettingsOpen() || (!Full && !PC->IsMinimapVisible()))
+    const bool Indoors=PC->Room()!=EOrraRoom::Outside;
+    if(!Full && !PC->IsSettingsOpen())
+    if(const TCHAR* Door=PC->DoorPrompt())
+    {
+        const float Unit=FMath::Clamp(Canvas->SizeY/900.f,.8f,2.f);
+        const float X=Canvas->SizeX*.5f,Y=Canvas->SizeY*.86f;
+        UFont* Font=GEngine->GetMediumFont();
+        float W,H;
+        const FString Text=FString::Printf(TEXT("[ E ]    %s"),Door);
+        GetTextSize(Text,W,H,Font,Unit);
+        DrawRect(FLinearColor(.008f,.008f,.011f,.85f),X-W*.5f-16*Unit,Y-9*Unit,W+32*Unit,H+18*Unit);
+        DrawText(Text,FLinearColor(.91f,.76f,.51f),X-W*.5f,Y,Font,Unit);
+    }
+    if (PC->IsSettingsOpen() || (!Full && (Indoors || !PC->IsMinimapVisible())))
     {
         DrawMist(PC->BoundaryMist(),PC->Controls().Sky);
         if (PC->IsSettingsOpen()) DrawSettings(*PC);
@@ -154,6 +167,7 @@ void ASurveyHUD::DrawHUD()
         FMath::Clamp(FMath::Min(W/1280.f,H/720.f),.68f,2.3f);
     const FLinearColor Dark(.008f,.013f,.016f,.94f),Gold(.79f,.59f,.29f,1),Ivory(1,.9f,.67f,1);
     auto UV=Survey::ToUV(PC->GetPawn()->GetActorLocation().X*.01,PC->GetPawn()->GetActorLocation().Y*.01);
+    if(Indoors && PC->Room()!=EOrraRoom::Wynd) UV=Survey::ToUV(123.,139.);
     float Size=Full?FMath::Min(H*.72f,W*.84f):FMath::Min(146*S,H*.26f);
     float L=Full?(W-Size)*.5f:25*S, T=Full?(H-Size)*.5f:25*S;
     if (Full)
@@ -204,7 +218,6 @@ void ASurveyHUD::DrawHUD()
             Label(Name,C.X,C.Y,.95f,Ivory);
         };
         Landmark(TEXT("The Keep"),{258.,-167.},{.143,.252});
-        Landmark(TEXT("St Orra's"),{123.,186.},{.867,.378});
         auto Destination=[&](const TCHAR* Name,FVector Point,FVector2D At,FBox2D& Bounds)
         {
             const FVector2D C=ChartOrigin+At*Size;
@@ -219,6 +232,7 @@ void ASurveyHUD::DrawHUD()
             Label(Name,C.X,C.Y,1.f,Accent);
         };
         Destination(TEXT("Crown"),Survey::CrownSpawn(),{.262,.089},CrownLabel);
+        Destination(TEXT("St Orra's"),Orra::Pin()*Survey::WorldScale,{.867,.378},OrraLabel);
         Destination(TEXT("Fir Wood"),Survey::ForestPin(),{.778,.089},ForestLabel);
         Destination(TEXT("The Ledge"),Survey::OverlookSpawn(),{.52,.089},OverlookLabel);
         Destination(TEXT("High Arch"),Survey::ArchSpawn(),{.423,.320},ArchLabel);
@@ -242,6 +256,9 @@ void ASurveyHUD::DrawHUD()
     Label(TEXT("N"),L+Size*.5,T+2*S,.92f,Gold);
     auto P=FVector2D(L+(UV.X-U)/Span*Size,T+(UV.Y-V)/Span*Size);
     double Theta=FMath::DegreesToRadians(PC->GetControlRotation().Yaw);
+    // Wynd rooms use the street door's compass bearing. Only the church
+    // axes are rotated relative to the chart.
+    if(Indoors && PC->Room()!=EOrraRoom::Wynd) Theta+=UE_DOUBLE_PI*.5;
     auto Dir=FVector2D(FMath::Sin(Theta),-FMath::Cos(Theta))*S;
     auto Right=FVector2D(-Dir.Y,Dir.X);
     auto Tip=P+Dir*10.;

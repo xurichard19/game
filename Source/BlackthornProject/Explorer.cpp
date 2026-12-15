@@ -94,15 +94,19 @@ void AWalker::Tick(float Dt)
         Dip=LandingDrop*FMath::Sin(UE_PI*T)*FMath::Square(1.f-T)*2.55f;
     }
     const auto* PC=Cast<ARoamController>(GetController());
-    const int32 Rain=PC ? PC->Controls().Rain : 0;
+    const EOrraRoom Here=PC?PC->Room():EOrraRoom::Outside;
+    const bool Inside=Here!=EOrraRoom::Outside;
+    const bool Home=Here==EOrraRoom::Wynd;
+    const int32 Rain=PC && !Inside ? PC->Controls().Rain : 0;
     if(Rain!=LastRain)
     {
         if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>()) Mode->SetRain(Rain);
         LastRain=Rain;
     }
-    UpdateRiver(Dt,Rain);
+    if(!Inside) UpdateRiver(Dt,Rain);
+    else Current=0.f;
     if (Rain || RainMesh) UpdateRain(Rain);
-    const float RainNoise=(Rain==2?.092f:Rain?.038f:0.f)*(1.f-.68f*Shelter);
+    const float RainNoise=Home?.009f*PC->Controls().Rain:(Rain==2?.092f:Rain?.038f:0.f)*(1.f-.68f*Shelter);
     RainVolume=FMath::FInterpTo(RainVolume,RainNoise,Dt,4.f);
     // Couple the camera and footfall to distance travelled, including
     // when sound is disabled. Do not rotate the aim or move the capsule.
@@ -116,7 +120,7 @@ void AWalker::Tick(float Dt)
         const bool Right=int32(Next)%2!=0;
         const FVector Foot=(GetActorLocation()+GetActorRightVector()*(Right?11.:-11.)-
             FVector::UpVector*GetCapsuleComponent()->GetScaledCapsuleHalfHeight())/Survey::WorldScale;
-        bStoneStep=Survey::Court(Foot.X,Foot.Y) || Survey::OnBridge(Foot.X,Foot.Y);
+        bStoneStep=Inside || Survey::Court(Foot.X,Foot.Y) || Survey::OnBridge(Foot.X,Foot.Y);
         if(!bStoneStep && Survey::RoadDistance(Foot.X,Foot.Y)<.45)
         {
             // The cart roads and woodland paths are earth. Resolve a stone
@@ -131,7 +135,7 @@ void AWalker::Tick(float Dt)
                 }
             }
         }
-        if(bStoneStep && FApp::CanEverRender())
+        if(!Inside && bStoneStep && FApp::CanEverRender())
             if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>()) Mode->Footfall(Foot,Right);
     }
     StepFraction=FMath::Fmod(Next,2.);
@@ -169,6 +173,20 @@ void AWalker::Tick(float Dt)
         Air+=Current*(.63f*(Rush-Bubble)+.17f*(High-Rush))*(.88f+.12f*Gust);
         Air+=Spray*(.63f*(High-Bubble)+.48f*(Rush-Low)+.21f*Spray*Noise);
         Spray*=.99953f;
+        if(Home)
+        {
+            // A soft wash of rain behind wood, with short dry snaps as
+            // pockets in the logs open. Keep the falloff in audio samples.
+            if(Noise>.99984f) Cinder=.074f+.046f*Gust;
+            Cinder*=.9955f;
+            Air=Air*.16f+RainVolume*(High-Low)*.8f+(High+.4f*Noise)*Cinder;
+        }
+        else if(Inside)
+        {
+            // Muffle exterior wind and leave a low, nearly inaudible
+            // beating pair of tones under the stone footfalls.
+            Air=Air*.083f+.0028f*(FMath::Sin(AudioTime*274.)+FMath::Sin(AudioTime*275.1));
+        }
         Sample = (int16)FMath::Clamp(25000.f*(Air+Foot),-32000.f,32000.f);
         Impact*=bStone?.99892f:.99927f;
         AudioTime+=1./24000.;
@@ -180,6 +198,8 @@ void ARoamController::BeginPlay()
 {
     Super::BeginPlay();
     bInspect = FParse::Param(FCommandLine::Get(),TEXT("DunInspect"));
+    bChurchReview=bInspect && FParse::Param(FCommandLine::Get(),TEXT("OrraReview"));
+    bWyndReview=bInspect && FParse::Param(FCommandLine::Get(),TEXT("ValeHomes"));
     bSmoke = FParse::Param(FCommandLine::Get(),TEXT("DunSmoke")) || FParse::Param(FCommandLine::Get(),TEXT("ValeWalk"));
     if (bInspect && !bSmoke && GConfig)
     {
@@ -424,6 +444,10 @@ bool ARoamController::JumpToLandmark(ELandmark Destination)
 bool ARoamController::FinishTravel(const FVector& Goal,const FRotator& Facing)
 {
     if (!GetPawn()->TeleportTo(Goal, FRotator(0,Facing.Yaw,0),false,false)) return false;
+    // A successful chart jump also closes the room. Rejected landings
+    // leave the current floor and lights intact.
+    if(Goal.Z<500.*Survey::WorldScale && Room()!=EOrraRoom::Outside)
+        GetWorld()->GetAuthGameMode<AGroundsMode>()->SetRoom(EOrraRoom::Outside);
     if (auto* Walker=Cast<AWalker>(GetPawn())) { Walker->StopJumping(); Walker->ClearWater(); }
     ReturnTime=0.f;
     GetPawn()->GetMovementComponent()->StopMovementImmediately();
@@ -440,7 +464,9 @@ void ARoamController::PlayerTick(float Dt)
     auto* Walker = GetCharacter();
     if(!Walker) return;
     if (bSmoke && CheckWalk(++InspectionFrame)) return;
-    if (bInspect)
+    if(bChurchReview) InspectChurch();
+    else if(bWyndReview) InspectWynd();
+    else if (bInspect)
     {
         static const bool Roaming=FParse::Param(FCommandLine::Get(),TEXT("ValeRoam"));
         if(Roaming) CheckRoaming(++InspectionFrame);
@@ -450,7 +476,17 @@ void ARoamController::PlayerTick(float Dt)
             if(InspectionFrame < (bSmoke?25:125)) return;
         }
     }
-    if(!IsSettingsOpen()) UpdateBoundary(Dt);
+    if(DoorFade>0.f)
+    {
+        DoorFade-=Dt;
+        if(DoorFade<=0.f)
+        {
+            TakeDoor();
+            if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(1.f,0.f,.58f,FLinearColor::Black);
+        }
+        return;
+    }
+    if(!IsSettingsOpen() && Room()==EOrraRoom::Outside) UpdateBoundary(Dt);
     if (WasInputKeyJustPressed(EKeys::Escape))
     {
         SetOverlay(Overlay == Roam::EOverlay::None ? Roam::EOverlay::Settings : Roam::EOverlay::None);
@@ -479,6 +515,7 @@ void ARoamController::PlayerTick(float Dt)
             FVector2D Click=InspectionPointer.Get(FVector2D::ZeroVector);
             if (!InspectionPointer.IsSet() && !GetMousePosition(Click.X,Click.Y)) return;
             const bool bLanded = Map->OverlookLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Overlook)
+                : Map->OrraLabel.IsInside(Click) ? FinishTravel(Orra::Pin()*Survey::WorldScale,FRotator(14.,90.,0.))
                 : Map->ArchLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Arch)
                 : Map->GroundsLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Grounds)
                 : Map->CrownLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Crown)
@@ -497,6 +534,13 @@ void ARoamController::PlayerTick(float Dt)
         return;
     }
     auto* OnFoot=Cast<AWalker>(Walker);
+    if (WasInputKeyJustPressed(EKeys::E) && DoorPrompt())
+    {
+        Walker->GetCharacterMovement()->StopMovementImmediately();
+        DoorFade=.22f;
+        if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(0.f,1.f,.19f,FLinearColor::Black,false,true);
+        return;
+    }
     if (WasInputKeyJustReleased(EKeys::SpaceBar)) Walker->StopJumping();
     if (WasInputKeyJustPressed(EKeys::SpaceBar) && Walker->GetCharacterMovement()->IsMovingOnGround() && Walker->CanJump())
         Walker->Jump();
@@ -511,7 +555,9 @@ void ARoamController::PlayerTick(float Dt)
     Look.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Look.Pitch) + DY * Preferences.DegreesPerCount(), -82., 84.);
     SetControlRotation(Look);
     const auto Forward=FRotator(0,Look.Yaw,0).Vector();
-    Walker->GetCharacterMovement()->MaxWalkSpeed = Preferences.Pace(IsInputKeyDown(EKeys::LeftShift))*(OnFoot && OnFoot->InWater()?.59f:1.f);
+    const float Pace=Preferences.Pace(IsInputKeyDown(EKeys::LeftShift));
+    Walker->GetCharacterMovement()->MaxWalkSpeed = Room()==EOrraRoom::Wynd ? FMath::Min(Pace,265.f) :
+        Pace*(OnFoot && OnFoot->InWater()?.59f:1.f);
     Walker->AddMovementInput(Forward,int(IsInputKeyDown(EKeys::W))-int(IsInputKeyDown(EKeys::S)));
     Walker->AddMovementInput(FVector(-Forward.Y,Forward.X,0),int(IsInputKeyDown(EKeys::D))-int(IsInputKeyDown(EKeys::A)));
 }
@@ -783,6 +829,7 @@ void ARoamController::Inspect()
         {&ASurveyHUD::OverlookLabel,Survey::OverlookSpawn()},
         {&ASurveyHUD::TownLabel,Survey::TownPin()},
         {&ASurveyHUD::ArchLabel,Survey::ArchSpawn()},
+        {&ASurveyHUD::OrraLabel,Orra::Pin()*Survey::WorldScale},
         {&ASurveyHUD::FordLabel,Survey::FordPin()}
     };
     const int32 MapFrame=Frame-Base-16;

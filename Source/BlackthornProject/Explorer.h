@@ -5,6 +5,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/HUD.h"
 #include "Controls.h"
+#include "Orra.h"
 #include "Explorer.generated.h"
 
 class USoundWaveProcedural;
@@ -36,6 +37,7 @@ private:
     bool bUnderCover = false;
     void UpdateRain(int32 Rain);
     FRandomStream Breeze{941};
+    float Cinder=0.f;
     double AudioTime = 0, StepFraction = 0;
     TSharedPtr<struct FRiverWake> Wave;
     void UpdateRiver(float Dt,int32 Rain);
@@ -54,6 +56,8 @@ public:
     bool IsMapOpen() const { return Overlay == Roam::EOverlay::Map; }
     bool IsSettingsOpen() const { return Overlay == Roam::EOverlay::Settings; }
     bool IsMinimapVisible() const { return bMinimap; }
+    EOrraRoom Room() const;
+    const TCHAR* DoorPrompt() const;
     const Roam::FControls& Controls() const { return Preferences; }
     Roam::EItem Selection() const { return Focused; }
     double RejectedUntil = -1;
@@ -70,6 +74,15 @@ private:
     void FindReturnPath();
     void SetOverlay(Roam::EOverlay Next);
     bool FinishTravel(const FVector& Goal, const FRotator& Facing);
+    bool TakeDoor();
+    const struct FWyndDoor* FacingHome() const;
+    bool CrossThreshold(const struct FWyndDoor& Door);
+    FVector PorchReturn=FVector::ZeroVector;
+    void InspectWynd();
+    bool bWyndReview=false;
+    float DoorFade=0.f;
+    void InspectChurch();
+    bool bChurchReview=false;
     enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town, Wynd, Arch, Ford };
     bool JumpToLandmark(ELandmark Destination);
     void TickSettings(float Dt);
@@ -111,6 +124,7 @@ public:
     FBox2D TownLabel{ForceInit};
     FBox2D ArchLabel{ForceInit};
     FBox2D FordLabel{ForceInit};
+    FBox2D OrraLabel{ForceInit};
     FBox2D WyndLabel{ForceInit};
 private:
     UPROPERTY() TObjectPtr<UTexture2D> Relief;
