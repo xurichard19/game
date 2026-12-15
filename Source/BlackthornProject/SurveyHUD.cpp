@@ -1,5 +1,7 @@
 #include "Explorer.h"
+#include "Async/ParallelFor.h"
 #include "WyndSidearm.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GroundsMode.h"
 #include "Survey.h"
 #include "Engine/Texture2D.h"
@@ -27,7 +29,7 @@ void ASurveyHUD::CreateRelief()
     }
     TArray<FColor> Data;
     Data.SetNumUninitialized(Side*Side);
-    for(int Row=0;Row<Side;Row++)
+    ParallelFor(TEXT("ChartPixels"),Side,8,[&](int Row)
     {
         const double X=Survey::Edge-(Row+.5)*1000./Side;
         const double Channel=Survey::Channel(X),Radius=Survey::Radius(X);
@@ -83,7 +85,7 @@ void ASurveyHUD::CreateRelief()
             }
             Data[Row*Side+Col]=Ink;
         }
-    }
+    });
     // Highlight the walking circuit. Bridges span the river without a road
     // underneath, so their banks connect at the same stations as the deck.
     auto Stroke=[&](FVector2D A,FVector2D B,double Width,bool Bridge)
@@ -140,13 +142,31 @@ void ASurveyHUD::DrawSidearm(const UWyndSidearm& Item)
 {
     const float S=FMath::Clamp(Canvas->SizeY/900.f,.8f,2.f);
     const float X=Canvas->SizeX*.5f,Y=Canvas->SizeY*.5f;
-    const float R=Canvas->SizeX-37*S,B=Canvas->SizeY-44*S;
     const FLinearColor Ivory(.97f,.9f,.76f),Gold(.88f,.64f,.34f),Dark(.005f,.006f,.009f,.75f);
-    if(Item.Ready() && Item.Remaining())
+    if(Item.Ready() && (Item.Remaining() || Item.IsKnife()))
     {
-        const float Size=(1.6f+Item.Pulse())*S;
+        const float Size=(Item.IsKnife()?1.2f:1.45f+Item.Pulse()*.5f)*S;
         DrawRect(Dark,X-Size-S,Y-Size-S,2*(Size+S),2*(Size+S));
         DrawRect(Ivory,X-Size,Y-Size,2*Size,2*Size);
+        if(!Item.IsKnife())
+        {
+            // Project the same disc used by the shot, across resolutions.
+            auto* Camera=GetOwningPlayerController()->PlayerCameraManager.Get();
+            const float Fov=Camera?Camera->GetFOVAngle():77.f;
+            const float Gap=FMath::Max(5.f*S,X*Item.Spread()/FMath::Tan(FMath::DegreesToRadians(.5f*Fov)));
+            const float Length=7.f*S,Width=2.f*S;
+            for(float Sign:{-1.f,1.f})
+            {
+                const float A=Sign>0.f?Gap:-Gap-Length;
+                for(int Border=1;Border>=0;--Border)
+                {
+                    const auto Ink=Border?Dark:Ivory;
+                    const float Pad=Border*S;
+                    DrawRect(Ink,X+A-Pad,Y-.5f*Width-Pad,Length+2*Pad,Width+2*Pad);
+                    DrawRect(Ink,X-.5f*Width-Pad,Y+A-Pad,Width+2*Pad,Length+2*Pad);
+                }
+            }
+        }
     }
     UFont* Font=GEngine->GetMediumFont();
     auto Label=[&](const FString& Text,float Edge,float Mid,float Scale,FLinearColor Ink)
@@ -155,8 +175,10 @@ void ASurveyHUD::DrawSidearm(const UWyndSidearm& Item)
         GetTextSize(Text,W,H,Font,S*Scale);
         DrawText(Text,Ink,Edge-W,Mid-H*.5f,Font,S*Scale);
     };
+    const float R=Canvas->SizeX-37*S,B=Canvas->SizeY-44*S;
     DrawRect(Dark,R-114*S,B-22*S,125*S,44*S);
-    if(Item.Reloading()) Label(TEXT("RELOADING"),R-5*S,B,1.f,Gold);
+    if(Item.IsKnife()) Label(TEXT("KNIFE"),R-21*S,B,1.2f,Ivory);
+    else if(Item.Reloading()) Label(TEXT("RELOADING"),R-5*S,B,1.f,Gold);
     else
     {
         Label(FString::Printf(TEXT("%02d"),Item.Remaining()),R-54*S,B,1.85f,Item.Remaining()>2?Ivory:Gold);
@@ -170,10 +192,13 @@ void ASurveyHUD::DrawSidearm(const UWyndSidearm& Item)
             Last=P;
         }
     }
+    if(Item.HasBoth())
+        Label(TEXT("2   Pistol      3   Knife"),R,B-41*S,.94f,Ivory);
     if(const float A=Item.Hint(); A>0.f)
     {
         DrawRect(FLinearColor(.005f,.006f,.009f,A*.6f),R-424*S,B-16*S,304*S,32*S);
-        Label(TEXT("LMB   Fire       R   Reload       Q   Stow"),R-132*S,B,1.f,FLinearColor(.96f,.91f,.79f,A));
+        Label(Item.IsKnife()?TEXT("LMB   Slash       Q   Stow"):TEXT("LMB   Fire       R   Reload       Q   Stow"),
+              R-132*S,B,1.f,FLinearColor(.96f,.91f,.79f,A));
     }
 }
 
@@ -188,7 +213,8 @@ void ASurveyHUD::DrawHUD()
     const auto* Walker=Cast<AWalker>(PC->GetPawn());
     const auto* Item=Walker?Walker->HeldItem():nullptr;
     if(Playing && Item && Item->Drawn()) DrawSidearm(*Item);
-    const TCHAR* Prompt=Playing && PC->PickupSlot()!=INDEX_NONE?TEXT("Take suppressed pistol"):
+    const int32 Slot=Playing?PC->PickupSlot():INDEX_NONE;
+    const TCHAR* Prompt=Slot!=INDEX_NONE?(AGroundsMode::IsKnifeSlot(Slot)?TEXT("Take knife"):TEXT("Take suppressed pistol")):
         Playing?PC->DoorPrompt():nullptr;
     if(Prompt)
     {

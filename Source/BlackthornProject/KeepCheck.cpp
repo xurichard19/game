@@ -34,6 +34,7 @@ void ARoamController::InspectKeep()
         {TEXT("Gaol"),9.,1.12,-9.,4.,-2.,true},
         {TEXT("Bars"),15.,-.3,-9.,5.,90.},
         {TEXT("Prisoner"),15.58,9.43,-9.,-1.,-97.},
+        {TEXT("Pallet"),15.6,10.37,-9.,-24.,-145.},
         {TEXT("Watch"),7.,.4,-9.,-3.,192.},
         {TEXT("Sluice"),37.,-1.4,-9.,10.,7.},
         {TEXT("Bell"),27.,-1.65,-9.,12.,-90.},

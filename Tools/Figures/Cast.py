@@ -174,13 +174,18 @@ def bake(col,name):
         stream.write(data.tobytes())
     print(name,'V',len(v),'T',len(f),'extents',v.min(0),v.max(0),'finishes',np.unique(ids),'seconds',round(time.perf_counter()-started,1),flush=True)
 
-chosen=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else NAMES
-b.ops.wm.open_mainfile(filepath=str(FOLDER/'HighWynd.blend'))
-figures={o['Model']:col for col in b.context.scene.collection.children
-         for o in col.objects if not o.parent and 'Model' in o}
-assert set(figures)==set(NAMES),sorted(figures)
-if 'ValeKnight' in chosen:
-    atlas=next(im for im in b.data.images if im.name.startswith('Steel |'))
-    (WORK/'PlateScores.png').write_bytes(atlas.packed_file.data)
-for name in chosen:bake(figures[name],name)
+def open_cast():
+    b.ops.wm.open_mainfile(filepath=str(FOLDER/'HighWynd.blend'))
+    figures={o['Model']:col for col in b.context.scene.collection.children
+             for o in col.objects if not o.parent and 'Model' in o}
+    assert set(figures)==set(NAMES),sorted(figures)
+    return figures
+
+if __name__=='__main__':
+    chosen=sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else NAMES
+    figures=open_cast()
+    if 'ValeKnight' in chosen:
+        atlas=next(im for im in b.data.images if im.name.startswith('Steel |'))
+        (WORK/'PlateScores.png').write_bytes(atlas.packed_file.data)
+    for name in chosen:bake(figures[name],name)
 

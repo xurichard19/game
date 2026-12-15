@@ -17,15 +17,17 @@ C++ · Unreal Engine 5.9 · Blender + Python · Procedural Mesh Component · Lum
 
 Run `Play.cmd` for fullscreen or `.\Play.cmd windowed` for windowed mode. The first launch builds the game and prepares shaders.
 
-Run `.\Play.cmd cast` to walk around the [six character poses on High Wynd](docs/assets.md#current-sculpt-review). Press **N** to compare the lighting and **H** to hide the minimap.
+Run `.\Play.cmd cast` to [watch the characters walk High Wynd](docs/assets.md#current-sculpt-review) or `.\Play.cmd crypt` to visit the twelve statues in St Orra's crypt. The angels freeze while in view. Press **N** to compare the outdoor lighting and **H** to hide the minimap.
 
 | Controls | Action |
 | --- | --- |
 | WASD / Mouse | Move / Look |
 | Shift / Space | Sprint / Jump |
 | C | Hold to crouch. Tap during a sprint to slide, or keep holding to stay low. |
-| E | Use a doorway or take a pistol at the armory prompt |
-| Left click / R / Q | Fire / Reload / Stow or draw the pistol |
+| E | Use a doorway or take an item at the armory prompt |
+| 2 / 3 / Mouse wheel | Select pistol / Select knife / Switch items |
+| Left click | Fire once or slash. Hold to chain knife swings. |
+| R / Q | Reload the pistol / Stow or draw the selected item |
 | M / H | Open the map / Toggle the minimap |
 | N | Cycle through sunrise, night and overcast |
 | Esc | Adjust weather, sensitivity and walking speed |
@@ -36,7 +38,9 @@ Click a location on the map to fast travel. At [High Wynd](docs/architecture.md#
 
 For the hidden [police armory](docs/views/greywater/armory.jpg), travel to High Wynd, turn just over a quarter turn left and approach the iron-ringed door downhill from the Moon Inn. Press **E** when **Enter the armory** appears.
 
-Inside, look beneath the knives on the right side of the back wall. Walk up to any of the four suppressed pistols and press **E** to take it. You get 12 shots per reload and unlimited refills. The pistol reloads automatically when empty. It stays with you through doors and map travel until the end of the session. [Watch the knight’s first-person pickup and reload with sound](docs/views/WyndSidearm.mp4).
+On the right side of the back wall, the knives hang above the pistols. Press **E** to collect one of each in either order. Both stay with you through doors and map travel until the session ends.
+
+The first stationary shot lands on the centre dot. The crosshair opens during quick follow-ups and widens further in motion. It closes again as you settle. The pistol has 12 shots and unlimited refills, with an automatic reload when empty. Knife swings leave short-lived scratches on nearby surfaces. [Watch the knight use both items with sound](docs/views/WyndSidearm.mp4).
 
 <details>
 <summary>Build from source</summary>

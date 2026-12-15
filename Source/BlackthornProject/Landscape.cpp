@@ -501,6 +501,8 @@ namespace Masonry
                 while(GroveSites.Num()>Slots)
                     GroveSites.RemoveAtSwap(Canopy.Rng.RandRange(0,GroveSites.Num()-1),1,EAllowShrinking::No);
                 GroveSites.Append(Verge);
+                // Each near trunk has eight collision quads. Far trees only draw.
+                if(!Distant) Obstacles.Reserve(32*GroveSites.Num(),16*GroveSites.Num());
                 for(V P:GroveSites)
                 {
                     V Up;

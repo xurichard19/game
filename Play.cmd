@@ -15,7 +15,7 @@ echo Starting Blackthorn Project. The first launch may take some time to prepare
 set "MODE=-fullscreen"
 set "SIZE="
 set "CHECK="
-for %%M in (inspect study concepts film walk reverse bench turns roam audit homes armory sidearm threshold church keep castcheck) do if /I "%~1"=="%%M" set "CHECK=%%M"
+for %%M in (inspect study concepts film walk reverse bench turns roam audit homes armory sidearm threshold church keep castcheck castreel cryptcheck) do if /I "%~1"=="%%M" set "CHECK=%%M"
 if defined CHECK set "MODE=-windowed"
 if /I "%~1"=="windowed" set "MODE=-windowed"
 if /I "%MODE%"=="-windowed" set "SIZE=-ResX=1600 -ResY=900"
@@ -24,8 +24,10 @@ if /I "%~1"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
 if /I "%~2"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
 rem Use the current desktop size instead of reusing the last window's dimensions.
 if not defined SIZE for /f "tokens=1,2" %%X in ('powershell.exe -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.Windows.Forms; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; Write-Output ('{0} {1}' -f $b.Width,$b.Height)"') do set "SIZE=-ResX=%%X -ResY=%%Y"
-set "OPTIONS=-game %MODE% %SIZE% -NoSplash -NoLiveCoding -NoScreenMessages -NoP4"
+rem Gameplay loads packages by path. Keep asset discovery and Python for the editor and import tools.
+set "OPTIONS=-game %MODE% %SIZE% -NoSplash -NoLiveCoding -NoScreenMessages -NoP4 -AssetGatherAll=false -DisablePython"
 if /I "%~1"=="cast" set "OPTIONS=%OPTIONS% -ValeCast"
+if /I "%~1"=="crypt" set "OPTIONS=%OPTIONS% -ValeCrypt"
 if defined CHECK goto :inspect
 start "" "%EDITOR%" "%CD%\BlackthornProject.uproject" %OPTIONS% "-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=%CD%\DerivedDataCache"
 popd
@@ -40,6 +42,11 @@ set "AUDIO=-NoSound"
 set "FPS=60"
 if /I "%CHECK%"=="castcheck" set "TEST=%TEST% -ValeCast -ValeAudit -AuditRoute=Tools/Figures/CastRoute.txt"
 if /I "%CHECK%"=="castcheck" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
+if /I "%CHECK%"=="cryptcheck" set "TEST=%TEST% -ValeCrypt -ValeAudit -AuditRoute=Tools/Figures/CryptRoute.txt"
+if /I "%CHECK%"=="castreel" (
+    set "TEST=%TEST% -ValeCast"
+    set "FPS=30"
+)
 if /I "%CHECK%"=="threshold" set "TEST=%TEST% -ValeHomes"
 if /I "%CHECK%"=="armory" set "TEST=%TEST% -ValeHomes"
 if /I "%CHECK%"=="threshold" set "AUDIO=-DeterministicAudio"
@@ -61,6 +68,18 @@ if /I "%CHECK%"=="turns" set "TIMING="
 if errorlevel 1 goto :testfail
 findstr /I /C:"Failed to compile Material /Game/" /C:"missing usage flag Nanite" /C:"Ensure condition failed" /C:"Fatal error" /C:"BLACKTHORN_MISSING" /C:"VALE_LANDING" /C:"VALE_LEG FAIL" "%LOG%" >nul && goto :testfail
 findstr /C:"BLACKTHORN_KIT " "%LOG%" >nul || goto :testfail
+if /I "%CHECK%"=="cryptcheck" (
+    findstr /C:"CRYPT_CAST statues=12" "%LOG%" || goto :testfail
+    findstr /C:"VALE_AUDIT blocked" /C:"VALE_AUDIT FAIL" /C:"FIGURE_JOINT_MISMATCH" "%LOG%" >nul && goto :testfail
+    findstr /C:"VALE_AUDIT DONE stops=6" "%LOG%" || goto :testfail
+    goto :passed
+)
+if /I "%CHECK%"=="castreel" (
+    findstr /C:"FIGURE_REEL PASS" "%LOG%" || goto :testfail
+    findstr /C:"FIGURE_JOINT_MISMATCH" /C:"FIGURE_CHANGED" "%LOG%" >nul && goto :testfail
+    findstr /C:"FIGURE_REVIEW " /C:"CRYPT_CAST " "%LOG%"
+    goto :passed
+)
 if /I "%CHECK%"=="castcheck" (
     findstr /C:"VALE_AUDIT blocked" /C:"VALE_AUDIT FAIL" "%LOG%" >nul && goto :testfail
     findstr /C:"VALE_AUDIT DONE stops=5" "%LOG%" >nul || goto :testfail

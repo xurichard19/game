@@ -321,8 +321,6 @@ namespace Wynd
                 Kit.Add(TEXT("ValeLongCase"),{4.598,-1.492,Height});
                 Kit.Add(TEXT("ValeCompact"),{4.598,0.,Height});
             }
-            for(int I=0;I<6;I++)
-                Kit.Add(TEXT("ValeKnife"),{4.618,1.492+(I-2.5)*.201,1.984});
             Block({4.70,0,0},{.66,5.28,2.93});
             Kit.Add(TEXT("ValeLockers"),{2.84,-2.62,0},-90.);
             Block({2.84,-2.317,0},{3.04,.606,2.46});
@@ -442,7 +440,7 @@ void AGroundsMode::PrepareWynd(FVector Where)
     if(Range>FMath::Square(112.*Survey::WorldScale)) { WyndAssets.Reset(); return; }
     if(WyndAssets || Range>FMath::Square(78.*Survey::WorldScale)) return;
     TArray<FSoftObjectPath> Paths;
-    for(const TCHAR* Key:{TEXT("Bothy"),TEXT("Armory"),TEXT("Stores"),TEXT("Gauntlet"),TEXT("WyndFlame"),TEXT("WyndImpact"),TEXT("ValePail"),TEXT("ValeSeaChest"),
+    for(const TCHAR* Key:{TEXT("Bothy"),TEXT("Armory"),TEXT("Stores"),TEXT("Gauntlet"),TEXT("WyndFlame"),TEXT("WyndImpact"),TEXT("WyndSlash"),TEXT("ValePail"),TEXT("ValeSeaChest"),
                           TEXT("ValeOnion"),TEXT("ValeHamper")})
         Paths.Emplace(FString::Printf(TEXT("/Game/Materials/M_%s.M_%s"),Key,Key));
     for(const TCHAR* Key:{TEXT("RoomLeaf"),TEXT("RoomLeft"),TEXT("RoomMid"),TEXT("RoomRight"),
@@ -454,7 +452,7 @@ void AGroundsMode::PrepareWynd(FVector Where)
             TEXT("HandRight"),TEXT("HandLeft"),TEXT("HandInsert"),TEXT("VambraceLeft"),TEXT("VambraceRight")})
         Paths.Emplace(FString::Printf(TEXT("/Game/Workshop/Vale%s.Vale%s"),Key,Key));
     for(const TCHAR* Key:{TEXT("Fire"),TEXT("Pickup"),TEXT("Reload"),TEXT("ShotA"),TEXT("ShotB"),TEXT("ShotC"),
-                          TEXT("Impact"),TEXT("Harness"),TEXT("Clasp")})
+                          TEXT("Impact"),TEXT("Harness"),TEXT("Clasp"),TEXT("SwishA"),TEXT("SwishB"),TEXT("Contact")})
         Paths.Emplace(FString::Printf(TEXT("/Game/Audio/Wynd%s.Wynd%s"),Key,Key));
     WyndAssets=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
 }
@@ -465,13 +463,8 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
     auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Bothy.M_Bothy"));
     auto* LeafMesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Workshop/ValeRoomLeaf.ValeRoomLeaf"));
     if(!Finish || !LeafMesh || Interior) return false;
-    Interior=GetWorld()->SpawnActor<AActor>();
+    Interior=SpawnStaticGroup(Door.Inside(0.,0.,0.),Door.View(0.,0.));
     if(!Interior) return false;
-    auto* Root=NewObject<USceneComponent>(Interior);
-    Root->SetMobility(EComponentMobility::Static);
-    Interior->SetRootComponent(Root);
-    Root->SetWorldLocationAndRotation(Door.Inside(0.,0.,0.)*Survey::WorldScale,Door.View(0.,0.));
-    Root->RegisterComponent();
     HouseMaterial=UMaterialInstanceDynamic::Create(Finish,Interior);
     // Faded woad, walnut and lichen dyes in the repeated cloth pieces.
     FLinearColor Dye(1.f,1.f,1.f,0.f);
@@ -490,24 +483,29 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
     DisplayItems.Reset();
     if(Door.Home==EWyndHome::Armory)
     {
-        // Keep the four loose items separate from the permanent brackets.
-        auto* Model=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Workshop/ValeSidearm.ValeSidearm"));
+        // Keep each selectable piece separate from the permanent brackets.
+        auto Display=[&](UStaticMesh* Model,FVector Position)
+        {
+            const int32 Slot=DisplayItems.AddDefaulted();
+            if(Slot==EmptyPistol || Slot==EmptyKnife || !Model) return;
+            auto* Item=House.Part<UStaticMeshComponent>(Position);
+            Item->SetMobility(EComponentMobility::Static);
+            Item->SetCanEverAffectNavigation(false);
+            Item->SetGenerateOverlapEvents(false);
+            Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Item->SetStaticMesh(Model);
+            Item->RegisterComponent();
+            DisplayItems[Slot]=Item;
+        };
+        auto* Pistol=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Workshop/ValeSidearm.ValeSidearm"));
+        auto* Knife=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Workshop/ValeKnife.ValeKnife"));
         for(int I=0;I<2;I++)
             for(double Y:{1.17,1.814})
-            {
-                const int32 Slot=DisplayItems.AddDefaulted();
-                if(Slot==EmptySlot || !Model) continue;
-                auto* Item=House.Part<UStaticMeshComponent>({4.606,Y,1.035+I*.398});
-                Item->SetMobility(EComponentMobility::Static);
-                Item->SetCanEverAffectNavigation(false);
-                Item->SetGenerateOverlapEvents(false);
-                Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-                Item->SetStaticMesh(Model);
-                Item->RegisterComponent();
-                DisplayItems[Slot]=Item;
-            }
+                Display(Pistol,{4.606,Y,1.035+I*.398});
+        check(DisplayItems.Num()==PistolSlots);
+        for(int I=0;I<6;I++)
+            Display(Knife,{4.618,1.492+(I-2.5)*.201,1.984});
     }
-    House.Kit.Prepare();
     House.Kit.Submit(Interior,HouseMaterial);
 #if WITH_EDITOR
     // A fresh editor cache can still be compiling on the first map jump.
@@ -519,7 +517,8 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
             Material->EnsureIsComplete();
     // The held items and impact marks only acquire components after pickup.
     if(Door.Home==EWyndHome::Armory)
-        for(const TCHAR* Path:{TEXT("/Game/Materials/M_Gauntlet.M_Gauntlet"),TEXT("/Game/Materials/M_WyndImpact.M_WyndImpact")})
+        for(const TCHAR* Path:{TEXT("/Game/Materials/M_Gauntlet.M_Gauntlet"),TEXT("/Game/Materials/M_WyndImpact.M_WyndImpact"),
+                              TEXT("/Game/Materials/M_WyndSlash.M_WyndSlash")})
             if(auto* Surface=LoadObject<UMaterialInterface>(nullptr,Path)) Surface->EnsureIsComplete();
 #endif
     HouseDoor=&Door;
@@ -531,9 +530,9 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
     return true;
 }
 
-int32 AGroundsMode::SidearmAt(FVector Eye,FVector Look) const
+int32 AGroundsMode::RackItemAt(FVector Eye,FVector Look) const
 {
-    if(!HouseDoor || HouseDoor->Home!=EWyndHome::Armory || EmptySlot!=INDEX_NONE) return INDEX_NONE;
+    if(!HouseDoor || HouseDoor->Home!=EWyndHome::Armory) return INDEX_NONE;
     // The cabinet has a single solid collision proxy in front of all bays.
     // Intersect the display plane and choose the closest occupied bracket.
     const double Facing=Look|-HouseDoor->Out;
@@ -542,6 +541,8 @@ int32 AGroundsMode::SidearmAt(FVector Eye,FVector Look) const
     int32 Found=INDEX_NONE;
     for(int32 Slot=0;Slot<DisplayItems.Num();++Slot)
     {
+        const bool Knife=IsKnifeSlot(Slot);
+        if((Knife?EmptyKnife:EmptyPistol)!=INDEX_NONE) continue;
         auto* Item=DisplayItems[Slot].Get();
         if(!Item) continue;
         const FVector Delta=(Item->GetComponentLocation()-Eye)/Survey::WorldScale;
@@ -549,20 +550,20 @@ int32 AGroundsMode::SidearmAt(FVector Eye,FVector Look) const
         const double Distance=(Delta|-HouseDoor->Out)/Facing;
         if(Distance<=0.) continue;
         const FVector Miss=Delta-Distance*Look;
-        const double Score=Miss.SizeSquared2D()/FMath::Square(.39)+FMath::Square(Miss.Z/.265);
+        const double Score=Miss.SizeSquared2D()/FMath::Square(Knife?.142:.39)+FMath::Square(Miss.Z/.265);
         if(Score<Best) { Found=Slot; Best=Score; }
     }
     return Found;
 }
 
-bool AGroundsMode::ClaimSidearm(int32 Slot,FTransform& Bracket)
+UStaticMeshComponent* AGroundsMode::ClaimRackItem(int32 Slot)
 {
-    if(EmptySlot!=INDEX_NONE || !DisplayItems.IsValidIndex(Slot) || !DisplayItems[Slot].IsValid()) return false;
-    Bracket=DisplayItems[Slot]->GetComponentTransform();
-    EmptySlot=Slot;
-    DisplayItems[Slot]->DestroyComponent();
+    int32& Empty=IsKnifeSlot(Slot)?EmptyKnife:EmptyPistol;
+    if(Empty!=INDEX_NONE || !DisplayItems.IsValidIndex(Slot) || !DisplayItems[Slot].IsValid()) return nullptr;
+    Empty=Slot;
+    auto* Item=DisplayItems[Slot].Get();
     DisplayItems[Slot].Reset();
-    return true;
+    return Item; // Keep the model on screen until the old item has lowered.
 }
 
 void AGroundsMode::LightWynd()

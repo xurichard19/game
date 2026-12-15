@@ -133,8 +133,7 @@ void AWalker::Tick(float Dt)
     if(!Inside && FApp::CanEverRender())
         if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>())
         {
-            Mode->PrepareWynd(GetActorLocation());
-            Mode->PrepareKeep(GetActorLocation());
+            Mode->PrepareInteriors(GetActorLocation());
         }
     const int32 Rain=PC && !Inside ? PC->Controls().Rain : 0;
     if(Rain!=LastRain)
@@ -511,6 +510,8 @@ void ARoamController::PlayerTick(float Dt)
     auto* Walker = GetCharacter();
     if(!Walker) return;
     if (bSmoke && CheckWalk(++InspectionFrame)) return;
+    static const bool FigureReel=FParse::Param(FCommandLine::Get(),TEXT("ValeCastReel"));
+    if(bInspect && FigureReel) { InspectFigures(); return; }
     if(Room()==EOrraRoom::Keep)
         GetWorld()->GetAuthGameMode<AGroundsMode>()->UpdateKeep(Walker->GetActorLocation()/Survey::WorldScale-BlackKeep::Hall());
     if(bKeepReview) InspectKeep();

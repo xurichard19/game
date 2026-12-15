@@ -14,7 +14,7 @@ track = saved / "BouncedWavFiles" / (take + ".wav")
 if not track.exists():
     track = project / "Saved/BouncedWavFiles" / (take + ".wav")
 assert track.is_file()
-frames = [shots / f"{take}{i:03d}.png" for i in range(660 if sidearm else 345)]
+frames = [shots / f"{take}{i:03d}.png" for i in range(900 if sidearm else 345)]
 assert all(f.is_file() for f in frames)
 with wave.open(str(track), "rb") as mix:
     assert abs(mix.getnframes()/mix.getframerate()-len(frames)/fps) < .04, "Check the offline mixer rate"

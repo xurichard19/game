@@ -111,6 +111,7 @@ private:
     void InspectKeep();
     void MoveWestDoor(float Dt);
     void InspectChurch();
+    void InspectFigures();
     bool bChurchReview=false;
     enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town, Wynd, Arch, Ford };
     bool JumpToLandmark(ELandmark Destination);

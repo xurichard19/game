@@ -4,7 +4,7 @@ Six metre bays, with a cell on either side of a groin-vaulted passage.
 The origin of a cell is at the ironwork, +Y towards its air shaft.
 Watch and Sluice use the room origin at the foot of the west wall.
 """
-from math import cos, sin, pi, sqrt, tau
+from math import cos, sin, pi, sqrt, tau, exp
 from random import Random
 
 from Keep import Carving, circle, pointed
@@ -21,18 +21,23 @@ CHALK = "54_187_182_152"
 BLOCK = (WALL, RIB, "54_120_115_104", "54_99_98_92", "54_137_134_122")
 IRON = "34_65_63_58"
 SCALE = "34_47_45_41"
-RUST = "34_111_73_47"
+RUST = "34_130_77_42"
 EDGE = "34_102_94_79"
 BRASS = "59_166_117_58"
 OAK = ("33_77_53_36", "33_101_69_45", "33_88_63_43", "33_109_80_53")
-RAG = "56_121_102_75"
-SACK = "56_137_124_103"
-STRAW = ("56_130_95_52", "56_178_142_81", "56_102_78_56")
+RAG = "56_127_97_64"
+SACK = "56_158_138_103"
+STRAW = ("70_148_105_53", "70_192_152_85", "70_101_79_48")
 FLAME = "51_255_179_56"
 WAX = "53_204_173_122"
-AIR = "57_75_119_133"
-INK = "56_47_35_22"
-PAPER = "56_193_162_110"
+AIR = "57_93_118_127"
+INK = "63_61_37_18"
+PAPER = "63_211_177_118"
+LEATHER = ("64_98_33_21","64_70_57_39","64_96_60_30","64_62_36_25")
+GLAZE = ("62_119_64_31","62_66_91_74","62_115_96_61","62_65_51_39")
+CLAY = "62_158_101_55"
+WATER = "69_34_58_51"
+SEAL = "64_148_34_15"
 SIDES = (-1, 1)
 SPRING = 3.24
 
@@ -50,14 +55,62 @@ def wall(m, width, bottom, top, seed, depth=.24):
             end = y+rng.uniform(.6, 1.21)
             if end > .5*width-.33:
                 end = .5*width
-            corners = ((y+.006, z0), (end-.006, z0), (end-.006, z1), (y+.006, z1))
-            arris = [(v+sy*rng.uniform(.008, .038), z+sz*rng.uniform(.009, .037))
-                     for (v, z), (sy, sz) in zip(corners, ((1,1),(-1,1),(-1,-1),(1,-1)))]
-            x = rng.uniform(.025, .064)
-            m.loft([[(d, v, z) for v, z in line]
-                    for d, line in ((-.055, corners), (x-.021, corners), (x, arris))],
-                   rng.choice(BLOCK))
+            # The low courses and the outer corners have lost the most
+            # material. Cut two facets across a spall, leaving a sound bed.
+            x = rng.uniform(.025,.063)
+            cut = rng.randrange(4) if rng.random() < (.51 if z0<1. else .24) else -1
+            back, shoulder, arris = [], [], []
+            for i,(v,z,sy,sz) in enumerate(((y+.005,z0,1,1),(end-.005,z0,-1,1),
+                                           (end-.005,z1,-1,-1),(y+.005,z1,1,-1))):
+                a,b = rng.uniform(.006,.028),rng.uniform(.006,.031)
+                marks = [(0.,0.)]
+                if i == cut:
+                    marks = [(0.,rng.uniform(.047,.107)),(rng.uniform(.078,.149),0.)]
+                    if i%2:
+                        marks.reverse()
+                for dy,dz in marks:
+                    back.append((-.057,v+dy*sy*.22,z+dz*sz*.22))
+                    shoulder.append((x-.026,v+dy*sy*.56,z+dz*sz*.56))
+                    arris.append((x+rng.uniform(-.009,.008),v+(a+dy)*sy,z+(b+dz)*sz))
+            m.loft([back,shoulder,arris],rng.choice(BLOCK))
             y = end
+
+
+def fall(m, x, y, length, width, count, rng, dyes=BLOCK):
+    """Loose chips and flakes washed out of the mortar around the piers."""
+    for i in range(count):
+        r = .014+.102*rng.random()**2
+        a,b = x+rng.uniform(-length,length),y+rng.uniform(-width,width)
+        flat = rng.uniform(.29,.82)
+        outline = [(r*cos(t)*rng.uniform(.72,1.34),r*sin(t)*rng.uniform(.68,1.21))
+                   for t in circle(rng.randint(4,6))]
+        m.loft([[(a+u*k,b+v*k*flat,h+.17*u-.13*v) for u,v in outline]
+                for k,h in ((.76,-.014),(1.,.013),(.59,.014+r*.36))],rng.choice(dyes))
+
+
+def rushes(m,x,y,length,width,count,rng):
+    # A rush has a folded triangular section and one or two broken nodes.
+    # Settle the ends against the flags even where they bunch up in the middle.
+    for i in range(count):
+        a,b = x+length*rng.uniform(-1.,1.), y+width*rng.uniform(-1.,1.)
+        t = rng.uniform(-.95,.95) if i%3 else rng.uniform(0.,tau)
+        r = rng.uniform(.087,.274)
+        h = rng.uniform(.019,.066)
+        m.tube([(a-r*cos(t),b-r*sin(t),.008),(a,b,h),
+                (a+r*cos(t+.23),b+r*sin(t+.23),.009)],
+               [.002,.007,.0025],rng.choice(STRAW),3,axis=(0,0,1))
+
+
+def wet_patch(m,x,y,z,w,d,rng,mat=WATER):
+    # Flat puddle with a meniscus breaking up along the edge.
+    edge = [(cos(t)*w*rng.uniform(.84,1.13),sin(t)*d*rng.uniform(.87,1.11))
+            for t in circle(22)]
+    # Recess spills into the lowest courses. At the rim some flags stand
+    # proud of the surface and break up the outline of the water.
+    if mat == WATER:
+        z -= .006
+    m.loft([[(x+a*k,y+b*k,z+h) for a,b in edge]
+            for k,h in ((.86,-.017),(1.,.001),(.947,.006))],mat)
 
 
 def arch(m, x, width, rise, spring, depth, thickness, n=10):
@@ -135,8 +188,12 @@ def pier(m):
     m.turn(0,0,.51,[(0,.543),(2.55,.543)], BED, 8)
     for k in range(6):
         z = .574+.384*k
-        m.turn(0,0,z,[(0,.565),(.023,.596),(.354,.597),(.374,.564)],
-               rng.choice(BLOCK), 8)
+        # Fractures follow the exposed facet edges down the foot.
+        corners = [rng.uniform(-.029,.007) for _ in range(8)]
+        m.loft([[((r+corners[j])*cos(a), (r+corners[j])*sin(a),
+                  z+dz+rng.uniform(-.004,.004)) for j,a in enumerate(circle(8))]
+                for dz,r in ((0,.558),(.028,.602),(.349,.602),(.373,.563))],
+               rng.choice(BLOCK))
     for side in SIDES:
         m.turn(.459*side,-.362,.537,[(0,.212),(.137,.206),(.192,.145),
                                      (2.134,.145),(2.23,.213),(2.374,.23)], SLATE, 8)
@@ -146,13 +203,32 @@ def pier(m):
     m.tablet(0,0,3.299,1.51,1.51,.137,RIB,.033)
     for z in (.916,2.43):
         m.turn(0,0,z,[(0,.607),(.037,.629),(.085,.628),(.104,.61)], IRON, 8)
+        m.tablet(0,-.616,z-.023,.219,.048,.151,RUST,.014)
+        for s in SIDES:
+            m.tube([(.062*s,-.637,z+.052),(.062*s,-.66,z+.052)],.023,EDGE,6)
+    for j in range(-2,3):
+        x = j*.258
+        m.loft([[(x+w,y,z) for w,y in ((-r,-d),(r,-d),(r,-d+.237),(-r,-d+.237))]
+                for r,d,z in ((.103,.802,3.144),(.108,.768,3.043),(.046,.588,2.902))],RIB)
+    fall(m,-.412,-.83,.61,.196,13,rng)
+    fall(m,.732,-.264,.24,.561,11,rng)
 
 
 def candle(m, x, y, z, h, r=.044):
-    m.turn(x,y,z,[(0,r*1.21),(.026,r*1.02),(h-.008,r),(h,.73*r),(h-.015,.37*r)], WAX, 9)
-    for k in range(3):
+    # Dip-wax candles have a sunken top, ragged rim and a few long drips.
+    rng = Random(int(h*3812))
+    m.loft([[(x+cos(t)*r*radius,y+sin(t)*r*radius,
+              z+v+amp*(sin(3*t+6*h)+.44*sin(5*t))) for t in circle(13)]
+            for v,radius,amp in ((0,1.34,0),(.014,1.18,.003),(.027,1.,.004),
+                                  (h-.022,.97,.007),(h,.9,.012),(h-.018,.49,.004),
+                                  (h-.021,.31,0))],WAX)
+    for k in range(5):
         a = k*2.31
-        m.turn(x+r*cos(a),y+r*sin(a),z+h*.48,[(0,.004),(.015,.009),(h*.47,.007)], WAX, 5)
+        drop = rng.uniform(.11,.79)*h
+        m.tube([(x+size*r*cos(a+t),y+size*r*sin(a+t),z+h-d)
+                for t,d,size in ((0,drop,.995),(.05,drop-.007,1.05),(.08,drop*.59,.97),
+                                 (.04,.027,.92),(0,.014,.84))],
+               [.004,.008,.007,.01,.009],WAX,5,axis=(0,1,0))
     m.turn(x,y,z+h-.018,[(0,.005),(.043,.004)], SCALE, 5)
     m.loft([[(x+dx+size*cos(t),y+size*sin(t),z+h+dz) for t in circle(6)]
             for dx, size, dz in ((0,.01,.012),(0,.021,.039),(-.006,.016,.069),
@@ -169,6 +245,14 @@ def lamp(m):
     m.turn(0,-1.077,1.747,[(0,.083),(.064,.096),(.106,.222),(.16,.237),
                            (.169,.212),(.136,.175)], IRON, 14)
     m.turn(0,-1.077,1.866,[(0,.221),(.013,.243),(.032,.236)], BRASS, 14)
+    for s in SIDES:
+        for z in (1.429,1.946):
+            m.tube([(.062*s,-.609,z),(.062*s,-.652,z)],.021,EDGE,7)
+    for i in range(4):
+        angle = .594+i*.641
+        m.tube([(.232*cos(angle),-1.077-.232*sin(angle),1.912-j*drop)
+                for j,drop in enumerate((0.,.025,.038,.034+.012*sin(i*2)))],
+               [.014,.013,.007,.004],WAX,6)
     for x,y,h in ((.077,-1.091,.164),(-.068,-1.123,.266),(-.042,-.999,.113)):
         candle(m,x,y,1.884,h,.056)
 
@@ -179,42 +263,79 @@ def cutout(m, x, y, z, radius, material):
            material,6,axis=(0,1,0))
 
 
+def stave(m, x, y, bottom, top, width, rng):
+    """Uneven forged section, swaged square with the corners knocked off."""
+    twist = rng.uniform(-.09,.09)
+    warp = rng.uniform(-.025,.021)
+    path = []
+    for j in range(5):
+        t = j*.25
+        a = twist+sin(t*pi)*rng.uniform(-.19,.19)
+        r = width*rng.uniform(.92,1.06)
+        path.append([(x+r*(u*cos(a)-v*sin(a))+warp*sin(t*pi),
+                      y+r*(v*cos(a)+u*sin(a))+warp*sin(t*t*pi),
+                      bottom+(top-bottom)*t)
+                     for u,v in ((1,.69),(.69,1),(-.69,1),(-1,.69),(-1,-.69),
+                                 (-.69,-1),(.69,-1),(1,-.69))])
+    m.loft(path,rng.choice((IRON,SCALE,IRON,"34_85_63_48")))
+
+
+def ferrule(m, x, y, z, r, mat):
+    m.turn(x,y,z,[(0,r*.8),(.011,r),(.068,r*.92),(.14,r),(.147,r*.81)],mat,7)
+
+
 def ironwork(m, opened):
     # The grille descends into the stone jambs. Keep a true walk-through
     # opening at the centre for the two cells with unlatched doors.
+    rng = Random(554 if opened else 223)
+    r = (2.37**2+2.76**2)/4.74
     with place(m,0,0,angle=-pi/2):
         for s in SIDES:
             for k in range(6):
                 y = s*(1.012+.242*k)
-                r = (2.37**2+2.76**2)/4.74
-                h = SPRING+sqrt(max(0.,r*r-(y+r-2.37)**2))+.124
-                m.turn(0,y,-.038,[(0,.038),(.22,.038),(.281,.032),(h,.032)], IRON, 7)
-                for z in (.262,2.545):
-                    m.turn(0,y,z,[(0,.051),(.064,.058),(.116,.051)],RUST,7)
+                h = SPRING+sqrt(max(0.,r*r-(abs(y)+r-2.37)**2))+.124
+                stave(m,0,y,-.046,h,.031,rng)
+                ferrule(m,0,y,.176,.053,RUST)
             for z in (.093,.893,2.372):
-                m.tablet(0,1.711*s,z,.123,1.525,.102,SCALE)
+                m.tablet(0,1.711*s,z,.123,1.525,.102,SCALE,.009)
                 for j in range(5):
                     cutout(m,.057,s*(1.017+j*.249),z+.049,.025,EDGE)
-            m.tablet(0,1.003*s,-.08,.147,.137,2.88,IRON)
+            m.tablet(0,1.003*s,-.08,.147,.137,2.88,IRON,.008)
+            m.tablet(0,1.021*s,-.03,.198,.185,.214,RUST)
+            for d in (.886,2.376):
+                m.tablet(0,1.026*s,d,.182,.191,.116,EDGE,.008)
+                cutout(m,.089,1.026*s,d+.054,.031,RUST)
+                cutout(m,-.112,1.026*s,d+.054,.031,RUST)
         for k in range(-4,5):
             y = k*.225
-            m.turn(0,y,2.631,[(0,.038),(3.43-.48*y*y,.035)],IRON,7)
+            h = SPRING+sqrt(max(0.,r*r-(abs(y)+r-2.37)**2))+.154
+            stave(m,0,y,2.631,h,.034,rng)
         for z in (2.569,2.767,3.921):
-            m.tablet(0,0,z,.116,4.73,.083,IRON)
+            m.tablet(0,0,z,.116,4.824,.083,IRON,.008)
         for i in range(-7,8):
-            m.rosette(.005,i*.289,2.699,.085,0,RUST,.204,10)
+            m.rosette(.005,i*.289,2.699,.077,0,RUST,.178,10)
         # Door pivot on the right-hand jamb, folded back into the cell.
         for z in (.395,1.888):
-            m.turn(-.053,.909,z,[(0,.072),(.233,.069)],EDGE,8)
+            m.turn(-.053,.909,z-.048,[(0,.051),(.043,.079),(.106,.079),(.111,.068),
+                                      (.226,.068),(.232,.079),(.306,.079),(.326,.051)],EDGE,10)
+            m.tablet(-.049,.979,z,.161,.192,.055,RUST,.011)
         with place(m,-.053,.909,angle=-pi*.515 if opened else 0.):
             for k in range(9):
                 y = -k*.223
-                m.turn(0,y,.059,[(0,.038),(.385,.037),(.451,.054),(.516,.038),
-                                 (2.43,.038)], IRON, 7)
+                stave(m,0,y,.081,2.423,.035,rng)
+                ferrule(m,0,y,.397,.052,EDGE if k%2 else RUST)
             for z in (.107,.48,1.179,1.956,2.336):
-                m.tablet(0,-.891,z,.139,1.859,.119,IRON)
+                m.tablet(0,-.891,z,.139,1.859,.119,IRON,.009)
                 for i in range(5):
                     cutout(m,.063,-i*.445,z+.063,.028,RUST)
+                    if opened:
+                        cutout(m,-.087,-i*.445,z+.063,.021,EDGE)
+            if opened:
+                # Keep the lock body continuous on the side seen from the cot.
+                m.tablet(-.077,-1.579,.974,.097,.395,.416,IRON,.032)
+                for v in (-1.734,-1.424):
+                    for h in (1.045,1.325):
+                        cutout(m,-.146,v,h,.027,RUST)
             m.tablet(.064,-1.603,.909,.115,.426,.47,SCALE,.036)
             m.tablet(.132,-1.603,.957,.038,.352,.36,RUST)
             m.rosette(.156,-1.60,1.145,.086,0,EDGE,.239,14)
@@ -222,25 +343,124 @@ def ironwork(m, opened):
             m.tablet(.163,-1.599,1.077,.012,.027,.077,SHADOW)
             m.tablet(.107,-1.128,1.082,.158,.051,.139,EDGE)
             m.rosette(.192,-1.128,1.045,.106,0,RUST,.169,15)
+            if not opened:
+                m.tablet(.149,-1.818,1.151,.071,.448,.079,EDGE,.008)
+                m.tablet(.173,-1.809,1.061,.022,.094,.249,IRON)
+                cutout(m,.184,-1.802,1.096,.021,BRASS)
 
 
-def blanket(m, x, y, z, w, length, mat, sag, seed):
-    """Sackcloth with folded corners, hanging clear of the cot edge."""
-    rng = Random(seed)
-    rings = []
-    for k in range(22):
-        v = (k/21-.5)*length
-        bias = rng.uniform(-.012,.014)
-        row = []
-        for j in range(16):
-            u = (j/15-.5)*w
-            edge = max(0., abs(u)-.465)
-            x0 = x+u+(.69*edge if u<0. else -.69*edge)
-            y0 = y+v+.033*sin(7*u)+.022*sin(17*u+3*v)
-            fold = (.024*sin(27*u+sin(4*v))+.016*sin(11*u+12*v)+.012*sin(15*v)+bias)
-            row.append((x0,y0,z+fold-edge*sag))
-        rings.append(row + [(a,b,c-.023) for a,b,c in reversed(row)])
+def blanket(m, mat, full):
+    """A wool cover wrapping over the ticking and bunching at the foot."""
+    rings, seam, border = [],[],[]
+    along,across,bend,hang = (38,23,7,6) if full else (15,10,4,3)
+    for k in range(along+1):
+        t = k/along
+        v = -1.018+1.506*t
+        top,back = [],[]
+
+        def vertex(u, side=0, a=0., f=0.):
+            # The centre rests above the 0.52 m high sack. Folds add
+            # height rather than cutting troughs through the stuffing.
+            y = v+.024*sin(6*u+v)-t**3*(.083+.139*u+.031*sin(8*u))
+            crest = .071*exp(-((v+.216*u-.227-.043*sin(7*u))/.095)**2)
+            fold = .034*exp(-((u+.145+.13*sin(v*3.3))/.099)**2)
+            fold += .025*exp(-((v-.282*u+.581)/.141)**2)
+            fold += .006*(1.+sin(16*u+.83*sin(11*v)))
+            surface = .529+crest+fold
+            # Follow a smooth quarter circle over each timber rail.
+            # Below the rail long gravity folds replace the top wrinkles.
+            wave = .021*sin(14*v+side+.54*f)+.012*sin(26*v+1.07*f)
+            drop = .116+.068*sin(4*v+.91*side)+.034*sin(9*v)+.069*side
+            drop = max(.054,drop)
+            x = u+side*(.143*sin(a)+wave*sin(a)**2*(.46+.71*f))
+            y += f*(.021*sin(5*v)+.039*u)
+            z = surface-.141*(1.-cos(a))-drop*f
+            top.append((x,y,z))
+            back.append((x-side*.011*sin(a),y,z-.011*cos(a)))
+
+        for i in range(hang,0,-1):
+            vertex(-.463,-1,pi/2,i/hang)
+        for i in range(bend,0,-1):
+            vertex(-.463,-1,pi*.5*i/bend)
+        for i in range(across+1):
+            vertex(.463*(2*i/across-1.))
+        for i in range(1,bend+1):
+            vertex(.463,1,pi*.5*i/bend)
+        for i in range(1,hang+1):
+            vertex(.463,1,pi/2,i/hang)
+        seam.append(top[-1])
+        border.append(top[-2])
+        rings.append(top+back[::-1])
     m.loft(rings,mat)
+    if full:
+        m.tube(seam,.007,"56_93_62_44",5)
+        m.tube(border,.004,"56_145_125_96",5)
+        m.tube(top,.006,"56_99_66_44",5,axis=(0,1,0))
+
+
+def ticking(m,x,y,z,w,d,h,mat,seed,full):
+    """Unevenly stuffed sack, pulled tight at the corners."""
+    rng = Random(seed)
+    edge = []
+    for a in circle(30 if full else 14):
+        u,v = cos(a),sin(a)
+        edge.append((w*.5*u/abs(u or 1.)**.62,d*.5*v/abs(v or 1.)**.62,
+                     .5+rng.uniform(-.071,.09)))
+    m.loft([[(x+u*r,y+v*r,z+h*(t+offset*(jitter-.5))) for u,v,jitter in edge]
+            for r,t,offset in ((.88,0.,0.),(.98,.163,.6),(1.,.44,.91),
+                               (.966,.723,1.03),(.79,.928,.56),(.47,1.,.32))],mat)
+    if full:
+        m.tube([(x+u,y+v,z+h*jitter) for u,v,jitter in edge],
+               .007,"56_97_81_56",5,True,axis=(0,0,1))
+
+
+def slop_pail(m):
+    # Hand split staves, showing individual rims and a heavy swinging bail.
+    rng = Random(242)
+    m.turn(0,0,.002,[(0,.134),(.037,.135)],OAK[0],12)
+    for j in range(12):
+        h = .31+rng.uniform(-.013,.008)
+        m.loft([[(r*cos(t),r*sin(t),z) for r,z in
+                 ((.139,0.),(.183,h-.01),(.179,h),(.157,h),(.113,0.))]
+                for t in ((j+.012)*tau/12,(j+.987)*tau/12)],rng.choice(OAK))
+    for z in (.048,.22):
+        r = .138+z*.145
+        m.turn(0,0,z,[(0,r+.002),(.005,r+.006),(.034,r+.011),(.04,r+.004),
+                       (.036,r-.008),(.006,r-.013)],IRON,12)
+    for s in SIDES:
+        m.tablet(0,s*.171,.162,.084,.046,.14,RUST)
+        m.tube([(0,s*d,.26) for d in (.14,.193,.21)], [.022,.026,.014], EDGE,7)
+    m.tube([(.167*sin(i*pi/16),.202*cos(i*pi/16),.261-.088*sin(i*pi/16))
+            for i in range(17)],.011,SCALE,7,axis=(0,0,1))
+    m.turn(0,0,.105,[(0,.132),(.007,.133)],WATER,14)
+
+
+def scraps(m):
+    # A cloth on a peg and remnants from the last meal.
+    m.tube([(-2.731,5.71,1.85),(-2.544,5.71,1.88),(-2.501,5.71,1.917)],
+           [.031,.026,.029],OAK[1],8,axis=(0,0,1))
+    folds = []
+    for i in range(8):
+        t = i/7.
+        row = []
+        for j in range(13):
+            u = j/12-.5
+            a = -2.555+.043*sin(25*u-2*t)+.071*t*t
+            b = 5.71+u*(.04+.528*t**.61)+.039*sin(t*pi)
+            c = 1.917-t*(1.173+.046*cos(16*u)-.344*u)
+            row.append((a,b,c))
+        folds.append(row+[(a-.013,b,c) for a,b,c in reversed(row)])
+    m.loft(folds,"56_96_81_64")
+    with place(m,-1.833,2.184,-.009,angle=.64):
+        m.turn(0,0,.003,[(0,.077),(.033,.097),(.082,.135),(.091,.123),(.038,.07)],GLAZE[2],18)
+        m.turn(0,0,.034,[(0,.072),(.004,.073)],"65_114_68_29",13)
+        m.tube([(.01,-.044,.054),(.084,-.074,.09),(.234,-.096,.016)],
+               [.033,.011,.014],OAK[1],6,axis=(0,1,0))
+    rng = Random(438)
+    fall(m,-1.585,2.576,.23,.24,11,rng,("65_145_99_54","65_184_137_73"))
+    crock(m,-2.392,2.871,-.006,.544,GLAZE[0])
+    wet_patch(m,-1.923,2.115,.001,.143,.059,rng)
+    wet_patch(m,-1.839,2.019,.001,.047,.023,rng)
 
 
 def pallet(m, opened):
@@ -252,41 +472,40 @@ def pallet(m, opened):
             m.tablet(sign*.486,0,.182,.14,2.313,.179,OAK[1])
         for j in range(13):
             m.tablet(0,(j-6)*.172,.297,1.043,.158,.051,rng.choice(OAK),.008)
-        m.tablet(0,0,.331,1.04,2.181,.138,RAG,.046)
-        blanket(m,0,0,.491,1.137,2.18,SACK,.78,159)
-        blanket(m,.061,-.24,.566,1.34,1.46,RAG if opened else "56_91_67_51",1.43,127)
-        m.tablet(0,.834,.481,.662,.417,.151,SACK,.056)
+        ticking(m,0,0,.341,1.079,2.17,.173,SACK,813,opened)
+        blanket(m,RAG if opened else "56_91_67_51",opened)
+        with place(m,-.031,.749,angle=.156):
+            ticking(m,0,0,.463,.694,.479,.221,SACK,53,opened)
         # Straw caught below the bed frame and scattered across the flags.
-        for j in range(145 if opened else 56):
-            x = .536+rng.uniform(-.56,.93)
-            y = rng.uniform(-1.5,1.5)
-            z = rng.uniform(.013,.041)+.035*max(0.,1.-abs(x-.47)*3.)
-            a = rng.random()*tau
-            b = rng.uniform(.042,.226)
-            m.tube([(x-b*cos(a),y-b*sin(a),z),(x,y,z+rng.uniform(.004,.019)),
-                    (x+b*cos(a+.22),y+b*sin(a+.22),z-.009)],
-                   [.003,.007,.002],rng.choice(STRAW),3,axis=(0,0,1))
-    with place(m,-2.16,2.35,angle=.36):
-        m.turn(0,0,.013,[(0,.134),(.066,.17),(.305,.197),(.316,.167),(.075,.143)],
-               OAK[2], 11)
-        for z in (.092,.26):
-            r = .164+z*.109
-            m.turn(0,0,z,[(0,r),(.027,r+.003)],IRON,11)
-        m.tube([(0,.21*cos(i*pi/10),.285+.202*sin(i*pi/10)) for i in range(11)],
-               .009,SCALE,5)
-        m.turn(.296,.277,.019,[(0,.066),(.085,.138),(.091,.127),(.026,.075)], RUST, 12)
+        rushes(m,.404,-.239,.462,1.073,122 if opened else 43,rng)
+        rushes(m,.874,-.264,.661,1.5,58 if opened else 19,rng)
+    with place(m,-2.16,2.35,-.007,angle=.36):
+        if opened:
+            slop_pail(m)
+        else:
+            m.turn(0,0,.005,[(0,.14),(.293,.185),(.29,.159),(.073,.118)],OAK[1],11)
+            for h,r in ((.051,.149),(.221,.178)):
+                m.turn(0,0,h,[(0,r),(.024,r+.004)],IRON,11)
     # Eye plates set into mortar with links hanging at the end of the cot.
-    m.tablet(-2.651,4.391,1.51,.088,.272,.329,IRON)
+    m.tablet(-2.693,4.391,1.51,.194,.272,.329,IRON)
     m.rosette(-2.536,4.391,1.634,.138,0,RUST,.184,14)
-    vertical_chain(m,-2.48,4.391,1.521,8,.119)
+    m.tube([(-2.618,4.391,1.71),(-2.513,4.391,1.71)],.046,EDGE,8,axis=(0,1,0))
     if opened:
+        vertical_chain(m,-2.48,4.391,1.521,8,.119)
+    fall(m,2.363,5.219,.27,.83,17,rng)
+    if opened:
+        scraps(m)
+        fall(m,-.514,6.133,1.563,.177,23,rng)
+        fall(m,2.222,1.12,.358,.765,13,rng)
+        wet_patch(m,.767,5.996,.003,.963,.232,rng)
+        rushes(m,-1.253,.106,.472,.36,29,rng)
         m.tablet(-2.709,3.303,1.239,.146,1.291,.437,SLATE,.029)
         for k in range(4):
             for j in range(4):
                 y = 2.746+k*.31+j*.044
                 m.tube([(-2.636,y,1.359),(-2.636,y+.038,1.566+rng.random()*.027)],
                        [.008,.002],CHALK,4)
-            m.tube([(-2.637,2.731+k*.31,1.56),(-2.637,2.96+k*.31,1.39)],
+            m.tube([(-2.634,2.731+k*.31,1.56),(-2.634,2.96+k*.31,1.39)],
                    [.006,.003],CHALK,4)
 
 
@@ -329,6 +548,13 @@ def cell(m, opened=False, entrance=False):
             m.loft(rings,BLOCK[j%5])
     with place(m,0,3.44,angle=pi/2):
         arch(m,0,2.563,2.961,SPRING,.18,.31,8)
+    if entrance:
+        # Rust and stone washed out of the stair abutments onto the landing.
+        rng = Random(322)
+        for s in SIDES:
+            fall(m,2.405*s,4.962,.226,.916,27,rng)
+            wet_patch(m,2.238*s,3.533,.002,.353,.768,rng)
+            fall(m,2.373*s,1.071,.268,.761,18,rng)
     with place(m,0,6.417,angle=-pi/2):
         if entrance:
             # Unbarred egress to the ascending flight.
@@ -348,6 +574,9 @@ def cell(m, opened=False, entrance=False):
                 m.tablet(.196,.728*s,2.937,.382,.258,1.302,SLATE,.037)
             for z in (2.814,4.083):
                 m.tablet(.201,0,z,.463,1.864,.248,RIB,.037)
+            for j in range(8):
+                m.tablet(.112,(j-3.5)*.698,-.041,.273,.687,.261,
+                         SLATE if j%3 else BED,.038)
             for i in range(-3,4):
                 m.turn(.305,i*.176,2.973,[(0,.034),(1.165,.033)],IRON,7)
             m.tablet(.334,0,3.453,.047,1.31,.075,SCALE)
@@ -362,12 +591,15 @@ def books(m, x, y, z, length, height, rng):
     while offset < length*.5-.05:
         thickness = min(length*.5-offset,rng.uniform(.055,.102))
         h = height*rng.uniform(.78,1.11)
-        spine = rng.choice(("56_89_38_28","56_61_55_39","56_75_52_31"))
-        with place(m,x+rng.uniform(-.024,.034),y+offset+thickness*.5,z):
+        spine = rng.choice(LEATHER)
+        with place(m,x+rng.uniform(-.036,.034),y+offset+thickness*.5,z,
+                   angle=rng.uniform(-.045,.045)):
             m.tablet(-.13,0,0,.265,thickness-.003,h,spine,.008)
             m.tablet(-.141,0,h-.02,.212,.79*thickness,.022,PAPER,.004)
-            for f in (.138,.73,.845):
-                m.tablet(.001,0,h*f,.016,thickness-.004,.014,BRASS,.003)
+            for f in (.138,.73):
+                m.tablet(.001,0,h*f,.015,thickness-.004,.009,BRASS,.002)
+            if rng.random()<.55:
+                m.tablet(.005,0,h*.504,.005,thickness*.71,.066,PAPER,.001)
         offset += thickness
 
 
@@ -389,17 +621,27 @@ def keys(m, n, rng):
 
 def crock(m, x, y, z, scale, mat):
     with place(m,x,y,z,scale=scale):
-        m.turn(0,0,0,[(0,.11),(.039,.124),(.126,.161),(.244,.178),(.307,.149),
-                      (.379,.091),(.43,.085),(.45,.107),(.472,.101),(.473,.079),
-                      (.429,.068),(.39,.062),(.329,.109)],mat,15)
-        m.turn(0,0,.315,[(0,.102),(.033,.092)],SHADOW,14)
-        m.tube([(.149,0,.191),(.236,0,.209),(.261,0,.318),(.233,0,.394),
-                (.104,0,.369),(.091,0,.355)],.022,mat,7,axis=(0,1,0))
+        # Socket foot, wheel-thrown ridges and a lip pinched opposite the handle.
+        m.turn(0,0,0,[(0,.108),(.012,.119),(.019,.116),(.029,.11),(.049,.127),
+                      (.108,.154),(.169,.174)],CLAY,17)
+        throat = ((.13,.163),(.157,.177),(.182,.179),(.201,.183),(.234,.18),
+                  (.268,.17),(.292,.16),(.306,.156),(.31,.151),(.327,.137),
+                  (.357,.103),(.377,.09),(.407,.081),(.433,.083),(.441,.091),
+                  (.458,.1),(.473,.094),(.475,.078),(.462,.072),(.428,.071),
+                  (.381,.078),(.319,.127),(.264,.153),(.171,.152))
+        m.loft([[(r*cos(a)-.041*max(0.,-cos(a))**10*max(0.,(h-.412)/.06),
+                  r*sin(a)+.002*sin(a*5+h*3),h+.002*sin(3*a)) for a in circle(17)]
+                for h,r in throat],mat)
+        m.turn(0,0,.168,[(0,.169),(.005,.177)],"62_47_32_19",16)
+        m.turn(0,0,.313,[(0,.148),(.01,.141),(.01,.135),(0,.14)],CLAY,17)
+        m.tube([(.146,0,.181),(.204,0,.206),(.252,0,.274),(.263,0,.346),(.241,0,.397),
+                (.2,0,.408),(.159,0,.401),(.116,0,.382),(.078,0,.369)],
+               [.04,.027,.022,.024,.026,.024,.025,.029,.037],mat,8,axis=(0,1,0))
 
 
 def register(m):
     """An account of the prisoners. The leaves curl up over the binding."""
-    leather = "56_82_34_25"
+    leather = LEATHER[0]
     rng = Random(858)
     m.tablet(0,0,0,.416,.563,.029,leather)
     for s in SIDES:
@@ -413,61 +655,169 @@ def register(m):
                 rings.append([(x,s*t*edge,h+d) for x,d in
                               ((-.191,0.),(.191,0.),(.191,.009),(-.191,.009))])
             m.loft(rings,PAPER)
-        for row in range(13):
-            x = (row-6.5)*.024
-            for lo,hi in ((.12,rng.uniform(.28,.68)),(.812,.913)):
+        for row in range(14):
+            x = (row-6.5)*.022
+            for lo,hi in ((.12,rng.uniform(.26,.36)),(.421,rng.uniform(.57,.73)),(.812,.913)):
                 if rng.random() < .115:
                     continue
                 points = []
-                for i in range(8):
-                    t = lo+(hi-lo)*i/7
-                    h = .064+.016*sin(t*pi)+.034*t
-                    points.append((x+rng.uniform(-.004,.004),s*t*edge,h))
-                m.tube(points,.002,INK,3,axis=(0,0,1))
-    m.tablet(0,.004,.062,.448,.019,.004,"56_99_22_13",.001)
-    m.tube([(.188,.004,.064),(.239,.004,.055),(.268,.009,.012)],.009,"56_99_22_13",5,
+                for i in range(10):
+                    t = lo+(hi-lo)*i/9
+                    h = .06408+.016*sin(t*pi)+.034*t
+                    points.append((x+rng.uniform(-.004,.005),s*t*edge,h))
+                m.tube(points,.00124,INK if row!=0 else SEAL,3,axis=(0,0,1))
+    m.tablet(0,.004,.062,.417,.015,.004,"56_99_22_13",.001)
+    m.tube([(.188,.004,.064),(.209,.004,.055),(.246,.009,.012)],.007,"56_99_22_13",5,
            axis=(0,1,0))
 
 
+def docket(m, mat):
+    """Leather-bound volume lying flat, with a blind-tooled frame."""
+    for h in (0.,.094):
+        m.tablet(0,0,h,.394,.28,.012,mat,.004)
+        for s in SIDES:
+            m.tablet(.148*s,0,h+.011,.006,.223,.0016,BRASS,.0005)
+            m.tablet(0,.109*s,h+.011,.298,.005,.0016,BRASS,.0005)
+    for k in range(3):
+        m.tablet(-.004+k*.001,.002,.013+.026*k,.358,.251,.026,
+                 PAPER if k%2 else "63_171_137_89",.003)
+    m.tablet(.173,0,.006,.051,.279,.092,mat,.019)
+    for j in (-.099,-.068,.068,.099):
+        m.tablet(.179,j,.006,.044,.014,.098,BRASS,.006)
+    m.tablet(.198,0,.023,.003,.091,.054,LEATHER[3],.001)
+    for z in (.031,.066):
+        m.tablet(.201,0,z,.003,.079,.003,BRASS,.001)
+
+
+def scrolls(m, count, seed):
+    rng = Random(seed)
+    for i in range(count):
+        y = (i-(count-1)*.5)*.102
+        for j in range(1+int(i<count-1)):
+            with place(m,0,y+.051*j,.052+.087*j,angle=rng.uniform(-.035,.024)):
+                length = rng.uniform(.151,.218)
+                dye = rng.choice((PAPER,"63_191_154_99","63_174_148_101"))
+                m.tube([(-length,0,0),(length,0,0)],.049,dye,11,axis=(0,1,0))
+                m.tube([(length,0,0),(length+.001,0,0)],.024,INK,10,axis=(0,1,0))
+                m.rosette(length,0,0,.037,0,dye,.193,13)
+                m.tube([(-.026,0,0),(-.006,0,0)],.051,SEAL,10,axis=(0,1,0))
+
+
+def warrant(m):
+    """Folded correspondence curling apart beneath a pool of sealing wax."""
+    for i in range(4):
+        with place(m,.009*i,0,i*.0029,angle=.052*i):
+            m.tablet(0,0,0,.327,.247,.0026,PAPER,.0008)
+    corners = ((-.151,-.116,.001),(-.151,.116,.004),(-.111,.119,.009),
+               (.047,.013,.022),(.042,-.022,.024),(-.091,-.122,.014))
+    m.loft([[(x,y,z+h) for x,y,z in corners] for h in (.011,.014)],"63_184_141_86")
+    for sign in SIDES:
+        m.tube([(0,0,.038),(.081,sign*.021,.017),(.151,sign*.053,.015),
+                (.192,sign*.076,.007)],.009,SEAL,5,axis=(0,0,1))
+    m.turn(.013,0,.027,[(0,.036),(.008,.038),(.015,.034),(.015,.029),(.01,.026)],SEAL,13)
+    m.turn(.012,0,.038,[(0,.014),(.002,.017)],"64_108_26_15",8,.46)
+
+
+def quill(m):
+    m.tube([(.23,.365,1.061),(.241,.408,1.188),(.285,.48,1.382),(.32,.51,1.437)],
+           [.003,.004,.002,.0007],PAPER,7)
+    # The two vanes are interrupted where the outer barbs have split apart.
+    for sign in SIDES:
+        rings = []
+        for i in range(23):
+            t = i/22
+            x = .247+.031*t+.042*t*t
+            y = .421+.089*t
+            z = 1.221+.215*t
+            width = sign*(.001+.033*sin(pi*t**.81))*(.24 if (i+sign)%8==0 else 1.)
+            rings.append([(x+.007*u,y+width*u,z+.008*u+d)
+                          for u,d in ((0.,0.),(1.,0.),(.99,.0011),(0.,.002))])
+        m.loft(rings,PAPER if sign>0 else "63_174_148_118")
+
+
+def writing_surface(m):
+    """Warped oak strips with splintered ends and shallow knocks on the front."""
+    rng = Random(229)
+    for j in range(5):
+        x = (j-2)*.244
+        length = 1.704+rng.uniform(-.008,.011)
+        spans = []
+        for n in range(34):
+            bevel = n in (0,33)
+            y = (-length if not n else length) if bevel else -.993*length+1.986*length*(n-1)/31.
+            high = .987+(.002*sin(y*3+j))-(.012 if bevel else 0.)
+            lo = .891+(.012 if bevel else 0.)
+            w = .119-(.011 if bevel else 0.)
+            chip = rng.uniform(.014,.029) if j==4 and n in (2,12,23,27,28) else rng.uniform(.003,.008)
+            spans.append([(x+u,y,z) for u,z in
+                          ((-w,lo+.006),(-w+.009,lo),(w-.009,lo),(w,lo+.007),
+                           (w,high-chip),(w-chip,high),(-w+.005,high),(-w,high-.005))])
+        m.loft(spans,OAK[j%4])
+        for s in SIDES:
+            m.turn(x,1.28*s,.978,[(0,.013),(.012,.012),(.014,.009)],IRON,7)
+
+
 def desk(m):
-    # Two trestles, a foot rail and a three-board writing surface.
+    # The cross rails receive the through-tenons of the stretcher.
     for s in SIDES:
         y = s*1.282
         m.tablet(0,y,.016,1.152,.166,.115,OAK[0])
+        m.tablet(0,y,.272,.903,.134,.203,OAK[1],.022)
+        m.tablet(0,y+s*.164,.211,.081,.061,.324,OAK[0],.013)
         for j in SIDES:
-            m.loft([[(x+j*a,y+b,z) for a,b in ((.09,.074),(.09,-.074),(-.09,-.074),(-.09,.074))]
-                    for x,z in ((j*.416,.087),(j*.278,.873))],OAK[2])
+            m.loft([[(j*x+a*r,y+b*r,z) for a,b in
+                     ((.087,.06),(.087,-.06),(.073,-.074),(-.073,-.074),
+                      (-.087,-.06),(-.087,.06),(-.073,.074),(.073,.074))]
+                    for x,z,r in ((.416,.087,1.),(.392,.223,1.),(.38,.229,.904),
+                                  (.329,.642,.898),(.321,.668,1.),(.278,.873,1.))],OAK[2])
+            m.tablet(.401*j,y,.069,.221,.186,.074,IRON,.008)
+            m.tablet(.328*j,y,.649,.201,.168,.071,IRON,.008)
+            m.tube([(.316*j,y+s*.098,.703),(.316*j,y-s*.098,.703)],.023,OAK[1],8)
         m.tablet(0,y,.779,1.164,.184,.131,OAK[1])
+        m.tube([(0,y,.404),(0,y-s*.438,.822)],.085,OAK[2],6,axis=(1,0,0))
     m.tablet(0,0,.296,.176,3.18,.158,OAK[3])
-    for j in range(5):
-        m.tablet((j-2)*.244,0,.891,.241,3.427,.096,OAK[j%4],.011)
-        for s in SIDES:
-            m.turn((j-2)*.244,1.28*s,.978,[(0,.019),(.012,.018)],IRON,6)
-    for x,y,z in ((.34,-.78,1.34),(.28,1.64,1.43)):
-        m.turn(x,y,.986,[(0,.124),(.023,.136),(.042,.14),(.05,.124),(.052,.056),
-                         (.106,.031),(.124,.059),(.148,.042)],BRASS,12)
-        candle(m,x,y,1.133,z-1.163,.046)
+    for side in SIDES:
+        m.tablet(.342*side,0,.76,.103,2.621,.156,OAK[0],.013)
+        m.tablet(.382*side,0,.777,.054,2.622,.023,OAK[1],.006)
+    writing_surface(m)
+    rng = Random(1518)
+    for x,y,z in ((.34,-.78,1.34),(.28,1.534,1.43)):
+        m.turn(x,y,.985,[(0,.105),(.014,.111),(.026,.107),(.034,.077),(.039,.071),
+                         (.054,.061),(.061,.031),(.087,.025),(.101,.044),(.12,.032),
+                         (.128,.093),(.149,.105),(.152,.097),(.14,.072)],BRASS,21)
+        m.turn(x,y,1.117,[(0,.039),(.028,.048),(.033,.044),(.038,.049)],EDGE,16)
+        candle(m,x,y,1.147,z-1.16,.031)
+        wet_patch(m,x+.057,y-.084,.991,.045,.027,rng,WAX)
+        for j in range(5):
+            m.turn(x+rng.uniform(-.158,.123),y-rng.uniform(.062,.168),.987,
+                   [(0,.009),(.004,.011),(.008,.005)],WAX,8)
     with place(m,.159,-.042,.99,angle=.172):
         register(m)
     # Thick-lipped ink well, pale split quill and loose pages nearby.
     m.turn(.23,.365,.989,[(0,.056),(.029,.069),(.061,.062),(.072,.044),(.096,.034),
                           (.104,.042),(.12,.04),(.12,.025),(.104,.021)],EDGE,10)
-    m.tube([(.23,.365,1.06),(.24,.399,1.204),(.291,.452,1.398)],
-           [.004,.005,.002],PAPER,6)
-    m.loft([[(x,y-d,z),(x+.007,y,z),(x,y+d,z),(x-.004,y,z)]
-            for x,y,z,d in ((.247,.417,1.248,.002),(.266,.43,1.303,.024),
-                            (.281,.449,1.377,.012),(.293,.452,1.405,.002))],PAPER)
-    for i in range(4):
-        with place(m,-.183,.694,.99+i*.004,angle=i*.106):
-            m.tablet(0,0,0,.318,.257,.004,PAPER,.001)
+    quill(m)
+    with place(m,.161,.723,.989,angle=-.365):
+        warrant(m)
+    with place(m,-.314,.36,.989,angle=-.21):
+        scrolls(m,4,435)
     for i in range(3):
-        with place(m,-.3,-1.136,.987+.106*i,angle=-.19*sin(i+.21)):
-            m.tablet(0,0,0,.399,.273,.11,"56_80_34_18",.013)
-            m.tablet(-.011,0,.02,.376,.282,.069,PAPER,.004)
-    with place(m,.016,1.162,.989,angle=1.024):
-        crock(m,0,0,0,.69,SLATE)
-    m.turn(.346,1.03,.987,[(0,.049),(.098,.057),(.114,.073),(.141,.07),
-                          (.142,.061),(.1,.051),(.044,.044)],RUST,12)
+        with place(m,-.176,-1.137,.988+.106*i,angle=-.27*sin(i*2.19+.21)):
+            docket(m,LEATHER[i])
+    with place(m,-.113,1.157,.988,angle=1.024):
+        crock(m,0,0,0,.797,GLAZE[1])
+    m.turn(.346,1.108,.988,[(0,.049),(.017,.056),(.021,.048),(.098,.057),
+                            (.114,.068),(.126,.066),(.141,.07),(.142,.061),
+                            (.1,.051),(.044,.044)],GLAZE[0],18)
+    m.turn(.346,1.108,1.088,[(0,.05),(.004,.053)],WATER,18)
+    # Small fee coins, worn rims, a stain from the ink and a detached lid.
+    for i,(x,y) in enumerate(((.192,-.538),(.235,-.498),(.281,-.514),(.302,-.432),(.42,-.512))):
+        m.turn(x,y,.986,[(0,.02),(.005,.021),(.008,.019),(.008,.016),(.006,.015)],
+               EDGE if i%2 else BRASS,12)
+    for x,y,r in ((.214,.45,.014),(.127,.394,.019),(.18,.426,.006),(.115,.323,.006)):
+        m.turn(x,y,.985,[(0,r),(.004,r*.87)],INK,9)
+    m.turn(.372,.46,.987,[(0,.051),(.014,.052),(.018,.035),(.026,.019),(.048,.014)],
+           BRASS,14)
     # Three-legged stool with a hand-smoothed seat.
     m.turn(-1.01,.179,.517,[(0,.286),(.058,.301),(.073,.277)],OAK[1],16)
     for a in circle(3):
@@ -485,36 +835,83 @@ def watch(m):
         with place(m,.491,s*2.884):
             for j in SIDES:
                 m.tablet(0,j*1.057,-.02,.548,.094,2.959,OAK[0])
+                m.tablet(.234,j*1.057,-.032,.159,.123,3.019,OAK[1])
+                m.tablet(.25,j*1.057,.033,.19,.174,.119,IRON)
+                m.tablet(.25,j*1.057,2.736,.164,.138,.164,IRON)
+                cutout(m,.332,j*1.057,2.806,.026,EDGE)
+                cutout(m,.344,j*1.057,.096,.026,RUST)
+            for j in range(-3,4):
+                m.tablet(-.296,j*.299,.05,.053,.293,2.798,rng.choice(OAK))
             for k in range(6):
                 h = .115+k*.534
                 m.tablet(.041,0,h,.617,2.186,.083,OAK[2])
+                m.tablet(.302,0,h-.039,.063,2.05,.052,OAK[3],.009)
                 if k==5:
                     continue
                 if k in (2,3):
                     books(m,.217,.421*s,h+.083,1.06,.359,rng)
+                if k==3:
+                    with place(m,.037,-s*.583,h+.083):
+                        scrolls(m,6,37+s)
                 if k in (1,2):
                     for j in range(2):
                         with place(m,.001,-s*(.377+j*.395),h+.083,angle=j*2.1):
-                            crock(m,0,0,0,.766+j*.128,rng.choice((RUST,WALL,SLATE)))
+                            crock(m,0,0,0,rng.uniform(.51,.873),rng.choice(GLAZE))
+                if k==1:
+                    for j in range(2 if s<0 else 3):
+                        with place(m,.074,s*.471,h+.083+.106*j,angle=.083*sin(33*j+s)):
+                            docket(m,rng.choice(LEATHER))
                 if k==0 or k==4:
                     for j in range(2):
+                        if k==4 and s<0 and j==0:
+                            with place(m,.086,-.512,h+.083,angle=.04):
+                                scrolls(m,7,1122)
+                            continue
                         m.tablet(-.024,j-1.+.496,h+.082,.457,.903,.353,OAK[j+2])
                         m.tablet(-.023,j-.504,h+.405,.481,.914,.079,OAK[1])
                         for p in SIDES:
                             m.tablet(.213,j-.504+p*.349,h+.076,.032,.079,.404,IRON)
+                            cutout(m,.231,j-.504+p*.349,h+.376,.021,RUST)
                         m.tablet(.223,j-.504,h+.246,.037,.144,.168,RUST)
+                        m.rosette(.278,j-.504,h+.273,.061,0,EDGE,.173,13)
+                        m.tube([(.234,j-.504,h+.337),(.287,j-.504,h+.337)],
+                               .017,BRASS,6,axis=(0,1,0))
+        fall(m,.862,s*3.134,.269,.891,19,rng)
     for k in range(13):
-        m.tablet(.159,(k-6)*.216,.847,.154,.21,1.96,rng.choice(OAK))
+        m.tablet(.159,(k-6)*.216,.847,.154,.21,1.96+rng.uniform(-.014,.008),rng.choice(OAK))
+    for z in (.854,2.756):
+        m.tablet(.221,0,z,.177,2.953,.103,OAK[0])
+    for s in SIDES:
+        m.tablet(.224,s*1.433,.853,.165,.131,2.019,OAK[1])
+        cutout(m,.303,s*1.433,1.133,.033,EDGE)
+        cutout(m,.303,s*1.433,2.357,.033,EDGE)
     for z in (1.582,2.522):
         m.tablet(.225,0,z,.162,2.922,.114,OAK[0])
         for j in range(7):
             y = (j-3)*.411
             m.tube([(.297,y,z+.066),(.457,y,z+.073),(.48,y,z+.132)],.024,IRON,7,axis=(0,1,0))
-            if rng.random() < .79:
+            m.tablet(.241,y,z-.548,.017,.172,.096,PAPER,.005)
+            cutout(m,.245,y,z-.47,.008,RUST)
+            for k in range(j%4+1):
+                m.tablet(.252,y+.025*(k-.5*(j%4)),z-.531,.005,.005,.036,INK,.001)
+            if rng.random() < .731:
                 with place(m,.409,y,z-.015,angle=sin(31*y)*.26):
                     keys(m,rng.randint(2,5),rng)
     with place(m,3.3,-.85):
         desk(m)
+    for x,y,a in ((3.93,-1.37,.43),(3.51,-1.12,-.94),(4.,-1.17,-.27),(2.49,.553,-.799)):
+        with place(m,x,y,.005,angle=a):
+            m.tablet(0,0,.001,.288,.209,.003,PAPER,.001)
+            m.loft([[(u,v,h+d) for u,v,h in
+                     ((-.143,.074,.004),(-.143,.106,.042),(-.031,.106,.004))]
+                    for d in (0.,.002)],PAPER)
+    fall(m,3.72,-1.968,.27,.422,16,rng)
+    rushes(m,1.289,-3.87,.422,.421,38,rng)
+    # Silt caught under the grilles beside the guard station.
+    for x,s in ((5,-1),(7,1),(4,1)):
+        wet_patch(m,x,s*4.491,.002,rng.uniform(.392,.807),rng.uniform(.188,.417),rng)
+        fall(m,x,s*4.646,.71,.438,rng.randint(8,21),rng)
+        rushes(m,x-.824,s*4.965,.522,.246,13,rng)
     # Daylight shaft through the ruined base of a circular air grate.
     m.rosette(.176,0,5.413,1.232,0,SLATE,.174,30)
     m.rosette(.321,0,5.413,1.127,0,RIB,.082,30)
@@ -574,6 +971,59 @@ def basket(m, links):
                [(0,.155),(.141,.194),(.214-.018*j,.096)],BLOCK[j],6)
 
 
+def culvert(m, radius, spring, rise):
+    """Three more stone arches beyond the grate. Shorten each bay in perspective."""
+    profile = [(u,spring+v) for u,v in (pointed(radius,rise,i/16) for i in range(17))]
+    head = profile+[(-u,h) for u,h in profile[-2::-1]]
+    # Full-depth shoulders and a spandrel over the waterway.
+    for s in SIDES:
+        with place(m,0,s*(radius+5.62)*.5):
+            wall(m,5.62-radius,-.081,8.291,128+s)
+    relief(m,head+[(-radius,8.26),(radius,8.26)],(-.19,.012),BED)
+    section = [(radius,.028)]+head+[(-radius,.028)]
+    stations = ((.366,1.),(-.513,.961),(-1.643,.756),(-2.512,.603),(-3.22,.489))
+    for i,((x,a),(y,b)) in enumerate(zip(stations,stations[1:])):
+        for j,((u,z),(v,h)) in enumerate(zip(section,section[1:])):
+            m.loft([[(d,scale*q,k*scale+(1.-scale)*.198+e)
+                     for q,k,e in ((u,z,0),(v,h,0),(v*1.042,h,.122),(u*1.042,z,.122))]
+                    for d,scale in ((x+.013,a),(y-.013,b))],SLATE if j%5 else WALL)
+        with place(m,y,0,.198*(1.-b),scale=b):
+            arch(m,0,2.204,3.394,spring,.207,.415,8)
+            for s in SIDES:
+                for k in range(6):
+                    m.tablet(0,s*2.347,.024+.471*k,.431,.34,.477,BLOCK[(i+k)%5],.033)
+                m.tablet(0,s*2.333,2.658,.577,.499,.173,TRIM,.024)
+    # A second, more distant grate breaks up the view out to cold daylight.
+    m.tablet(-3.376,0,.011,.099,2.85,3.631,"57_113_149_165")
+    for i in range(-3,4):
+        m.turn(-3.169,i*.271,.033,[(0,.033),(3.06,.031)],SCALE,7)
+    m.tablet(-3.16,0,1.26,.093,2.36,.092,SCALE)
+    m.tablet(-1.497,0,-.083,4.13,5.28,.196,WATER)
+    # Black silt and mineral shelves follow the waterline down the chase.
+    rng = Random(61)
+    for s in SIDES:
+        for i in range(19):
+            x = rng.uniform(-2.873,.117)
+            y = s*(2.17+.355*x+rng.uniform(-.285,.151))
+            h,r = rng.uniform(.074,.191),rng.uniform(.053,.183)
+            m.turn(x,y,.076,[(0,r),(.55*h,.97*r),(h,.411*r)],rng.choice((SLATE,BED)),6)
+
+
+def rope(m, x, y, seed):
+    """A slack length of hemp used on the winch, coiled on the pavement."""
+    rng = Random(seed)
+    path = []
+    for j in range(106):
+        t = j*tau/23
+        r = .379-.00192*j+.007*sin(t*4)
+        h = .022+.00043*j+rng.uniform(-.001,.001)
+        path.append((x+cos(t)*r,y+sin(t)*r*.867,h))
+    m.tube(path,.022,"56_121_90_54",7,axis=(0,0,1))
+    m.tube([(x+.336,y+.069,.022),(x+.446,y-.004,.017),
+            (x+.751,y-.136,.024),(x+.885,y-.013,.025),(x+.914,y+.071,.02)],
+           .022,"56_121_90_54",7,axis=(0,0,1))
+
+
 def sluice(m):
     # The grate sits a full metre behind its voussoirs. Narrow blue slits
     # throw the silhouette of the two winding wheels against the masonry.
@@ -582,17 +1032,15 @@ def sluice(m):
     with place(m,45.,-2.78,angle=-.22):
         basket(m,4)
     with place(m,48.,0.,angle=pi):
-        wall(m,11.24,-.08,8.292,127)
         radius, spring, rise = 2.491, 2.827, 3.599
         R = (radius*radius+rise*rise)/(2*radius)
-        profile = [(u,spring+v) for u,v in (pointed(radius,rise,i/19) for i in range(20))]
-        relief(m,profile+[(-u,h) for u,h in profile[-2::-1]]+
-               [(-radius,0.),(radius,0.)],(.113,.18),"57_69_116_137")
+        culvert(m,radius,spring,rise)
+        rng = Random(1644)
         for j in range(-10,11):
             y = j*.234
             height = spring+sqrt(max(0.,R*R-(abs(y)+R-radius)**2))
-            m.turn(.417,y,-.037,[(0,.057),(.379,.052),(.511,.073),(.61,.061),
-                                 (height+.134,.059)],SCALE,8)
+            stave(m,.417,y,-.029,height+.108,.055,rng)
+            ferrule(m,.417,y,.451,.089,RUST)
         for h,w in ((.346,2.46),(1.313,2.46),(2.431,2.46),(3.69,2.39),
                     (4.81,1.89),(5.717,1.042)):
             m.tablet(.479,0,h,.157,w*2,.112,IRON)
@@ -623,11 +1071,22 @@ def sluice(m):
         for j in range(-7,8):
             m.tablet(1.699,.362*j,.233,.714,.353,.143,BLOCK[j%5],.04)
         # The catch drain lies just proud of the paved floor.
-        m.tablet(2.482,0,-.04,.818,5.75,.065,SHADOW)
+        m.tablet(2.482,0,-.04,.818,5.75,.056,WATER)
         for j in range(-22,23):
             m.tablet(2.481,j*.127,.02,.818,.046,.045,IRON,.012)
         for s in SIDES:
             m.tablet(2.481+s*.398,0,.017,.079,5.82,.072,RUST)
+            fall(m,1.676,s*3.448,.586,.418,38,rng)
+            rushes(m,2.939,s*2.531,.229,.491,37,rng)
+            wet_patch(m,3.54,s*2.361,.001,.846,.361,rng)
+            wet_patch(m,3.031,s*.932,.002,.322,.617,rng)
+        rope(m,1.418,-4.239,84)
+        with place(m,1.117,3.954,-.007,angle=.16):
+            slop_pail(m)
+        for x,s in ((4.,1),(8.,-1),(9.42,1)):
+            wet_patch(m,x,s*4.568,.002,.727,.311,rng)
+            fall(m,x,s*4.672,.66,.421,14,rng)
+            rushes(m,x+.314,s*4.994,.52,.326,16,rng)
 
 
 def build():

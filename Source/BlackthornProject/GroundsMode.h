@@ -24,15 +24,16 @@ public:
     void SetRoom(EOrraRoom Room);
     void SwingPortal(bool Keep,float Seconds);
     void UpdateKeep(FVector Position);
-    void PrepareKeep(FVector Position);
+    void PrepareInteriors(FVector Position);
     EOrraRoom GetRoom() const { return Room; }
     const TArray<FWyndDoor>& WyndHomes() const { return WyndDoors; }
     const FWyndDoor* OccupiedHome() const { return HouseDoor; }
     bool OpenHouse(const FWyndDoor& Door);
-    void PrepareWynd(FVector Where);
     class UStaticMeshComponent* WyndLeaf() const;
-    int32 SidearmAt(FVector Eye,FVector Look) const;
-    bool ClaimSidearm(int32 Slot,FTransform& Bracket);
+    static constexpr int32 PistolSlots=4;
+    static bool IsKnifeSlot(int32 Slot) { return Slot>=PistolSlots; }
+    int32 RackItemAt(FVector Eye,FVector Look) const;
+    class UStaticMeshComponent* ClaimRackItem(int32 Slot);
     Roam::ESky GetSky() const { return CurrentSky; }
     UMaterialInstanceDynamic* RainMaterial() const { return RainStreaks; }
     const TArray<Survey::FTownPlot>& TownPlots() const { return Plots; }
@@ -45,7 +46,8 @@ private:
     void BuildKeep();
     void LightKeep();
     UPROPERTY() TArray<TObjectPtr<AActor>> KeepBays;
-    TSharedPtr<struct FStreamableHandle> KeepAssets;
+    void PrepareWynd(FVector Where);
+    TSharedPtr<struct FStreamableHandle> KeepAssets, ChurchAssets, CryptAssets;
     UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> KeepMaterials;
     UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> GateLeaves;
     UPROPERTY() TObjectPtr<class UPointLightComponent> GateLight;
@@ -56,10 +58,11 @@ private:
     const FWyndDoor* HouseDoor=nullptr;
     TWeakObjectPtr<class UStaticMeshComponent> HouseLeaf;
     TArray<TWeakObjectPtr<class UStaticMeshComponent>> DisplayItems;
-    int32 EmptySlot=INDEX_NONE;
+    int32 EmptyPistol=INDEX_NONE,EmptyKnife=INDEX_NONE;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HouseMaterial;
     void LightWynd();
     TArray<Survey::FTownPlot> Plots;
+    AActor* SpawnStaticGroup(FVector Origin,FRotator Rotation=FRotator::ZeroRotator);
     void BuildWorld();
     Roam::ESky CurrentSky = Roam::ESky::Sunrise;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> StoneMaterial;

@@ -32,7 +32,7 @@ Finish 50 uses [M_Line](../Tools/M_Line.hlsl) and the existing inn twill. [LineW
 
 ### The keep
 
-The original meshes use the existing rock, wood, lichen and twill textures. `M_Keep` shares the [church shader](../Tools/M_Orra.hlsl) and adds ember finish 61, six-metre window bays and damp stair landings. The occupied rooms measure 48 × 24 m. Their stair passages add 6 m on either side.
+The three halls measure 48 × 24 m. The stair passages add 6 m on either side. [M_Keep](../Tools/M_Keep.hlsl) uses the existing rock, wood, lichen, twill and orchard textures. It also uses the CC0 Metal Plate 02 and Smooth Concrete Floor scans credited below for pitting and fine grain. BTK3 finishes 61–71 select embers, glaze, parchment, leather, food, embroidery, velvet, garnet, water, straw and bread.
 
 | Module | Contents |
 | --- | --- |
@@ -41,6 +41,8 @@ The original meshes use the existing rock, wood, lichen and twill textures. `M_K
 | [ValeAudience.py](../Tools/ValeAudience.py) | Great window, hammerbeam roof, arcade, gallery and entrance bay |
 | [ValeSeat.py](../Tools/ValeSeat.py) | Throne, dais, runner, braziers and crowned sun heraldry |
 | [ValeGaol.py](../Tools/ValeGaol.py) | Cell blocks, watch desk, rib vaults and sluice |
+
+After exporting all five kits, run [KeepContacts.py](../Tools/KeepContacts.py) with Blender’s bundled Python and NumPy. It slices the actual geometry at several heights and blurs each silhouette according to its distance above the receiver. The RGB channels of `Saved/Dev/Workshop/KeepContacts.png` hold the feast hall, throne room and dungeon. Alpha holds the two table settings, desk and dais. Build `M_Keep` with `Tools/materials.py` to import the packed mask. Keep the placements in the bake aligned with `Keep.cpp`. When importing the meshes, pass `"-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=$PWD\DerivedDataCache" -NoZenAutoLaunch` to the editor so that Play can reuse the mesh cache.
 
 ### St Orra’s interior
 
@@ -154,7 +156,13 @@ Each model folder contains a `.gltf` scene, a `.bin` mesh buffer and a `textures
 
 ### Current sculpt review
 
-Run `.\Play.cmd cast` from the project root to start in front of all six poses on High Wynd. Use **N** to switch between sunrise, night and overcast. The preview adds a soft reflection from the cooper's frontage. The poses are static and leave the street collision unchanged. Standard play omits them.
+Run `.\Play.cmd cast` to see the knight, sorcerer and both Rippers pause, walk and turn on High Wynd. Use **N** to switch between sunrise, night and overcast. The street preview adds a soft reflection from the cooper's frontage. It leaves the street collision unchanged and runs only in the preview.
+
+In ordinary play, descend the church stairs to see six angels on each side of the crypt. Use `.\Play.cmd crypt` for a direct visit. An angel holds its whole pose while its bounds intersect the camera view. A brief delay after it leaves the frame keeps the statue from moving when the player glances along an edge. Unseen statues take short steps within their bays. The statues have no blocking collision.
+
+[Watch the in-engine motion study](design/characters/HighWynd-Motion.mp4) or open [HighWynd-Rigged.blend](design/characters/HighWynd-Rigged.blend). The Blender timeline plays the idle and walk previews at 30 fps. Select an armature in the Outliner and choose its Idle or Walk action for an individual loop. The two angel rigs also have Crypt poses actions. Their joints can be posed in Blender independently of the camera rule in Unreal.
+
+[Crypt aisle](design/characters/CryptAisle.png) · [Side view](design/characters/CryptRow.png)
 
 [Sunrise](design/characters/WyndCast.png) · [Night](design/characters/WyndCastNight.png) · [Street approach](design/characters/WyndLane.png) · [Angels](design/characters/WyndAngels.png) · [Knight and sorcerer](design/characters/WyndPair.png) · [Ripper poses](design/characters/WyndWatch.png)
 
@@ -170,15 +178,22 @@ Use the [workshop environment](architecture.md#export) from the project root aft
 & $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Stature.py
 & $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Procession.py -- --render --details
 & $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Cast.py
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Rig.py
 $author = @('-run=pythonscript', '-EnablePlugins=PythonScriptPlugin', '-nullrhi', '-unattended')
 $env:BLACKTHORN_MATERIALS = 'M_Figures'
 & $editor $project @author "-script=$PWD\Tools\materials.py"
 $env:BLACKTHORN_MODELS = 'ValeKnight,ValeSorcerer,ValeBenediction,ValeLament,ValeWatchman,ValeWatcher'
 & $editor $project @author "-script=$PWD\Tools\ImportWorkshop.py"
+& $editor $project @author "-script=$PWD\Tools\Figures\ImportRigs.py"
 Remove-Item Env:BLACKTHORN_MODELS,Env:BLACKTHORN_MATERIALS
 .\Play.cmd castcheck 1440p
 .\Play.cmd castcheck 1440p night
+.\Play.cmd cryptcheck
+.\Play.cmd castreel
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Reel.py
 ~~~
+
+[Rig.py](../Tools/Figures/Rig.py) validates the Blender point order against each BTK3 mesh before writing weights, rest joints and parent-relative transforms. [ImportRigs.py](../Tools/Figures/ImportRigs.py) uses the Unreal mesh descriptions to build the skeletal meshes, skeletons and sampled motion assets in `Content/Figures`. The game blends those samples on poseable mesh components. The two castcheck passes hold the reference poses for lighting review. The castreel pass checks the live walks, camera holds and movement outside the frame.
 
 ### Roadworn study
 
@@ -251,14 +266,16 @@ The anatomy in Tools/Figures comes from MakeHuman's [HM08 base](https://github.c
 
 ## High Wynd sidearm sounds
 
-The six one-shots in `Content/Audio` use [CC0](https://creativecommons.org/publicdomain/zero/1.0/) effects from OpenGameArt.
+The sidearm and knife cues in `Content/Audio` combine original synthesis with [CC0](https://creativecommons.org/publicdomain/zero/1.0/) effects from OpenGameArt.
 
-- [Hollywood-style pistol silencer sound effect](https://opengameart.org/content/hollywood-style-pistol-silencer-sound-effect) by bart provides the short pop in `WyndShotA`, `WyndShotB` and `WyndShotC`. The mixes add a synthesized low note, a short noise tail and different timings for the clicks.
+- [Hollywood-style pistol silencer sound effect](https://opengameart.org/content/hollywood-style-pistol-silencer-sound-effect) by bart provides the short pop in `WyndShotA`, `WyndShotB` and `WyndShotC`. Each take has its own attack, metallic accent and air burst. A synthesized bass pulse and a diffuse room response give the pop weight and a soft decay.
 - [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo provides `gunreload1.wav`. The three accents in `WyndReload` follow the 1.55-second animation.
 - [Gun Reload Sound Effects](https://opengameart.org/content/gun-reload-sound-effects) by Brian MacIntosh provides `clipload1.wav` and `clipload2.wav` for `WyndPickup`, the reload and the shot variations.
-- [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) by rubberduck provides the wood and hit layers in the shots and the hit and stone sounds in `WyndImpact`. The source clips are `bfh1_wood_hit_03`, `bfh1_hit_01`, `bfh1_rock_hit_01` and `bfh1_rock_breaking_02`.
+- [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) by rubberduck supplies `bfh1_wood_hit_03` and `bfh1_metal_hit_01`, `04` and `06` for the shots. `WyndContact` uses the first and last metal hits with `bfh1_metal_falling_03`. `WyndImpact` uses `bfh1_hit_01`, `bfh1_rock_hit_01` and `bfh1_rock_breaking_02`.
 
-Run `Tools/SidearmSound.py` first in Blender 5.3 to download, verify and mix the sources to mono WAV files under `Saved/Dev/WyndSources`. Then pass the same script to the [Unreal Python commandlet](architecture.md) to import and verify the six SoundWave assets.
+`WyndSwishA` and `WyndSwishB` are synthesized from three bands of filtered noise. The pitch drops as the sound passes the listener. The swishes crest about 0.18 seconds into the animation, just before contact.
+
+Run `Tools/SidearmSound.py` first in Blender 5.3 to download, verify and mix the sources to mono WAV files under `Saved/Dev/WyndSources`. Then pass the same script to the [Unreal Python commandlet](architecture.md) to import and verify the nine SoundWave assets. Use `Tools/ActionSound.py` for both steps to rebuild only the three shot variations, swishes and contact.
 
 ## Knight movement sounds
 

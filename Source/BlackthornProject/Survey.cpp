@@ -1,4 +1,5 @@
 #include "Survey.h"
+#include "Async/ParallelFor.h"
 
 namespace Survey
 {
@@ -191,8 +192,10 @@ namespace Survey
                         if(Gap<C.Clear){C.Clear=Gap;C.Level=Z;}
                     }
                 }
-                for(int X=-500;X<=500;++X)
+                // Road contributions are ordered. Once merged, rows are independent.
+                ParallelFor(TEXT("SurveyHeights"),Size,8,[this,&Blend](int Row)
                 {
+                    const int X=Row-500;
                     const double Flow=Water(X), Mid=Channel(X), Spread=Radius(X);
                     for(int Y=-500;Y<=500;++Y)
                     {
@@ -335,7 +338,7 @@ namespace Survey
                         }
                         C.Level=H;
                     }
-                }
+                });
                 WeatherSlopes();
             }
 
@@ -361,7 +364,7 @@ namespace Survey
                 for(int Radius:{19,13,9,6,4,2})
                 {
                     // Separable moving average. The fixed roads constrain each pass.
-                    for(int I=0;I<Size;++I)
+                    ParallelFor(TEXT("SurveyRows"),Size,16,[&](int I)
                     {
                         const FCell* Row=&Cells[I*Size];
                         double Sum=Radius*Row[0].Level;
@@ -371,8 +374,8 @@ namespace Survey
                             Buffer[I*Size+J]=Sum/(2*Radius+1);
                             Sum+=Row[FMath::Min(Size-1,J+Radius+1)].Level-Row[FMath::Max(0,J-Radius)].Level;
                         }
-                    }
-                    for(int J=0;J<Size;++J)
+                    });
+                    ParallelFor(TEXT("SurveyColumns"),Size,32,[&](int J)
                     {
                         const float* Col=&Buffer[J];
                         double Sum=Radius*Col[0];
@@ -384,7 +387,7 @@ namespace Survey
                             H=FMath::Lerp(H,float(Sum/(2*Radius+1)),Influence[K]*.89f);
                             Sum+=Col[FMath::Min(Size-1,I+Radius+1)*Size]-Col[FMath::Max(0,I-Radius)*Size];
                         }
-                    }
+                    });
                 }
                 for(int K=0;K<Cells.Num();++K)
                 {

@@ -66,8 +66,16 @@ def pier(m):
     m.turn(0, 0, -.07, [(0,.962),(.395,.962),(.477,.866),(.559,.856),
                          (.616,.884),(.668,.813),(.749,.731)], WHIN, 8)
     m.turn(0, 0, .304, [(0,.951),(.036,.972),(.087,.955)], PAVONAZZO, 8)
+    # A plinth carrying a stack of dressed drums. Set a recessed line
+    # between the two rolls so light grazes the edge of the moulding.
+    m.turn(0,0,.574,[(0,.83),(.036,.89),(.061,.89),(.093,.836),
+                    (.109,.805),(.168,.802),(.187,.862),(.219,.862),(.247,.81)],PAVONAZZO,24)
+    m.turn(0,0,.673,[(0,.816),(.032,.816)],TARNISH,24)
     m.turn(0, 0, .68, [(0,.78),(.16,.692),(.21,.664),(6.39,.634),
-                        (6.69,.824),(6.83,.836)], SERPENTINE, 16, .062)
+                        (6.69,.824),(6.83,.836)], SERPENTINE, 24, .062)
+    for j in range(5):
+        m.turn(0,0,.889+j*1.223,[(0,.658),(.012,.679),(1.202,.679),(1.215,.659)],
+               SERPENTINE if j%2 else "58_89_92_91",24)
     for i, a in enumerate(circle(8)):
         x, y = cos(a), sin(a)
         d = .597 if i%2 else .628
@@ -75,10 +83,15 @@ def pier(m):
         m.turn(x*d, y*d, .565, [(0,r*1.38),(.128,r*1.36),(.207,r),(.265,r*1.19),
                 (.314,r),(.409,r*.884),(6.225,r*.842),(6.255,r),(6.351,r),
                 (6.409,r*.886),(6.591,r*1.38),(6.713,r*1.432)],
-               PORPHYRY if i%2 else PAVONAZZO, 9)
+               PORPHYRY if i%2 else PAVONAZZO, 16)
+        m.turn(x*d,y*d,.81,[(0,r*1.33),(.061,r*1.248),(.069,r*1.34),
+               (.106,r*1.33),(.151,r*.99),(.182,r*1.04)],LIME,16)
         for z in (1.088, 4.34, 6.824):
-            m.turn(x*d, y*d, z, [(0,r),(.025,r*1.14),(.073,r*1.14),(.089,r)],
-                   TARNISH if i%2 else GILT, 8)
+            m.turn(x*d, y*d, z, [(0,r),(.016,r*1.174),(.023,r*1.174),
+                    (.031,r*1.108),(.067,r*1.108),(.076,r*1.174),(.085,r*1.174),(.099,r)],
+                   TARNISH if i%2 else GILT, 16)
+            m.tube([(x*t,y*t,z+.049) for t in (d+r,d+1.24*r,d+1.3*r)],
+                   [.028,.025,.016],BLACK,8,axis=(0,0,1))
         # A split leaf folded back on its midrib catches low firelight.
         for s in (-1, 1):
             leaf = ((.72,6.959,.021,.017),(.79,7.093,.038,.042),
@@ -259,10 +272,20 @@ def glass(m, y, sill, spring, r, rise, seed, bars=3):
             for i in range(bars):
                 centre = du*(i+.5)-w
                 col = rng.choice((*FOG,BLUE,CLOUD))
+                if j%7 in (1,2) and i != 1:
+                    col = (RUBY,AUREOLE,SLATE,BLUE)[(i+j+seed)%4]
                 relief(m,[(centre+du*u,sill+dh*(j+.5+v)) for u,v in
                           ((-.44,0.),(0.,-.448),(.44,0.),(0.,.448))],(.092,.111),col)
             if j%4 == 0:
                 m.tube([(.17,s*r,sill+j*dh) for s in (-1,1)],.022,LEAD,5)
+            if j%7 == 2:
+                # Painted roundels ringed with a black lead came.
+                z=sill+dh*j
+                size=min(.218,r*.44)
+                for radius,dye,x in ((size,LEAD,.188),(.91*size,BLUE,.194),(.73*size,SLATE,.201)):
+                    relief(m,[(radius*cos(t),z+radius*sin(t)) for t in circle(18)],(x-.005,x),dye)
+                m.rosette(.212,0,z,.759*size,4,AUREOLE,.091,24)
+                relief(m,[(size*.38*cos(t),z+size*.38*sin(t)) for t in circle(8)],(.206,.217),RUBY)
         tips = [(0.,spring+rise*.741),(.457*r,spring+.072*rise),
                 (0.,spring-.365*r),(-.457*r,spring+.072*rise)]
         relief(m,tips,(.114,.141),RUBY if seed%3==1 else BLUE)
@@ -283,6 +306,19 @@ def panelled(m, width, height, count, x=0.):
             hood(m,x+.228,unit*.416,unit*.57,height-.5-unit*.516,.039,
                  RUSSET,6,.295)
         m.rosette(x+.221,y,height-.587,.154,4,TARNISH,.117,16)
+        # Carve linenfolds into the base panels. Two different depths
+        # leave a fine dark valley between the reeds.
+        for k in (-1,0,1):
+            centre=y+unit*.178*k
+            length=height-1.24
+            m.loft([[(x+.21+d,centre+u*unit*.074*scale,z) for u,d in
+                     ((-.98,-.028),(-1.,.004),(-.64,.034),(0.,.012),
+                      (.65,.034),(1.,.004),(.98,-.028))]
+                    for z,scale in ((.396,.21),(.479,1.),(.373+length,.96),
+                                    (.439+length,.068))],OAK if k else RUSSET)
+        for z in (.322,height-.259):
+            m.tube([(x+d,y-.5*unit+.053,z) for d in (.258,.281,.291)],
+                   [.013,.02,.011],TARNISH,7,axis=(0,0,1))
     for z,t,h,mat in ((0.,.313,.214,BOG),(.173,.331,.087,RUSSET),
                       (height-.298,.314,.133,RUSSET),(height-.152,.389,.117,OAK),
                       (height-.182,.359,.045,TARNISH)):

@@ -22,6 +22,14 @@ namespace Masonry
         TArray<FVector2D> UV;
         TArray<FColor> Paint;
 
+        void Reserve(int Vertices,int Triangles)
+        {
+            Pos.Reserve(Vertices);
+            Normals.Reserve(Vertices);
+            UV.Reserve(Vertices);
+            Paint.Reserve(Vertices);
+            Indices.Reserve(Triangles*3);
+        }
         int32 Push(V P,V N,FColor C,int Code,double K=0.)
         {
             Normals.Add(N); UV.Emplace(Code,K); Paint.Add(C);

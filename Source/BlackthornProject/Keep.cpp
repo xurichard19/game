@@ -1,8 +1,6 @@
 #include "GroundsMode.h"
 #include "VaultedRoom.h"
 #include "WyndFire.h"
-#include "Engine/AssetManager.h"
-#include "Engine/StreamableManager.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -16,6 +14,21 @@ namespace BlackKeep
     struct FStorey : FVaultedRoom
     {
         using FVaultedRoom::FVaultedRoom;
+
+        // One broad, steady pool per chandelier. The static geometry can
+        // reuse virtual shadow pages while the individual flames flicker.
+        void Downlight(V P,V At,float Flux,float Radius,float Cone)
+        {
+            auto* L=Emitter<USpotLightComponent>(P,Wax,Flux,Radius);
+            L->SetRelativeRotation((At-P).Rotation());
+            L->SetInnerConeAngle(.46f*Cone);
+            L->SetOuterConeAngle(Cone);
+            L->SetSourceRadius(19.f);
+            L->SetShadowBias(.31f);
+            L->SetCastShadows(true);
+            L->SetVolumetricScatteringIntensity(.32f);
+            L->RegisterComponent();
+        }
 
         void Shell(EBay Bay)
         {
@@ -53,7 +66,7 @@ namespace BlackKeep
             Shell(HallBay);
             Kit.Add(TEXT("ValeFeastEnds"),{});
             Block({46.3,0.,2.},{3.46,8.,4.});
-            Kit.Add(TEXT("ValeSeatCrest"),{45.267,0.,5.351});
+            Kit.Add(TEXT("ValeSeatCrest"),{44.905,0.,5.351});
             for(double X=0.;X<48.;X+=6.)
             {
                 Kit.Add(TEXT("ValeFeastBay"),{X,0.,0.});
@@ -63,7 +76,7 @@ namespace BlackKeep
                     Kit.Add(X==0.?TEXT("ValeFeastPass"):TEXT("ValeFeastWall"),{X+3.,12.*S,0.},S>0.?0.:180.);
                     Kit.Add(TEXT("ValeFeastPier"),{X,6.*S,0.});
                     Block({X,6.*S,2.8},{1.55,1.55,5.6});
-                    if(X>0.) Window({X+3.,S*11.32,4.45},{X+2.,S*2.,1.},2.57f,3.46f,Pale,377.f,13.7f);
+                    if(X>0.) Window({X+3.,S*11.32,4.45},{X+2.,S*2.,1.},2.57f,3.46f,Pale,S>0.?264.f:376.f,13.7f);
                 }
             }
             for(double S:{-1.,1.})
@@ -72,9 +85,10 @@ namespace BlackKeep
                 {
                     const double X=11.+6.*J+(J>=2?4.:0.);
                     const bool Other=(J%2==0)==(S>0.);
-                    Kit.Add(Other?TEXT("ValeFeastSupper"):TEXT("ValeFeastBoard"),{X,S*3.87,0.});
+                    const bool Reverse=J>=2;
+                    Kit.Add(Other?TEXT("ValeFeastSupper"):TEXT("ValeFeastBoard"),{X,S*3.87,0.},Reverse?180.:0.);
                     Block({X,S*3.87,.447},{5.99,2.53,.894});
-                    Flame({X+(Other?-1.21:1.14),S*3.87,1.681},31.f,3.8f);
+                    Flame({X+(Other?-1.21:1.14)*(Reverse?-1.:1.),S*3.87,1.681},25.f,3.8f);
                 }
                 Kit.Add(TEXT("ValeSeatStandard"),{36.,6.*S,7.76},S>0.?0.:180.,{.76,.76,.74});
                 Brazier({39.5,4.35*S,0.});
@@ -86,7 +100,7 @@ namespace BlackKeep
             {
                 Kit.Add(TEXT("ValeFeastWheel"),{X,0.,4.58});
                 Flame({X,0.,5.65},193.f,8.2f);
-                Window({X,0.,4.8},{X,0.,.1},2.9f,2.9f,Wax,157.f,8.f);
+                Downlight({X,0.,4.48},{X,0.,.1},247.f,9.7f,71.f);
             }
             Window({45.03,0.,1.4},{39.,0.,.51},3.29f,1.67f,{1.f,.362f,.088f},426.f,10.2f);
             auto* Lamp=Flame({45.21,0.,1.55},154.f,6.8f,{1.f,.323f,.084f});
@@ -113,7 +127,7 @@ namespace BlackKeep
                     if(X==48.) continue;
                     const bool Passage=S>0. && X==24.;
                     Kit.Add(Passage?TEXT("ValeCourtDoor"):TEXT("ValeCourtWall"),{X+3.,12.*S,0.},S>0.?0.:180.);
-                    Window({X+3.,S*11.03,Passage?7.61:6.91},{X+1.,2.*S,1.1},3.46f,5.6f,Pale,390.f,16.9f);
+                    Window({X+3.,S*11.03,Passage?7.61:6.91},{X+1.,2.*S,1.1},3.46f,5.6f,Pale,S>0.?268.f:395.f,16.9f);
                 }
                 if(X==48.) break;
                 Kit.Add(TEXT("ValeCourtRoof"),{X,0.,0.});
@@ -147,12 +161,12 @@ namespace BlackKeep
             for(double X:{9.,21.,33.,43.})
             {
                 Window({X,0.,10.94},{X,0.,18.},5.f,5.f,Pale,708.f,15.f);
-                Window({X,0.,12.3},{X,0.,2.3},5.f,6.f,Pale,538.f,19.f);
+                Window({X,0.,12.3},{X,0.,2.3},5.f,6.f,Pale,407.f,19.f);
             }
             for(double X:{9.,21.,33.}) Shaft({X,-10.97,9.1},{X+4.,6.,.4},733.f,9.5f,Pale);
             Shaft({46.,-3.36,13.6},{31.,2.4,1.7},429.f,9.f,Pale);
             Shaft({35.,-4.41,10.},{41.6,0.,2.1},394.f,21.f,{1.f,.692f,.39f});
-            Window({37.,.74,5.5},{42.,0.,3.7},3.f,4.f,Wax,185.f,10.f);
+            Downlight({37.,.74,5.5},{42.,0.,3.7},141.f,10.f,48.f);
         }
 
         void Gaol()
@@ -196,14 +210,17 @@ namespace BlackKeep
                     Flame({X,4.23*S,2.16},72.f,5.4f);
                 }
             }
-            Flame({3.64,-1.63,1.34},65.f,4.5f);
-            Flame({3.58,.79,1.43},65.f,4.5f);
+            Flame({3.64,-1.63,1.34},42.f,4.5f);
+            Flame({3.58,.79,1.43},42.f,4.5f);
             Flame({27.,-9.,3.8},102.f,6.f,{.28f,.49f,.66f});
             const Colour Cyan(.19f,.516f,.651f);
-            Shaft({46.82,0.,4.81},{34.,0.,.09},587.f,14.f,Cyan);
-            Shaft({.81,0.,5.42},{10.,0.,.2},373.f,11.f,Cyan);
+            // The spill starts behind the bars, inside the culvert.
+            Shaft({49.37,.18,2.62},{34.,0.,.09},252.f,15.f,Cyan);
+            Shaft({.81,0.,5.42},{10.,0.,.2},193.f,11.f,Cyan);
             Shaft({15.,10.88,3.64},{16.5,-1.,.48},252.f,8.f,Cyan);
-            Window({45.,0.,3.12},{24.,0.,1.},4.3f,4.46f,Cyan,597.f,29.f);
+            Window({45.,0.,3.12},{24.,0.,1.},4.3f,4.46f,Cyan,474.f,29.f);
+            Window({47.72,0.,2.},{50.9,0.,1.48},2.6f,1.54f,Cyan,85.f,5.6f);
+            Downlight({4.91,-.57,2.86},{.2,0.,1.54},89.f,6.74f,57.f);
             for(double X:{9.,21.,33.}) Window({X,.34,6.4},{X,0.,0.},4.3f,3.6f,Cyan,188.f,13.f);
         }
 
@@ -227,35 +244,11 @@ namespace BlackKeep
             {
                 const double Z=Rise(X)*S;
                 Kit.Add(TEXT("ValeStairSconce"),{X,17.677*S,Z+2.16},S>0.?0.:180.);
-                Flame({X,17.18*S,Z+2.19},S>0.?116.f:69.f,6.61f);
+                Flame({X,17.18*S,Z+2.19},S>0.?89.f:61.f,6.61f);
             }
             if(S>0.) Kit.Add(TEXT("ValeSeatCrest"),{29.742,15.,11.68});
         }
     };
-}
-
-void AGroundsMode::PrepareKeep(FVector Position)
-{
-    // Stream the kit on the forecourt. A visitor who turns back never
-    // creates the rooms, flame components, lights or collision.
-    const double Range=FVector::DistSquared(Position,BlackKeep::Gate()*Survey::WorldScale);
-    if(Range>FMath::Square(38.*Survey::WorldScale)) { KeepAssets.Reset(); return; }
-    if(KeepAssets || Range>FMath::Square(19.*Survey::WorldScale)) return;
-    TArray<FSoftObjectPath> Paths;
-    Paths.Emplace(TEXT("/Game/Materials/M_WyndFlame.M_WyndFlame"));
-    for(const TCHAR* Key:{
-        TEXT("StairSconce"),TEXT("StairVault"),TEXT("FeastBay"),TEXT("FeastBoard"),
-        TEXT("FeastBorder"),TEXT("FeastEnds"),TEXT("FeastFlags"),TEXT("FeastPass"),
-        TEXT("FeastPier"),TEXT("FeastSupper"),TEXT("FeastWall"),TEXT("FeastWheel"),
-        TEXT("CourtArcade"),TEXT("CourtCrown"),TEXT("CourtDoor"),TEXT("CourtPier"),
-        TEXT("CourtRoof"),TEXT("CourtScreen"),TEXT("CourtTruss"),TEXT("CourtWall"),
-        TEXT("SeatBrazier"),TEXT("SeatCrest"),TEXT("SeatDais"),TEXT("SeatRunner"),
-        TEXT("SeatStandard"),TEXT("SeatThrone"),TEXT("GaolVault"),TEXT("GaolPier"),
-        TEXT("GaolLamp"),TEXT("GaolCell"),TEXT("GaolOpen"),TEXT("GaolEntry"),
-        TEXT("GaolWatch"),TEXT("GaolSluice")
-    })
-        Paths.Emplace(FString::Printf(TEXT("/Game/Workshop/Vale%s.Vale%s"),Key,Key));
-    KeepAssets=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
 }
 
 void AGroundsMode::BuildKeep()
@@ -267,13 +260,8 @@ void AGroundsMode::BuildKeep()
     {
         const auto Bay=EBay(I);
         const FVector Base=Hall()+FVector(0.,0.,Bay==Court?9.:Bay==Prison?-9.:0.);
-        auto* Wing=GetWorld()->SpawnActor<AActor>();
+        auto* Wing=SpawnStaticGroup(Base);
         KeepBays.Add(Wing);
-        auto* Root=NewObject<USceneComponent>(Wing);
-        Root->SetMobility(EComponentMobility::Static);
-        Wing->SetRootComponent(Root);
-        Root->SetWorldLocation(Base*Survey::WorldScale);
-        Root->RegisterComponent();
         auto* Finish=UMaterialInstanceDynamic::Create(Surface,Wing);
         KeepMaterials.Add(Finish);
         static constexpr float Layer[]={0,2,1,-1,-2};
@@ -288,7 +276,6 @@ void AGroundsMode::BuildKeep()
             case PrisonStair: Floor.Stair(-1.); break;
             default: checkNoEntry();
         }
-        Floor.Kit.Prepare();
         Floor.Kit.Submit(Wing,Finish);
     }
 #if WITH_EDITOR
@@ -325,13 +312,13 @@ void AGroundsMode::LightKeep()
     Haze->SetRelativeLocation(FVector(0.,0.,BlackKeep::Hall().Z*Survey::WorldScale));
     Haze->SetSecondFogDensity(0.f);
     Haze->SetFogHeightFalloff(.34f);
-    Haze->SetFogDensity(.093f);
+    Haze->SetFogDensity(.077f);
     Haze->SetStartDistance(0.f);
     Haze->SetVolumetricFogDistance(6530.f);
     Haze->SetFogInscatteringColor(FLinearColor(.022f,.036f,.055f));
     Haze->SetVolumetricFogAlbedo(FColor(176,196,207));
     Haze->SetVolumetricFogScatteringDistribution(.32f);
-    Haze->SetVolumetricFogExtinctionScale(.88f);
+    Haze->SetVolumetricFogExtinctionScale(.76f);
     for(auto& M:KeepMaterials) M->SetScalarParameterValue(TEXT("Daylight"),Day);
     for(auto& Wing:KeepBays)
     {

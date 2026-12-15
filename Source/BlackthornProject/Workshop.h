@@ -1,11 +1,10 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "UObject/StrongObjectPtr.h"
 #include "UObject/Object.h"
 #include "Workshop.generated.h"
 
 class UMaterialInstanceDynamic;
-class UStaticMesh;
+struct FStreamableHandle;
 
 namespace Masonry
 {
@@ -13,6 +12,7 @@ namespace Masonry
     struct FWorkshop
     {
         TMap<FName,TArray<FTransform>> Models;
+        TMap<FName,FTransform> Cast;
         void Add(FName Name, FVector Location, double Yaw=0., FVector Scale=FVector::OneVector)
         {
             Models.FindOrAdd(Name).Emplace(FRotator(0.,Yaw,0.).Quaternion(),Location*100.,Scale);
@@ -24,8 +24,7 @@ namespace Masonry
         void Prepare();
         void Submit(AActor* Owner, UMaterialInstanceDynamic* StoneMaterial);
     private:
-        TMap<FName,TStrongObjectPtr<UStaticMesh>> Loaded;
-        UStaticMesh* Resolve(FName Key);
+        TSharedPtr<FStreamableHandle> TownAssets;
     };
 }
 
@@ -38,5 +37,7 @@ public:
 #if WITH_EDITOR
     UFUNCTION(BlueprintCallable, Category="Blackthorn")
     static bool BakeModel(const FString& Filename);
+    UFUNCTION(BlueprintCallable, Category="Blackthorn")
+    static bool BakeFigure(const FString& Filename);
 #endif
 };

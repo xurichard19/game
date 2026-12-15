@@ -19,7 +19,9 @@ int index=(int)round(Finish.x);
 int id=index & 15;
 float3 p=Pos*.01;
 float ao=clamp(Finish.y,.20,1.);
-float3 dye=pow(max(.001,Paint.rgb),2.2);
+// The skeletal converter writes the linear MeshDescription colors to the
+// skin stream. Decoding them as packed static-mesh sRGB crushes the wool.
+float3 dye=max(.001,Paint.rgb);
 float large=noiseField.field(p*11.);
 float grain=noiseField.field(p*96.);
 float micro=noiseField.field(p*431.);

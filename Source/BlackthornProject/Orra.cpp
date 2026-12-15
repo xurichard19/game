@@ -1,4 +1,5 @@
 #include "Orra.h"
+#include "FigureMovement.h"
 #include "Explorer.h"
 #include "GroundsMode.h"
 #include "VaultedRoom.h"
@@ -7,6 +8,8 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Engine/World.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -193,6 +196,7 @@ void AGroundsMode::SetRoom(EOrraRoom Next)
     SkyLight->SetVisibility(Outside);
     if(Outside)
     {
+        CryptAssets.Reset();
         Haze->SetVolumetricFogDistance(26400.f);
         SetSky(CurrentSky);
         return;
@@ -203,13 +207,8 @@ void AGroundsMode::SetRoom(EOrraRoom Next)
         UE_LOG(LogTemp,Display,TEXT("KEEP_LOAD %.1f ms"),1000.*(FPlatformTime::Seconds()-Began));
         return;
     }
-    Interior=GetWorld()->SpawnActor<AActor>();
-    auto* Root=NewObject<USceneComponent>(Interior);
-    Root->SetMobility(EComponentMobility::Static);
-    Interior->SetRootComponent(Root);
     const FVector Base=Orra::Origin(Next);
-    Root->SetWorldLocation(Base*Survey::WorldScale);
-    Root->RegisterComponent();
+    Interior=SpawnStaticGroup(Base);
 
     auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Orra.M_Orra"));
     ChurchMaterial=UMaterialInstanceDynamic::Create(Material,Interior);
@@ -218,14 +217,23 @@ void AGroundsMode::SetRoom(EOrraRoom Next)
     FChurch Church(Interior);
     if(Tomb) Church.Tomb();
     else Church.Nave();
-    Church.Kit.Prepare();
     Church.Kit.Submit(Interior,ChurchMaterial);
+    if(Tomb) UFigureMovement::InCrypt(Interior);
 #if WITH_EDITOR
     // A freshly imported material may still be compiling on first use.
     // Keep the door closed until the stone and glass shaders are ready.
     if(!Material->IsComplete()) Material->EnsureIsComplete();
 #endif
     LightChurch();
+    // Each pose asset owns its skeletal mesh. Use the walk through the nave
+    // to load both bodies, without bringing them into the outdoor world.
+    if(!Tomb && !CryptAssets && FApp::CanEverRender())
+    {
+        CryptAssets=UAssetManager::GetStreamableManager().RequestAsyncLoad({
+            FSoftObjectPath(TEXT("/Game/Figures/ValeBenediction_Steps.ValeBenediction_Steps")),
+            FSoftObjectPath(TEXT("/Game/Figures/ValeLament_Steps.ValeLament_Steps"))
+        });
+    }
     UE_LOG(LogTemp,Display,TEXT("ORRA_LOAD %s %.1f ms"),Tomb?TEXT("tomb"):TEXT("nave"),
            1000.*(FPlatformTime::Seconds()-Began));
 }

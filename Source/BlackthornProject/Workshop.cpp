@@ -1,34 +1,38 @@
 #include "Workshop.h"
+#include "FigureMovement.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/Actor.h"
+#include "Engine/AssetManager.h"
+#include "Engine/StreamableManager.h"
 
-UStaticMesh* Masonry::FWorkshop::Resolve(FName Key)
+namespace
 {
-    if(const auto* Found=Loaded.Find(Key)) return Found->Get();
-    const FString Name=Key.ToString();
-    const FString Path=FString::Printf(TEXT("/Game/Workshop/%s.%s"),*Name,*Name);
-    auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
-    Loaded.Emplace(Key,TStrongObjectPtr<UStaticMesh>(Mesh));
-    return Mesh;
+    FString ModelPath(const FString& Name)
+    {
+        return FString::Printf(TEXT("/Game/Workshop/%s.%s"),*Name,*Name);
+    }
 }
 
 void Masonry::FWorkshop::Prepare()
 {
-    // Let Unreal finish mesh compilation while the valley and plants are
-    // generated. Don't read render data or material slots until Submit.
-    Loaded.Reserve(Models.Num());
-    for(const auto& Group:Models) Resolve(Group.Key);
+    // Resolve the packages together so static mesh compilation can overlap
+    // terrain and planting. Delaying the request until Submit stalls on each mesh.
+    TArray<FSoftObjectPath> Paths;
+    Paths.Reserve(Models.Num());
+    for(const auto& Group:Models) Paths.Emplace(ModelPath(Group.Key.ToString()));
+    TownAssets=UAssetManager::GetStreamableManager().RequestSyncLoad(MoveTemp(Paths));
 }
 
 void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMaterial)
 {
+    if(!Cast.IsEmpty()) UFigureMovement::OnWynd(Owner,Cast);
     int Count=0,Missing=0;
     for(auto& Group:Models)
     {
         const FString Name=Group.Key.ToString();
-        auto* Mesh=Resolve(Group.Key);
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*ModelPath(Name));
         if(!Mesh)
         {
             UE_LOG(LogTemp,Error,TEXT("BLACKTHORN_MISSING %s"),*Name);
@@ -47,68 +51,65 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
             if(Mesh->GetMaterial(Slot)==StoneMaterial->Parent)
                 Parts->SetMaterial(Slot,StoneMaterial);
         const auto* Surface=Mesh->GetMaterial(0);
-        if(Surface && Surface->GetFName()==TEXT("M_Figures"))
-            Parts->SetCullDistances(3600,4400);
-        const bool Stores=Surface && Surface->GetFName()==TEXT("M_Stores");
-        if(Stores) Parts->InstancingRandomSeed=97513;
-        if(Surface && (Stores || Surface->GetFName()==TEXT("M_Bothy") || Surface->GetFName()==TEXT("M_Armory")))
-            Parts->SetCullDistances(1100,1500);
-        if(Name.StartsWith(TEXT("Pine")) || Name==TEXT("ValeFaceDyeLine") || Name==TEXT("ValeFaceHouseLine"))
+        const FName Material=Surface ? Surface->GetFName() : NAME_None;
+        const auto Is=[&Name](std::initializer_list<const TCHAR*> Names)
         {
-            // Keep the shadows of trunks and pinned lines cached. Only
-            // needle sprays and loose cloth move near the camera.
+            for(const TCHAR* Candidate:Names) if(Name==Candidate) return true;
+            return false;
+        };
+        const bool Pine=Name.StartsWith(TEXT("Pine"));
+        const bool Fern=Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge"));
+        const bool Rock=Name.StartsWith(TEXT("MossRock"));
+        const bool Gutter=Name.StartsWith(TEXT("ValeGutter"));
+        const bool Tuft=Is({TEXT("WyndTuft"),TEXT("WyndLeaves")});
+        const bool Underwood=Is({TEXT("ValeBent"),TEXT("ValeBracken"),TEXT("ValeHeather"),
+            TEXT("ValeRoots"),TEXT("ValeDuff"),TEXT("ValeSward"),TEXT("ValeBogMyrtle")});
+        const bool Small=Gutter || Tuft || Underwood || Name==TEXT("ValeGravel");
+
+        // Simplify repeated geometry earlier without moving the outer draw limits.
+        if(Pine || Fern || Rock || Underwood) Parts->SetLODDistanceScale(.55f);
+        else if(Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeCrag")) ||
+                Name.StartsWith(TEXT("ValeWall")) || Name==TEXT("ValeTurret"))
+            Parts->SetLODDistanceScale(.65f);
+
+        if(Material==TEXT("M_Stores")) Parts->InstancingRandomSeed=97513;
+        if(Pine || Is({TEXT("ValeFaceDyeLine"),TEXT("ValeFaceHouseLine")}))
+        {
+            // Keep shadows cached while the nearest needles and loose cloth move.
             Parts->SetWorldPositionOffsetDisableDistance(7500);
             Parts->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Rigid;
         }
-        if(Name.StartsWith(TEXT("Vale")) || Name==TEXT("Supper") || Name.StartsWith(TEXT("Inn")) || Name==TEXT("MoonInn"))
+        if(Name.StartsWith(TEXT("Vale")) || Name.StartsWith(TEXT("Inn")) || Is({TEXT("Supper"),TEXT("MoonInn")}))
             Parts->SetCastContactShadow(false);
-        // Subpixel foliage in distant cascades adds unstable speckles to
-        // the high streets. Keep the larger, readable shadows on the ground.
-        const bool Gutter=Name.StartsWith(TEXT("ValeGutter"));
-        const bool Underwood=Name==TEXT("ValeBent") || Name==TEXT("ValeBracken") || Name==TEXT("ValeHeather") ||
-                             Name==TEXT("ValeRoots") || Name==TEXT("ValeDuff") ||
-                             Name==TEXT("ValeSward") || Name==TEXT("ValeBogMyrtle");
-        if(Gutter || Underwood || Name==TEXT("WyndTuft") || Name==TEXT("WyndLeaves") || Name==TEXT("ValeGravel"))
-        {
-            Parts->SetCastShadow(false);
-            Parts->SetAffectDistanceFieldLighting(false);
-        }
-        // Keep close fronds, omit the mass of small cards from the
-        // distance field used for indirect lighting in the forest.
-        if(Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge")))
-            Parts->SetAffectDistanceFieldLighting(false);
-        if(Underwood)
-            Parts->SetCullDistances(4400,6400);
-        else if(Name.StartsWith(TEXT("ValeFace")))
-            Parts->SetCullDistances(8100,10800);
-        else if(Name.StartsWith(TEXT("ValePave")))
-            Parts->SetCullDistances(10100,13900);
-        else if(Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge")))
-            Parts->SetCullDistances(6500,9800);
-        else if(Name==TEXT("ValeCart") || Name==TEXT("ValeStall") || Name==TEXT("ValeWell") ||
-                Name==TEXT("ValeSkiff") || Name==TEXT("ValeLanding") || Name==TEXT("ValeDavit"))
+        if(Small) Parts->SetCastShadow(false);
+        if(Small || Fern) Parts->SetAffectDistanceFieldLighting(false);
+
+        if(Underwood) Parts->SetCullDistances(4400,6400);
+        else if(Fern) Parts->SetCullDistances(6500,9800);
+        else if(Rock) Parts->SetCullDistances(26000,42500);
+        else if(Tuft) Parts->SetCullDistances(3300,5200);
+        else if(Gutter || Is({TEXT("ValeShingle"),TEXT("ValeGravel")})) Parts->SetCullDistances(2700,4500);
+        else if(Name.StartsWith(TEXT("ValeFace"))) Parts->SetCullDistances(8100,10800);
+        else if(Name.StartsWith(TEXT("ValePave"))) Parts->SetCullDistances(10100,13900);
+        else if(Name==TEXT("ValeRush")) Parts->SetCullDistances(6900,11100);
+        else if(Is({TEXT("ValeCart"),TEXT("ValeStall"),TEXT("ValeWell"),TEXT("ValeSkiff"),TEXT("ValeLanding"),TEXT("ValeDavit")}))
             Parts->SetCullDistances(16700,22000);
-        else if(Name==TEXT("ValeWoodpile") || Name==TEXT("ValeCooper") || Name==TEXT("ValeTrough"))
+        else if(Is({TEXT("ValeWoodpile"),TEXT("ValeCooper"),TEXT("ValeTrough")}))
             Parts->SetCullDistances(8200,11800);
-        else if(Name==TEXT("ValeDrift") || Name==TEXT("ValeSnag") || Name==TEXT("ValeNurseLog"))
+        else if(Is({TEXT("ValeDrift"),TEXT("ValeSnag"),TEXT("ValeNurseLog")}))
             Parts->SetCullDistances(9600,14800);
-        else if(Name==TEXT("ValeRush"))
-            Parts->SetCullDistances(6900,11100);
-        else if(Gutter || Name==TEXT("ValeShingle") || Name==TEXT("ValeGravel"))
-            Parts->SetCullDistances(2700,4500);
-        else if(Name.StartsWith(TEXT("MossRock")))
-            Parts->SetCullDistances(26000,42500);
-        else if(Name==TEXT("WyndTuft") || Name==TEXT("WyndLeaves"))
-            Parts->SetCullDistances(3300,5200);
-        else if(Name==TEXT("WyndIvy") || Name==TEXT("WyndUrn") || Name==TEXT("Supper") ||
-                Name==TEXT("InnGarden") || Name==TEXT("InnStores"))
+        else if(Is({TEXT("WyndIvy"),TEXT("WyndUrn"),TEXT("Supper"),TEXT("InnGarden"),TEXT("InnStores")}))
             Parts->SetCullDistances(8500,10900);
-        else if(Name==TEXT("WyndLantern") || Name==TEXT("WyndPost") || Name==TEXT("WyndRail"))
+        else if(Is({TEXT("WyndLantern"),TEXT("WyndPost"),TEXT("WyndRail")}))
             Parts->SetCullDistances(12000,16800);
+        else if(Material==TEXT("M_Figures")) Parts->SetCullDistances(3600,4400);
+        else if(Material==TEXT("M_Stores") || Material==TEXT("M_Bothy") || Material==TEXT("M_Armory"))
+            Parts->SetCullDistances(1100,1500);
         Parts->AddInstances(Group.Value,false,false,false);
         Parts->RegisterComponent();
         Count+=Group.Value.Num();
     }
+    TownAssets.Reset();
     UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_KIT %d types, %d instances, %d missing"),Models.Num(),Count,Missing);
 }
 
@@ -316,6 +317,13 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             Src.ScreenSize.Default=Home?(I==1?.098f:.036f):(I==1?.46f:.16f);
             if(Stores) Src.ScreenSize.Default=I==1?.063f:.022f;
             if(Figure) Src.ScreenSize.Default=I==1?.165f:.071f;
+            // Keep the pierced silhouettes and turned lips of the close
+            // fittings until they are actually small on screen.
+            if(FinishName==TEXT("M_Keep") && (Name.StartsWith(TEXT("ValeSeat")) ||
+               Name==TEXT("ValeStairSconce") || Name==TEXT("ValeFeastWheel") ||
+               Name==TEXT("ValeFeastBoard") || Name==TEXT("ValeFeastSupper") ||
+               Name==TEXT("ValeGaolWatch") || Name==TEXT("ValeGaolLamp")))
+                Src.ScreenSize.Default=I==1?.215f:.084f;
             if(Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValePave")))
                 Src.ReductionSettings.PercentTriangles=I==1?.32f:.085f;
         }

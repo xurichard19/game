@@ -106,6 +106,8 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         mat.set_editor_property("tangent_space_normal", tangent)
     if not unlit or name=="M_Glass":
         edit.set_base_material_usage(mat,ue.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    if name=="M_Figures":
+        edit.set_base_material_usage(mat,ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
     if name=="M_Inn":
         edit.set_base_material_usage(mat,ue.MaterialUsage.MATUSAGE_NANITE)
     if name == "M_Sky":
@@ -263,14 +265,15 @@ build("M_Moor", {"Exposure":ue.MaterialExpressionVertexColor, "Pos": ue.Material
        ("SurfaceRoughness", kind.CMOT_FLOAT1, mp.MP_ROUGHNESS)])
 
 # The workshop uses the original UVs on the scanned botanical assets.
-def source(label, filename, linear, folder="/Game/Scans"):
+def source(label, filename, linear, folder="/Game/Scans", refresh=False):
     path = folder + "/" + filename.stem
-    if not assets.does_asset_exist(path):
+    if not assets.does_asset_exist(path) or (refresh and filename.is_file()):
         task=ue.AssetImportTask()
         task.filename=str(filename)
         task.destination_path=folder
         task.automated=True
         task.save=False
+        task.replace_existing=refresh
         ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     tex=assets.load_asset(path)
     assert tex, path
@@ -311,8 +314,6 @@ interior={"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
                  "RockColor":obj,"RockNormal":obj,"Twill":obj,"LichenColor":obj,"LichenNormal":obj,
                  **{key:obj for key in scans if key.startswith(("Beam","Strata"))}}
 build("M_Orra",interior,finishes,tangent=True)
-build("M_Keep",interior,finishes,tangent=True,
-      code="#define BLACKTHORN_KEEP 1\n"+(ROOT/"M_Orra.hlsl").read_text()+"\n#undef BLACKTHORN_KEEP\n")
 wynd=FOREST.parent/"WyndSources"
 for suffix,key in (("diff","PlankColor"),("nor_dx","PlankNormal"),("arm","PlankARM")):
     source(key,wynd/("wood_planks_"+suffix+"_2k.jpg"),suffix!="diff")
@@ -323,10 +324,18 @@ build("M_Bothy", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVert
                   "RockColor":obj,"RockNormal":obj,"LimeColor":obj,"LimeNormal":obj,"Twill":obj,
                   **{key:obj for key in scans if key.startswith(("Beam","Rubble","Strata")) and key!="RubbleHeight"}},
       finishes,tangent=True)
-if not os.getenv("BLACKTHORN_MATERIALS") or {"M_Armory","M_Stores","M_Gauntlet"}.intersection(os.environ["BLACKTHORN_MATERIALS"].split(",")):
+selection=set(os.getenv("BLACKTHORN_MATERIALS","").split(","))-{""}
+if not selection or {"M_Armory","M_Stores","M_Gauntlet","M_Keep"}.intersection(selection):
     for tag,stem in (("Floor","smooth_concrete_floor"),("Patina","metal_plate_02")):
         for suffix,key in (("diff","Color"),("nor_dx","Normal"),("arm","ARM")):
             source(tag+key,wynd/(stem+"_"+suffix+"_2k.jpg"),suffix!="diff")
+if not selection or "M_Keep" in selection:
+    source("Contact",FOREST.parent/"Workshop"/"KeepContacts.png",True,"/Game/Surfaces",refresh=True)
+    build("M_Keep",{**interior,"Contact":obj,"Peel":obj,"Eye":ue.MaterialExpressionCameraVectorWS,
+                    "Batch":ue.MaterialExpressionPerInstanceRandom,
+                    "FloorColor":obj,"FloorNormal":obj,"FloorARM":obj,"PatinaColor":obj,
+                    "PatinaNormal":obj,"PatinaARM":obj},finishes,tangent=True)
+if not selection or {"M_Armory","M_Stores","M_Gauntlet"}.intersection(selection):
     for key in ("Color","NormalDX","Roughness"):
         source("Steel"+key,wynd/("Steel_"+key+".jpg"),key!="Color")
     surfaces={"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,

@@ -1,4 +1,5 @@
 #include "Masonry.h"
+#include "Async/ParallelFor.h"
 #include "Workshop.h"
 #include "Math/RotationMatrix.h"
 
@@ -38,8 +39,10 @@ namespace
                 Axis[I+Half]=2.*I+(I<0?-1.:1.)*.045*D*D;
             }
             Map.SetNumUninitialized(Size*Size);
-            for(int I=0;I<Size;++I)
-            for(int J=0;J<Size;++J) Map[I*Size+J]=Bed(Axis[I],Axis[J]);
+            ParallelFor(TEXT("ReliefSamples"),Size,8,[this](int I)
+            {
+                for(int J=0;J<Size;++J) Map[I*Size+J]=Bed(Axis[I],Axis[J]);
+            });
         }
         static int Cell(double P)
         {
@@ -158,6 +161,7 @@ namespace
             {
                 const int Cols=(Col<160 || Col>=660)?80:50;
                 const bool Solid=Rows==50 && Cols==50;
+                Earth.Reserve((Rows+1)*(Cols+1),2*Rows*Cols);
                 for(int I=Row;I<=Row+Rows;++I)
                 for(int J=Col;J<=Col+Cols;++J)
                 {

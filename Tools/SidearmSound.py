@@ -9,8 +9,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from WyndSources import ROOT, download
 
 RATE = 44100
-LENGTHS = {"WyndShotA": .51, "WyndShotB": .51, "WyndShotC": .51,
-           "WyndReload": 1.55, "WyndPickup": .45, "WyndImpact": .36}
+ACTION = {"WyndShotA": .86, "WyndShotB": .86, "WyndShotC": .86,
+          "WyndSwishA": .38, "WyndSwishB": .42, "WyndContact": .23}
+LENGTHS = {**ACTION, "WyndReload": 1.55, "WyndPickup": .45, "WyndImpact": .36}
 ARMOUR = {"WyndHarness": .32, "WyndClasp": .27}
 ARCHIVE = "sfx_breaking_and_falling.zip"
 FILES = {
@@ -26,11 +27,11 @@ def samples(seconds):
     return round(seconds * RATE)
 
 
-def mix(armour):
+def mix(lengths):
     import aud
     import numpy as np
     ROOT.mkdir(parents=True, exist_ok=True)
-    lengths = ARMOUR if armour else LENGTHS
+    armour = lengths is ARMOUR
     for name, digest in FILES.items():
         if armour and name != ARCHIVE:
             continue
@@ -38,7 +39,8 @@ def mix(armour):
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError(f"Unexpected source data in {path}")
     clips = (("metal_falling_05", "metal_hit_01", "metal_hit_06", "misc_04") if armour else
-             ("rock_hit_01", "rock_breaking_02", "hit_01", "wood_hit_03"))
+             ("rock_hit_01", "rock_breaking_02", "hit_01", "wood_hit_03", "metal_hit_01",
+              "metal_hit_04", "metal_hit_06", "metal_falling_03"))
     with ZipFile(ROOT / ARCHIVE) as pack:
         for name in clips:
             (ROOT / (name + ".ogg")).write_bytes(pack.read("bfh1_" + name + ".ogg"))
@@ -67,7 +69,7 @@ def mix(armour):
         bus[start:start + len(audio)] += normalized(audio) * gain
 
     def save(name, bus, peak):
-        # Keep the early reflections short. Long room tails belong to the level.
+        # Early reflections common to all the sounds, including dry accents.
         room = band(bus, 160, 3600)
         for delay, gain in ((.014, .092), (.029, -.066), (.053, .048), (.097, .031)):
             offset = samples(delay)
@@ -104,25 +106,72 @@ def mix(armour):
         save("WyndClasp", bus, .30)
         return
 
-    rng = np.random.default_rng(41109)
     snap = band(read("clipload1.wav"), 110, 11500)
     click = band(read("clipload2.wav"), 160, 9800)
-    pop = band(read("silencer.wav")[:samples(.24)], 110, 6700)
-    thud = band(read("wood_hit_03.ogg"), 70, 1400)
+    pop = band(read("silencer.wav")[:samples(.15)], 110, 5200)
+    thud = band(read("wood_hit_03.ogg"), 74, 1900)
     hit = band(read("hit_01.ogg"), 185, 8800)
-    for variant, pitch in zip("ABC", (1, .962, 1.039)):
-        bus = np.zeros(samples(.51))
+    tick = band(read("metal_hit_01.ogg"), 900, 10800)
+    tap = band(read("metal_hit_06.ogg"), 270, 6800)
+    strike = band(read("metal_hit_04.ogg"), 450, 7800)
+    clink = band(read("metal_falling_03.ogg"), 850, 8100)
+    rng = np.random.default_rng(41109)
+
+    def room_tail(bus, amount):
+        # Convolve with a diffuse room response. High frequencies decay fastest.
+        n = len(bus)
+        t = np.arange(n) / RATE
+        impulse = band(rng.standard_normal(n), 145, 1850) * np.exp(-t * 7.3)
+        impulse += band(rng.standard_normal(n), 1850, 6500) * np.exp(-t * 16)
+        impulse *= np.clip((t - .013) / .027, 0, 1)
+        wet = np.fft.irfft(np.fft.rfft(bus, 2*n) * np.fft.rfft(impulse, 2*n))[:n]
+        bus += amount * normalized(wet)
+
+    # Each take has a different transient, air pressure envelope and metallic return.
+    takes = (("A", 1.00, 23, strike, .047, snap[samples(.091):]),
+             ("B",  .89, 20, tap,    .074, click[samples(.096):]),
+             ("C", 1.10, 28, tick,   .032, click[samples(.055):]))
+    for letter, pitch, decay, attack, delay, return_sound in takes:
+        name = "WyndShot" + letter
+        bus = np.zeros(samples(lengths[name]))
         t = np.arange(len(bus)) / RATE
-        air = band(rng.standard_normal(len(t)), 230, 3350) * np.exp(-t * 17)
-        bass = np.sin(2 * np.pi * (92*t + 2.1 * (1 - np.exp(-t * 67)))) * np.exp(-t * 38)
-        layer(bus, pop, 0, .64, .76 * pitch)
-        layer(bus, bass, 0, .46, pitch)
-        layer(bus, thud, 0, .38, 1.23 / pitch)
-        layer(bus, hit, .001, .29, 1.08 * pitch)
-        layer(bus, air, .001, .30)
-        layer(bus, click[samples(.056):], rng.uniform(.009, .016), .38, .80 / pitch)
-        layer(bus, snap[samples(.080):], rng.uniform(.039, .049), .20, 1.08 * pitch)
-        save("WyndShot" + variant, bus, .88)
+        air = band(rng.standard_normal(len(t)), 540, 4900) * (1 - np.exp(-t * 85)) * np.exp(-t * decay)
+        crack = band(rng.standard_normal(len(t)), 780, 7400) * np.exp(-t * 118)
+        body = np.sin(2*np.pi * (82*t + 1.06 * (1 - np.exp(-t * 92)))) * np.exp(-t * 32)
+        layer(bus, body, 0, .38, pitch)
+        layer(bus, thud, .002, .23, 1.14 * pitch)
+        layer(bus, air, .003, .41 * pitch)
+        layer(bus, crack, 0, .27)
+        layer(bus, attack, 0, .18, .93 * pitch)
+        layer(bus, pop, .001, .53, .87 * pitch)
+        layer(bus, tick, .014 / pitch, .12, 1.12 / pitch)
+        layer(bus, return_sound, delay, .215, .83 / pitch)
+        room_tail(bus, .098)
+        save(name, bus, .83)
+
+    # Accelerate past the listener, with a short bright crest over a lower rush.
+    for name, speed, width in (("WyndSwishA", 1.12, .053), ("WyndSwishB", .78, .071)):
+        bus = np.zeros(samples(lengths[name]))
+        t = np.arange(len(bus)) / RATE
+        index = np.cumsum(speed * (1.04 - .48 * np.tanh((t - .171) / .038)))
+        for low, high, crest, spread, level in ((95, 510, .18, 1.28, .31),
+                                               (540, 1900, .171, 1, .35),
+                                               (1750, 7600, .159, .67, .22)):
+            source = band(rng.standard_normal(int(index[-1]) + 2), low, high)
+            sweep = np.interp(index, np.arange(len(source)), source)
+            envelope = np.exp(-((t - crest) / (width * spread))**2)
+            layer(bus, sweep * envelope, 0, level)
+        bus[:samples(.020)] *= np.linspace(0, 1, samples(.020))
+        room_tail(bus, .052)
+        save(name, bus, .56)
+
+    bus = np.zeros(samples(lengths["WyndContact"]))
+    layer(bus, tick, 0, .42, .92)
+    layer(bus, tap, .001, .35, 1.34)
+    layer(bus, clink, .011, .18, 1.16)
+    save("WyndContact", bus, .53)
+    if lengths is ACTION:
+        return
 
     # Align the three strongest accents to the first-person animation.
     foley = band(read("gunreload1.wav"), 105, 12000)
@@ -167,13 +216,14 @@ def import_sounds(ue, lengths):
         ue.log(f"WYND_SFX {sound.get_path_name()} {duration:.3f} s")
 
 
-def main(armour=False):
+def main(armour=False, action_only=False):
+    lengths = ARMOUR if armour else ACTION if action_only else LENGTHS
     try:
         import unreal
     except ImportError:
-        mix(armour)
+        mix(lengths)
     else:
-        import_sounds(unreal, ARMOUR if armour else LENGTHS)
+        import_sounds(unreal, lengths)
 
 
 if __name__ == "__main__":

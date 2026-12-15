@@ -30,11 +30,7 @@ namespace
 void AGroundsMode::BuildWorld()
 {
     using namespace Masonry;
-    auto* Estate=GetWorld()->SpawnActor<AActor>();
-    auto* Root=NewObject<USceneComponent>(Estate);
-    Root->SetMobility(EComponentMobility::Static);
-    Estate->SetRootComponent(Root);
-    Root->RegisterComponent();
+    auto* Estate=SpawnStaticGroup(FVector::ZeroVector);
     auto* Surface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Moor.M_Moor"));
     auto* Sky=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Sky.M_Sky"));
     auto* Rain=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Rain.M_Rain"));

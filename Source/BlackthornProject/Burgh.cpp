@@ -359,7 +359,7 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
         const auto Figure=[&](const TCHAR* Name,double Along,double Across,double Turn)
         {
             const V P=Street(Along,Across,.25*Along/FMath::Sqrt(170.)-.006);
-            Kit.Add(Name,P,(-D).Rotation().Yaw+Turn);
+            Kit.Cast.Emplace(Name,FTransform(FRotator(0.,(-D).Rotation().Yaw+Turn,0.),P));
             UE_LOG(LogTemp,Display,TEXT("WYND_CAST %s %s"),Name,*P.ToString());
         };
         // Stagger the larger wings. Keep the three upright humans level
