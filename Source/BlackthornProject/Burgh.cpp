@@ -1,5 +1,6 @@
 #include "Masonry.h"
 #include "Workshop.h"
+#include "Math/RotationMatrix.h"
 
 namespace Masonry
 {
@@ -87,6 +88,14 @@ namespace
         const V Load=Deck+Along*(End*.41)-Out*.28;
         Town.Kit.Add(TEXT("ValeCooper"),Load,Out.Rotation().Yaw+6.,V(.92));
         Town.Blockers.Block(Load,Out*.53,Along*.81,1.01,Stone);
+        // Fender eyes are bedded in the face of the transverse beam. The
+        // outboard posts stop a boat catching on the sharp plank ends.
+        for(double Side:{-1.,1.})
+            Town.Kit.Add(TEXT("ValeFaceMooring"),Deck+Along*(End*Side)+Out*(Reach*.5+.256)-Z*.211,
+                Out.Rotation().Yaw,V(.84,.78,Side>0.?.94:.81));
+        const V Creel=Load-Along*1.16+Out*.37-Z*.008;
+        Town.Kit.Add(TEXT("ValeFaceCreel"),Creel,Out.Rotation().Yaw-47.,V(.86));
+        Town.Blockers.Round(Creel,.27,.55,Stone,Wall,8);
         const V Ladder=Edge-Along*(End*.48)+Out*.505;
         const double Rise=Quay.Z-Edge.Z;
         for(double Sign:{-1.,1.})
@@ -145,6 +154,41 @@ namespace
             const V P=Face+Out*.718-Z*(.64+.762*I);
             Town.Trim.Block(P,Along*3.52,Width*(I%3==0?.128:.067),.147,Stone,32);
         }
+        // A ferry rope follows the two faces of the retaining wall. Turn
+        // the line round the end of the projecting lower courses, then
+        // pick it up on the narrower upper wall. All eyes sit off the run.
+        const double Length=(Top-Toe).Size2D();
+        V Prior=V::ZeroVector;
+        for(double D:{.02,1.76,3.63,5.64,6.29,7.59,9.14,Length-.31})
+        {
+            const V Tread=FMath::Lerp(Toe,Top,D/Length);
+            const V Seat=Tread-Out*(D<5.68?.784:1.268)+Z*.986;
+            const V Eye=Seat+Out*.284;
+            Town.Trim.Block(Seat-Z*.182,Out*.069,Along*.075,.364,Iron,34);
+            Town.Trim.Rod(Seat,Eye, .042,.032,Iron,34,8);
+            for(double Sign:{-1.,1.})
+                Town.Trim.Rod(Seat+Z*(Sign*.135),Seat+Out*.086+Z*(Sign*.135),.026,.018,Iron,34,7);
+            Town.Trim.Round(Eye-Z*.117,.068,.213,FColor(92,78,63),34,10);
+            if(!Prior.IsZero())
+            {
+                V From=Prior;
+                const double Sag=FMath::Min(.104,V::Dist2D(Prior,Eye)*.046);
+                for(int J=1;J<=9;++J)
+                {
+                    const double T=J/9.;
+                    const V To=FMath::Lerp(Prior,Eye,T)-Z*(Sag*4.*T*(1.-T));
+                    Town.Trim.Rod(From,To,.041,.041,FColor(188,159,114),Wood,8);
+                    From=To;
+                }
+            }
+            Prior=Eye;
+        }
+        Town.Kit.Add(TEXT("ValeFaceMooring"),Toe-Out*.777-Along*.464+Z*1.48,Out.Rotation().Yaw,V(.79));
+        for(double T:{.08,.27,.72,.88})
+        {
+            const V Joint=FMath::Lerp(A,Mouth,T)+Out*.281+Z*.912;
+            Town.Kit.Add(TEXT("WyndIvy"),Joint,Out.Rotation().Yaw,V(.57,.81,.98+.61*T));
+        }
         const V Point=Top+Out*1.17+Along*.32;
         Town.Kit.Add(TEXT("WyndPost"),Point,0.,V(1.2,1.2,1.13));
         Town.Kit.Add(TEXT("WyndLantern"),Point+Z*1.41,0.,V(1.33));
@@ -175,6 +219,14 @@ namespace
         }
         Town.Trim.Rod(Base-F*.94+Z*5.86,Base+F*.94+Z*8.47,.122,.116,Bark,Wood,7);
         Town.Trim.Rod(Base+F*.94+Z*5.86,Base-F*.94+Z*8.47,.113,.102,Bark,Wood,7);
+        // The sluice keeper's landing in ValeBridges.py runs down the -Y
+        // side of the mill. Fit out the two ends and keep the hatch clear.
+        const V Loft=Foot-F*5.-R*7.+Z*5.889;
+        Town.Kit.Add(TEXT("ValeCooper"),Loft+F*3.78-R*.784,(-R).Rotation().Yaw-6.,V(.92));
+        Town.Kit.Add(TEXT("ValeFaceCreel"),Loft+F*2.58-R*1.166,F.Rotation().Yaw+8.);
+        Town.Kit.Add(TEXT("ValeFaceHerring"),Loft-F*3.04-R*2.041-Z*.287,(-R).Rotation().Yaw,
+            V(1.,.82,1.18));
+        Town.Kit.Add(TEXT("WyndIvy"),Foot-F*1.67-R*7.164+Z*5.48,(-R).Rotation().Yaw,V(1.,1.27,1.394));
     }
 
     // Cellars turn with the uphill street. Low cheeks enclose the apron,
@@ -210,12 +262,182 @@ namespace
         Town.Kit.Slope(TEXT("ValeCragC"),V(-6.,-195.,57.),FRotator(-14.,178.,-11.),V(.98,.95,1.37));
         Town.Kit.Slope(TEXT("ValeCragA"),V(1.,-180.,59.),FRotator(-18.,204.,12.),V(1.31,1.32,1.89));
     }
+
+    struct FTenement
+    {
+        int32 Plot;
+        int Form;
+        V Scale;
+        bool Basin,Sign;
+    };
+
+    constexpr double Jetty[]={0.,.70,.36,0.,.56,.70,0.};
+
+    // String a few lines between facing first-floor beams, away from the
+    // principal views. Both end plates must have a wall to bear against.
+    void PulleyLines(FVale& Town,const TArray<FTenement>& Houses)
+    {
+        auto Anchor=[&](const FTenement& Home,double Offset)
+        {
+            const auto& Plot=Town.Plots[Home.Plot];
+            return Plot.Origin+Plot.Face*(Plot.HalfDepth+Jetty[Home.Form]+.083)
+                +(Z^Plot.Face)*(Offset*Home.Scale.Y)+Z*(6.594*Home.Scale.Z);
+        };
+        TArray<V> Lines;
+        for(int I=0;I<Houses.Num();++I)
+        {
+            const auto& A=Houses[I];
+            const auto& Wall=Town.Plots[A.Plot];
+            const V Start=Anchor(A,(I%2 || A.Form==3)?-1.61:1.61);
+            if(Start.Z>53. || Start.X< -208. || FMath::Abs(Start.Y)>238. ||
+               Survey::RiverDistance(Start.X,Start.Y)<32. ||
+               V::DistSquared2D(Start,V(-57.,-191.,0.))<2116.)continue;
+            for(int J=I+1;J<Houses.Num();++J)
+            {
+                const auto& B=Houses[J];
+                const auto& Opposite=Town.Plots[B.Plot];
+                if(V::DistSquared2D(Wall.Origin,Opposite.Origin)>592. ||
+                   (Wall.Face|Opposite.Face)>-.96)continue;
+                // Stay between two uprights and below the eaves. The tall
+                // lodging's enclosed stair turret occupies its right bay.
+                const double Offset=FMath::Clamp((Start-Opposite.Origin)|(Z^Opposite.Face),
+                    -2.75,B.Form==3?-.92:2.75);
+                const V End=Anchor(B,Offset);
+                const V Span=End-Start,Across=Span.GetSafeNormal2D(),Centre=(Start+End)*.5;
+                if((Across|Wall.Face)<.949 || (Across|Opposite.Face)>-.949 ||
+                   Span.SizeSquared2D()<49. || Span.SizeSquared2D()>164. ||
+                   FMath::Abs(Span.Z)>.99 || Survey::RoadDistance(Centre.X,Centre.Y)>-.48)continue;
+                if(Lines.ContainsByPredicate([&](V P){return V::DistSquared2D(P,Centre)<1225.;}))continue;
+                bool Clear=true;
+                for(double T:{.1,.3,.5,.7,.9})
+                {
+                    const V P=Start+Span*T;
+                    if(P.Z-Understory::FloorAt(P.X,P.Y)<4.81)Clear=false;
+                }
+                if(!Clear)continue;
+                const Survey::FTownPlot Crossing{Centre,Across,.52,Span.Size2D()*.5};
+                for(const auto& Other:Town.Plots)
+                    if(&Other!=&Wall && &Other!=&Opposite && Overlaps(Crossing,Other))Clear=false;
+                if(!Clear)continue;
+                Town.Kit.Slope(TEXT("ValeFacePulleyLine"),Centre,FRotationMatrix::MakeFromYZ(Span,Z).Rotator(),
+                    V(1.,Span.Size()*.1,Lines.Num()%2?.82:1.04));
+                Lines.Add(Centre);
+                break;
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("VALE_PULLEYS %d suspended crossings"),Lines.Num());
+    }
+
+    // Use the original sill, jetty and storey heights from ValeHouses.py.
+    // Wait for all plots so that a later neighbour cannot bury a hood or
+    // drying spar in a party wall. Keep this stream independent of planning.
+    void FitCloses(FVale& Town,const TArray<FTenement>& Houses)
+    {
+        FRandomStream Tenant(83077);
+        TArray<V> Counters,Nets,Cloths;
+        auto Spaced=[](const TArray<V>& Points,V P,double Radius)
+        {
+            return !Points.ContainsByPredicate([&](V Q){return V::DistSquared2D(P,Q)<Radius*Radius;});
+        };
+        for(const auto& House:Houses)
+        {
+            const auto& Plot=Town.Plots[House.Plot];
+            const V F=Plot.Face,R=Z^F,P=Plot.Origin+F*Plot.HalfDepth;
+            const V Scale=House.Scale;
+            const int Form=House.Form;
+            const double Yaw=F.Rotation().Yaw;
+            const bool Wharf=P.Z<17. && Survey::RiverDistance(P.X,P.Y)<23.;
+            const bool Close=P.Y>98. && P.Y<214. && P.X> -144. && P.X< -26.;
+            const bool Trade=Wharf || Close || (P.Z<52. && Tenant.FRand()<.3f);
+            auto Exposed=[&](V Root,V Face,double Depth,double Half)
+            {
+                const Survey::FTownPlot Bay{Root+Face*(Depth*.5),Face,Half,Depth*.5};
+                for(const auto& Other:Town.Plots)
+                    if(&Other!=&Plot && Overlaps(Bay,Other))return false;
+                return true;
+            };
+            // Shop boards occupy the existing flagged entrance apron. Leave
+            // both door jambs and the downspout clear, even on narrow plots.
+            if(Trade && Scale.Z>.75)
+            {
+                // Offset the two stone counters half a board to clear the
+                // built-in billet store on A and the rain butt on C.
+                constexpr double Windows[]={-2.583,-3.128,-.224,-2.12,-2.672,-3.128};
+                const V Bay=P+R*(Windows[Form]*Scale.Y);
+                const bool Shop=(Form==0 && !House.Basin) || Form==1 || Form==2;
+                if(Shop && !House.Sign && Spaced(Counters,Bay,28.) && Exposed(Bay,F,1.5,1.31*Scale.Y))
+                {
+                    Town.Kit.Add(TEXT("ValeFaceShambles"),Bay,Yaw,Scale);
+                    Town.Blockers.Block(Bay+F*.637-Z*.018,F*.362,R*(1.13*Scale.Y),.823*Scale.Z,Stone);
+                    Counters.Add(Bay);
+                }
+                else if(Form==4)
+                {
+                    // The drying board is part of the original shop front.
+                    const V Shelf=Bay+F*.533+Z*(.775*Scale.Z);
+                    Town.Kit.Add(TEXT("ValeFaceRiddles"),Shelf+R*.36,Yaw-4.,V(.68));
+                    Town.Kit.Add(TEXT("ValeFaceCreel"),Shelf-R*.603,Yaw+28.,V(.61));
+                }
+                else if(Form==0 && Tenant.FRand()<.62f)
+                    Town.Kit.Add(TEXT("ValeFaceBillets"),P-R*(.782*Scale.Y)+F*.431+Z*(1.06*Scale.Z),
+                        Yaw,V(.69,.74*Scale.Y,.69));
+                if(!House.Sign && (Form==3 || Form==4 || Form==5) &&
+                   Spaced(Cloths,Bay,24.) && Exposed(Bay,F,1.84,1.66*Scale.Y))
+                {
+                    // Project the eave into the air above the kerb, well
+                    // clear of even the lowest sloping stone thresholds.
+                    const V Base=Bay+Z*(3.39*Scale.Z-2.851);
+                    Town.Kit.Add(TEXT("ValeFaceCanopy"),Base,Yaw,V(.91,.89*Scale.Y,.88));
+                    if(Form==3 && !House.Basin)
+                        Town.Kit.Add(TEXT("ValeFaceFlax"),Base+Z*2.27,Yaw,V(.89,.84*Scale.Y,.91));
+                    Cloths.Add(Bay);
+                }
+            }
+
+            // The side lights are on a common nine-metre return, unscaled
+            // along the gable. Some upper hoods survive on the weather side.
+            for(double Sign:{-1.,1.})
+            {
+                const V Out=R*Sign,Along=Z^Out;
+                const V WallCentre=Plot.Origin+Out*(4.99*Scale.Y);
+                const double Turn=Out.Rotation().Yaw;
+                const bool WaterEnd=Wharf && FMath::Abs(Out.X)>.73;
+                const bool Hillside=WallCentre.X> -14. && WallCentre.X<34. &&
+                    WallCentre.Y> -214. && WallCentre.Y< -140.;
+                if(!WaterEnd && !Hillside && Tenant.FRand()>(Close?.84f:.38f))continue;
+                const bool LowSide=Tenant.FRand()<.5f;
+                for(int I=0;I<2;++I)
+                {
+                    const V Bay=WallCentre+Along*(I?2.51:-2.22);
+                    if(!Exposed(Bay,Out,.87,.88))continue;
+                    const V Test=Bay+Out*.82;
+                    const double GroundLevel=Understory::FloorAt(Test.X,Test.Y);
+                    const int Level=Hillside && I ? 2 : int(LowSide!=bool(I));
+                    const double Sill=(.83+(Level?3.64+(Level-1)*3.07:0.))*Scale.Z;
+                    if(Bay.Z+Sill-GroundLevel>.64 && (WaterEnd || Hillside || I==0 || Tenant.FRand()<.44))
+                        Town.Kit.Add(TEXT("ValeFaceReturn"),Bay+Z*Sill,Turn,V(1.,1.,Scale.Z));
+                }
+                if(WaterEnd && Out.X<0. && Spaced(Nets,WallCentre,21.) &&
+                   Exposed(WallCentre,Out,.86,1.81))
+                {
+                    // The brackets straddle the flue. The lifted footrope
+                    // clears even the widest part of the chimney breast.
+                    const V Peg=WallCentre+Along*.157+Z*(3.09*Scale.Z);
+                    Town.Kit.Add(TEXT("ValeFaceHerring"),Peg,Turn,V(.98,.764,.93*Scale.Z));
+                    Nets.Add(WallCentre);
+                }
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("VALE_CLOSES %d counters, %d awnings, %d net racks on gables"),
+            Counters.Num(),Cloths.Num(),Nets.Num());
+    }
 }
 
 void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
 {
     FRandomStream Build(51173),Joinery(27563),Roofs(56893);
     TArray<TPair<V,int>> Fronts;
+    TArray<FTenement> Tenements;
     const FName Family[]={TEXT("ValeHouseA"),TEXT("ValeHouseB"),TEXT("ValeHouseC"),TEXT("ValeHouseD"),
                           TEXT("ValeHouseE"),TEXT("ValeHouseF"),TEXT("ValeHouseG")};
     const FName Detail[]={TEXT("ValeFaceA"),TEXT("ValeFaceB"),TEXT("ValeFaceC"),TEXT("ValeFaceD"),
@@ -328,7 +550,6 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
         }
         // Attach signs to the projecting upper floor. A rain trough sits under
         // the opposite window, clear of the door and the built-in wood store.
-        constexpr double Jetty[]={0.,.70,.36,0.,.56};
         const bool Cooper=Fronts.Num()==1;
         const bool Tradesman=P.Z<55. && Height>.84 && (Joinery.FRand()<.195 || Cooper);
         if(Tradesman)
@@ -340,12 +561,14 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
                 Kit.Add(TEXT("ValeShingle"),P+Face*Jetty[Style]-R*(1.65*Scale.Y)+Z*(4.16*Height),
                     Yaw.Yaw,V(Size));
         }
-        if(Height>.78 && Joinery.FRand()<.16)
+        const bool Basin=Height>.78 && Joinery.FRand()<.16;
+        if(Basin)
         {
             const V Step=P+R*((Style==0 || Style==3 ? -2.89:3.57)*Scale.Y)+Face*.635;
             Kit.Add(TEXT("ValeTrough"),Step-Z*.028,Yaw.Yaw,V(.91,Scale.Y,.94));
             Blockers.Block(Step-Z*.1,Face*.275,R*(.68*Scale.Y),.64,Stone);
         }
+        if(!Home && !Croft)Tenements.Add({Plots.Num()-1,Model,Scale,Basin,Tradesman && !Cooper});
     };
 
     // The first two bays frame the distant keep. An inhabited gallery crosses
@@ -519,6 +742,24 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
                 Tie.Z=Bed-.35;
                 Kit.Add(TEXT("ValeMooring"),Tie,F.Rotation().Yaw,V(1.12,1.12,Reach));
             }
+            // Hang one length of repaired net outside each working quay.
+            // Fasten the ends to a single pitched wall run above the boats.
+            if((Side>0. && I==1) || (Side<0. && I==5))
+            {
+                const V Spar=FMath::Lerp(A,B,Side>0.?.78:.29)+F*.227+Z*.673;
+                const V Along=Z^F;
+                const double Rise=((B.Z-A.Z)/(B-A).Size2D())*Side;
+                Kit.Slope(TEXT("ValeFaceHerring"),Spar,
+                    FRotationMatrix::MakeFromXY(F,Along+Z*Rise).Rotator(),V(1.,.926,.912));
+            }
+            // A smaller spare fender dries on the path side beside the casks.
+            if(I==1 && Side>0.)
+            {
+                const V Hitch=FMath::Lerp(A,B,.605)-F*.231+Z*.762;
+                Kit.Add(TEXT("ValeFaceMooring"),Hitch,(-F).Rotation().Yaw,V(.72,.66,.49));
+                Kit.Slope(TEXT("WyndLeaves"),FMath::Lerp(A,B,.651)-F*.69+Z*.008,
+                    (B-A).Rotation(),V(.78,.72,.67));
+            }
             // Offset spurs and tide-worn stones interrupt the retaining wall.
             // The water pass reads the rocks to draw their downstream wakes.
             const V Spur=FMath::Lerp(A,B,Side>0.?.08:.92);
@@ -593,6 +834,8 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
                 Croft?Build.FRandRange(.54,.67):Build.FRandRange(.76,1.1),Croft?4:Build.RandRange(0,4));
         }
     }
+    FitCloses(*this,Tenements);
+    PulleyLines(*this,Tenements);
     UE_LOG(LogTemp,Display,TEXT("VALE_PLOTS %d"),Plots.Num());
 }
 }

@@ -203,11 +203,11 @@ namespace
         Batch Ripples;
         constexpr int W=60,Rows=1600;
         constexpr double Step=1200./Rows;
-        Ripples.Pos.Reserve((Rows+1)*(W+1));
+        Ripples.Reserve((Rows+1)*(W+1),2*Rows*W);
         for(int I=0;I<=Rows;++I)
         {
             const double N=-600.+Step*I;
-            const double Width=Survey::Radius(N)+3., Centre=Survey::Channel(N);
+            const double Width=Survey::Radius(N)+3., Centre=Survey::Channel(N), Level=Survey::Water(N);
             const double Cover=Survey::Fade(2.,11.,FMath::Abs(N+178.))*.78+.22;
             for(int J=0;J<=W;++J)
             {
@@ -216,7 +216,7 @@ namespace
                 const double Open=1.-Survey::Fade(.45,.99,FMath::Abs(U));
                 // Keep bridge shade independent of depth. Red above 127
                 // belongs to droplets, so the river uses only the low half.
-                int Id=Ripples.Push(V(N,East,Survey::Water(N)+Ripple),Z,FColor(127*Cover,255*Open,0),22);
+                int Id=Ripples.Push(V(N,East,Level+Ripple),Z,FColor(127*Cover,255*Open,0),22);
                 if(I&&J) Ripples.Indices.Append({Id-W-2,Id-W-1,Id,Id-W-2,Id,Id-1});
             }
         }

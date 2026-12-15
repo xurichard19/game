@@ -55,17 +55,25 @@ void AWalker::UpdateRain(int32 Rain)
     }
     Shelter=FMath::FInterpTo(Shelter,bUnderCover?1.f:0.f,GetWorld()->GetDeltaSeconds(),10.f);
     const double T=GetWorld()->GetTimeSeconds();
-    const double Gust=FMath::Sin(T*.9)*33.;
+    const FVector Gust(FMath::Sin(T*.9)*33.,0.,0.);
+    const double Drift=Rain==2?174.:62., Fall=Rain==2?925.:645.;
+    const double Near=92.+211.*Shelter, Clear=181.+243.*Shelter;
+    constexpr double Far=821.;
     auto Wrap=[](double X,double Side){ return X-Side*FMath::FloorToDouble(X/Side+.5); };
     for (int I=0;I<Count;I++)
     {
-        const double Speed=(Rain==2?925.:645.)+I%137;
-        const FVector Velocity(Rain==2?174.:62.,-73.,-Speed);
-        const FVector Q=RainSeeds[I]+Velocity*T+FVector(Gust,0.,0.)-Eye;
+        const FVector Velocity(Drift,-73.,-(Fall+I%137));
+        const FVector Q=RainSeeds[I]+Velocity*T+Gust-Eye;
         const FVector P(Wrap(Q.X,1560.),Wrap(Q.Y,1560.),Wrap(Q.Z,1150.));
-        const double Distance=P.Size();
-        const double Fade=Survey::Fade(92.+211.*Shelter,181.+243.*Shelter,Distance)*(1.-Survey::Fade(518.,821.,Distance));
-        const FVector Width=(Velocity^P).GetSafeNormal()*(Fade*(.146+.022*(I%9)));
+        // Fully faded streaks already have zero width. Keep their original endpoints.
+        const double DistSq=P.SizeSquared();
+        FVector Width=FVector::ZeroVector;
+        if(DistSq>Near*Near && DistSq<Far*Far)
+        {
+            const double Distance=FMath::Sqrt(DistSq);
+            const double Fade=Survey::Fade(Near,Clear,Distance)*(1.-Survey::Fade(518.,Far,Distance));
+            Width=(Velocity^P).GetSafeNormal()*(Fade*(.146+.022*(I%9)));
+        }
         RainVertices[3*I]=P-Width;
         RainVertices[3*I+1]=P+Width;
         RainVertices[3*I+2]=P-Velocity*(.017+.0014*(I%8));

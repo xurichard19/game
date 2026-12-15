@@ -1,4 +1,5 @@
 #include "FigureMovement.h"
+#include "FigureFooting.h"
 #include "FigureSteps.h"
 #include "GroundsMode.h"
 #include "Explorer.h"
@@ -27,21 +28,7 @@ namespace
         return true;
     }
 
-    double Ease(double U)
-    {
-        U=FMath::Clamp(U,0.,1.);
-        return U*U*(3.-2.*U);
-    }
-
-    // Integrate a trapezoidal velocity curve so the stance foot travels
-    // the same distance as the body even while starting and stopping.
-    double DistanceAt(double T,double Duration,double Ramp)
-    {
-        T=FMath::Clamp(T,0.,Duration);
-        if(T<Ramp) return .5*T*T/Ramp;
-        if(T>Duration-Ramp) return Duration-Ramp-.5*FMath::Square(Duration-T)/Ramp;
-        return T-.5*Ramp;
-    }
+    constexpr int32 CryptPoses=12;
 }
 
 UFigureMovement::UFigureMovement()
@@ -50,13 +37,39 @@ UFigureMovement::UFigureMovement()
     PrimaryComponentTick.TickGroup=TG_PostUpdateWork;
 }
 
-void UFigureMovement::OnWynd(AActor* Owner,const TMap<FName,FTransform>& Origins)
+void UFigureMovement::OnWynd(AActor* Owner,const TMap<FName,FTransform>& Origins,
+                              const TMap<FName,TArray<FTransform>>& Models)
 {
     auto* Cast=NewObject<UFigureMovement>(Owner);
     Cast->Still=FParse::Param(FCommandLine::Get(),TEXT("ValeCastcheck"));
     for(FName Name:{FName("ValeBenediction"),FName("ValeLament"),FName("ValeKnight"),
                     FName("ValeSorcerer"),FName("ValeWatchman"),FName("ValeWatcher")})
         Cast->Add(Name,Origins.FindChecked(Name),0);
+    if(!Cast->Still)
+    {
+        FWyndSurface Ground;
+        const bool Review=FParse::Param(FCommandLine::Get(),TEXT("ValeCastReel"));
+        const bool StairStart=FParse::Param(FCommandLine::Get(),TEXT("WyndSteps"));
+        const bool Ready=Ground.Read(Models,Origins.FindChecked(TEXT("ValeKnight")).GetLocation());
+        int32 Lane=0;
+        for(int32 I=0;I<Cast->Paths.Num();++I)
+        {
+            FFigurePath& Path=Cast->Paths[I];
+            if(Path.Stone) continue;
+            auto Walk=MakeShared<FWyndWalk>();
+            const UFigureSteps& Clip=*Cast->Steps[I];
+            if(!Ready || !Walk->Plan(Clip,Ground,Path.Home.GetLocation(),Lane++))
+            {
+                UE_LOG(LogTemp,Error,TEXT("WYND_IK missing street or incompatible skeleton %s"),*Clip.GetName());
+                Cast->Grounded=false;
+                continue;
+            }
+            if(Review) Cast->Grounded&=Walk->Inspect(Clip,Ground);
+            Path.Walk=Walk;
+            if(StairStart) Path.Time=Walk->Enter-2.5;
+            Cast->PoseAt(I,0.);
+        }
+    }
     Cast->RegisterComponent();
 }
 
@@ -69,17 +82,17 @@ void UFigureMovement::InCrypt(AActor* Owner)
     constexpr double Stations[]={5.35,10.12,15.05,19.74,25.9,32.66};
     constexpr double Offset[]={4.03,4.68,4.55,4.36,5.25,4.8};
     constexpr double Turn[]={39.,21.,44.,29.,-8.,36.};
-    constexpr int32 Poses[]={2,5,1,6,4,3,7,2,3,1,0,6};
     for(int32 I=0;I<6;++I)
     for(int32 Side=0;Side<2;++Side)
     {
         const double S=Side?1.:-1.;
         const int32 K=I*2+Side;
-        const bool Reaching=(I+Side)%2!=0;
         const FVector Point=Orra::Origin(EOrraRoom::Tomb)+
             FVector(Stations[I]+S*.156,S*Offset[I],.012);
         const FRotator Aim(0.,-S*(90.+Turn[I]+S*4.),0.);
-        Cast->Add(Reaching?TEXT("ValeLament"):TEXT("ValeBenediction"),FTransform(Aim,Point),Poses[K]);
+        // Carving zero belongs to High Wynd. Each bay owns a unique
+        // closed-eyed devotional pose and its own off-camera variation.
+        Cast->Add(TEXT("ValeBenediction"),FTransform(Aim,Point),1+K);
     }
     Cast->RegisterComponent();
     UE_LOG(LogTemp,Display,TEXT("CRYPT_CAST statues=%d"),Cast->Meshes.Num());
@@ -89,7 +102,7 @@ void UFigureMovement::Add(FName Model,const FTransform& Origin,int32 Pose)
 {
     const FString Key=Model.ToString()+TEXT("_Steps");
     auto* Data=LoadObject<UFigureSteps>(nullptr,*(TEXT("/Game/Figures/")+Key+TEXT(".")+Key));
-    if(!Data || !Data->Body || Data->Carvings<=Pose)
+    if(!Data || !Data->Body || Data->Carvings<=Pose+(Crypt?CryptPoses:0))
     {
         UE_LOG(LogTemp,Error,TEXT("BLACKTHORN_MISSING figure %s"),*Key);
         return;
@@ -128,6 +141,15 @@ void UFigureMovement::PoseAt(int32 Index,double WalkWeight)
         UE_LOG(LogTemp,Error,TEXT("FIGURE_JOINT_MISMATCH %s %d"),*Data.GetName(),Count);
         return;
     }
+    if(Path.Walk)
+    {
+        Path.Walk->Evaluate(Data,Path.Time,Out);
+        Mesh.SetWorldLocationAndRotation(Out[0].GetLocation(),Out[0].GetRotation());
+        Out[0]=FTransform::Identity;
+        Mesh.MarkRefreshTransformDirty();
+        Mesh.RefreshBoneTransforms();
+        return;
+    }
     auto Sample=[&](int32 First,int32 Frames,double At,int32 Bone)
     {
         const int32 A=FMath::FloorToInt(At);
@@ -137,14 +159,30 @@ void UFigureMovement::PoseAt(int32 Index,double WalkWeight)
         Result.Blend(X,Y,At-A);
         return Result;
     };
+    const int32 FirstPose=Data.IdleFrames+Data.WalkFrames;
     for(int32 I=0;I<Count;++I)
     {
-        const FTransform Stand=Path.Stone || Still?
-            Data.Samples[(Data.IdleFrames+Data.WalkFrames+Path.Pose)*Count+I]:
-            Sample(0,Data.IdleFrames,Path.Time*30.+Index*21.,I);
-        if(WalkWeight>0.)
+        const FTransform& Stand=Data.Samples[(FirstPose+Path.Pose)*Count+I];
+        if(!Path.Stone && !Still)
+            Out[I]=Sample(Data.IdleFrames,Data.WalkFrames,
+                          FMath::Fmod(Path.Time*30.,double(Data.WalkFrames)),I);
+        else if(Crypt)
+            Out[I].Blend(Stand,Data.Samples[(FirstPose+Path.Pose+CryptPoses)*Count+I],WalkWeight);
+        else if(WalkWeight>0.)
             Out[I].Blend(Stand,Sample(Data.IdleFrames,Data.WalkFrames,Path.Phase*Data.WalkFrames,I),WalkWeight);
         else Out[I]=Stand;
+    }
+    if(!Path.Stone && !Still)
+    {
+        // The root and every joint come from the same pair of samples.
+        // Apply the travel only once, to the component, so that the bounds
+        // travel too. This includes all the individual steps of a turn.
+        const FQuat Axis=DownWynd.Rotation().Quaternion();
+        const FVector Step=Out[0].GetTranslation();
+        FVector Where=Path.Home.GetLocation()*100.+Axis.RotateVector(Step);
+        Where.Z-=Step.X*.25/FMath::Sqrt(170.);
+        Mesh.SetWorldLocationAndRotation(Where,Axis*Out[0].GetRotation());
+        Out[0]=FTransform::Identity;
     }
     Mesh.MarkRefreshTransformDirty();
     Mesh.RefreshBoneTransforms();
@@ -165,7 +203,7 @@ void UFigureMovement::TickComponent(float Dt,ELevelTick Type,FActorComponentTick
         FFigurePath& P=Paths[I];
         const UFigureSteps& Clip=*Steps[I];
         UPoseableMeshComponent& Mesh=*Meshes[I];
-        double Heading=P.Home.Rotator().Yaw, Weight=0.;
+        double Weight=0.;
         if(P.Stone)
         {
             // Freeze the root, every joint, the gait clock and pose selection.
@@ -192,6 +230,7 @@ void UFigureMovement::TickComponent(float Dt,ELevelTick Type,FActorComponentTick
                 continue;
             }
             P.LastBones.Reset();
+            if(Crypt && P.Holds==0) continue;
             P.Hidden+=Delta;
             if(P.Hidden<.14) continue;
             ++P.Advances;
@@ -204,38 +243,38 @@ void UFigureMovement::TickComponent(float Dt,ELevelTick Type,FActorComponentTick
             const double Pos=T<Leg+2.?FMath::Min(T,Leg):FMath::Max(0.,2.*Leg+2.-T);
             P.Distance=.54*Pos;
             P.Phase=P.Distance/Clip.Stride;
-            P.Pose=(FMath::FloorToInt((P.Time+.25)/(Leg+2.))+P.StartPose)%Clip.Carvings;
-            Weight=.68*FMath::Sin(PI*Pos/Leg);
+            if(Crypt)
+            {
+                Weight=Pos/Leg;
+            }
+            else
+            {
+                P.Pose=(FMath::FloorToInt((P.Time+.25)/(Leg+2.))+P.StartPose)%FMath::Min(Clip.Carvings,8);
+                Weight=.68*FMath::Sin(PI*Pos/Leg);
+            }
+            FVector Where=P.Home.GetLocation()+P.Travel*P.Distance;
+            if(!Crypt) Where.Z-=P.Distance*.25/FMath::Sqrt(170.);
+            Mesh.SetWorldLocation(Where*100.);
         }
         else
         {
+            const FVector Previous=Mesh.GetComponentLocation();
             P.Time+=Delta;
-            const double Wait=1.55+(I-2)*.39;
-            if(P.Time>Wait)
-            {
-                const double Speed=30.*Clip.Stride/Clip.WalkFrames;
-                const double Run=I==2?2.87:I==3?2.14:I==4?2.49:1.97;
-                const double Ramp=.33, Turn=1.39, Pause=1.36;
-                const double Duration=Run/Speed+Ramp;
-                const double Half=Duration+Turn+Pause;
-                const int32 Leg=FMath::FloorToInt((P.Time-Wait)/Half);
-                const double T=FMath::Fmod(P.Time-Wait,Half);
-                const double D=Speed*DistanceAt(T,Duration,Ramp);
-                const double Pivot=Ease((T-Duration-.23)/Turn);
-                const double Pace=Ease(T/Ramp)*Ease((Duration-T)/Ramp);
-                Weight=Pace+.62*FMath::Sin(PI*Pivot);
-                P.Distance=(Leg%2)?Run-D:D;
-                Heading=DownWynd.Rotation().Yaw+(Leg%2?180.:0.)+180.*Pivot+
-                    FRotator::NormalizeAxis(P.Home.Rotator().Yaw-DownWynd.Rotation().Yaw)*(1.-Ease((P.Time-Wait)/.48));
-                P.Phase+=Delta*Speed/Clip.Stride*(Pace+.76*FMath::Sin(PI*Pivot));
-                if(Pace>.5) ++P.Advances;
-            }
+            PoseAt(I,0.);
+            if(FVector::DistSquared(Previous,Mesh.GetComponentLocation())>.01) ++P.Advances;
+            continue;
         }
-        FVector Where=P.Home.GetLocation()+P.Travel*P.Distance;
-        if(!Crypt) Where.Z-=P.Distance*.25/FMath::Sqrt(170.);
-        Mesh.SetWorldLocationAndRotation(Where*100.,FRotator(0.,Heading,0.));
         PoseAt(I,Weight);
     }
+}
+
+bool UFigureMovement::CheckStairs() const
+{
+    int32 Returned=0;
+    for(const auto& P:Paths)
+        if(P.Walk && P.Advances>320 && P.Time>P.Walk->Leave) ++Returned;
+    UE_LOG(LogTemp,Display,TEXT("WYND_STAIRS walkers=%d"),Returned);
+    return Grounded && Returned==4;
 }
 
 bool UFigureMovement::CheckReview() const
@@ -253,6 +292,6 @@ bool UFigureMovement::CheckReview() const
     UE_LOG(LogTemp,Display,TEXT("FIGURE_REVIEW crypt=%d total=%d held=%d advanced=%d walkers=%d"),
         int(Crypt),Paths.Num(),Held,Stepped,Walkers);
     return Crypt?(Paths.Num()==12 && Held>=10 && Stepped>=2):
-                 (Paths.Num()==6 && Held==2 && Stepped==2 && Walkers==4);
+                 (Grounded && Paths.Num()==6 && Held==2 && Stepped==2 && Walkers==4);
 }
 

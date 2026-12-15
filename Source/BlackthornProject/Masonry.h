@@ -10,9 +10,9 @@ namespace Masonry
 {
     using V = FVector;
     const V Z=V::UpVector, X=V::ForwardVector, Y=V::RightVector;
-    const FColor Stone(118,111,104), Trim(156,145,128), Slate(57,65,77), Iron(37,33,32),
-                 Bark(62,51,42), Glass(23,24,29), Flame(249,144,64), Pine(46,59,47);
-    enum EStyle { Wall, Carved, Roof, Ground, Wood, Organic, Flagstone };
+    const FColor Stone(118,111,104), Trim(156,145,128), Iron(37,33,32), Bark(62,51,42);
+    // UV codes are shared with the material.
+    enum EStyle { Wall=0, Ground=3, Wood=4 };
 
     // Geometry is authored in metres and submitted in a handful of mesh sections.
     struct Batch
@@ -144,6 +144,7 @@ namespace Masonry
         void Crossings();
         void Landmarks();
         void Houses(TArray<FWyndDoor>& Doors);
+        void Waysides(TArray<Survey::FTownPlot>& GroundPlans);
         void StreetLife();
     };
 }

@@ -1,12 +1,14 @@
 """Bind High Wynd's six reduced sculpts. Run in Blender after Cast.py."""
 from pathlib import Path
-from math import sin, cos, sqrt, pi, radians
-from mathutils import Vector as V, Matrix, Quaternion, Euler
+from math import sin, cos, pi, radians
+from mathutils import Vector as V, Quaternion, Euler
 import struct, sys
 import bpy as b
 import numpy as np
 sys.path.insert(0,str(Path(__file__).parent))
 import Cast
+import Footsteps
+import Devotions
 
 def ease(v, lo, hi):
     t=np.clip((v-lo)/(hi-lo),0,1)
@@ -21,8 +23,8 @@ class Puppet:
         self.mage=name=='ValeSorcerer'
         self.stone=name in ('ValeBenediction','ValeLament')
         self.reach=name=='ValeLament'
-        self.stride,self.steps = ((1.04,34) if self.knight else (.78,42) if self.bent else
-                                  (.93,38) if self.man else (.73,48) if self.mage else (.54,44))
+        self.stride,self.steps = ((1.19,34) if self.knight else (.93,38) if self.bent else
+                                  (1.115,36) if self.man else (.855,44) if self.mage else (.54,44))
         self.names=[]
         self.parents={}
         self.joints={}
@@ -49,6 +51,8 @@ class Puppet:
                 .648 if self.stone else .532 if self.knight else .568)
             ay=(-.352 if s<0 else .118) if self.reach else (-.105 if s<0 else 0) if self.stone else .056*s if self.knight else 0
             add('Foot'+suf,'Shin'+suf,s*(.165 if self.stone else .142),ay,.144 if self.stone else .125)
+            if self.knight or self.man:
+                add('Toe'+suf,'Foot'+suf,s*.142,ay-(.152 if self.knight else .160),.018)
             add('Hem'+suf,'Pelvis',s*.156,0,h-.106)
             if self.stone:
                 if self.reach:
@@ -75,7 +79,11 @@ class Puppet:
             add('Arm'+suf,'Chest',*shoulder)
             add('Elbow'+suf,'Arm'+suf,*elbow)
             add('Hand'+suf,'Elbow'+suf,*wrist)
+            if self.stone and not self.reach:
+                add('Drape'+suf,'Elbow'+suf,*V(elbow).lerp(V(wrist),.31))
+        if self.mage:add('Train','Pelvis',0,0,.73)
         self.offset={n:p-self.joints.get(self.parents[n],V()) for n,p in self.joints.items()}
+        if not self.stone:Footsteps.performance(self)
 
     def weights(self,ob,p):
         # Sculpted plates, trim and fingertips follow the same pivot. Use
@@ -100,11 +108,27 @@ class Puppet:
             low=1.-ease(z,.115,.196)
             sides('Thigh',high)
             sides('Shin',1-high-low)
-            sides('Foot',low)
+            if self.knight:
+                # The spatters are one mesh covering both legs, including
+                # the last few plates. Follow each shoe over the toe break.
+                flex=ease(-y+.056*np.sign(x)-.152,-.044,.048)
+                sides('Foot',low*(1-flex))
+                sides('Toe',low*flex)
+            else:
+                sides('Foot',low)
         def cloth(top,bottom):
             flex=ease(z,bottom,top)
-            sides('Hem',1-flex,ease(x,-.195,.195))
+            rear=ease(y,.015,.245) if self.mage else 0.
+            if self.mage:put('Train',rear*(1-flex))
+            sides('Hem',(1-flex)*(1-rear),ease(x,-.195,.195))
             put('Pelvis',flex)
+        def shoe():
+            toe=self.joints['Toe'+side].y
+            if n.startswith('Sabaton'):
+                amt=ease(toe-m[1],-.03,.045)
+            else:
+                amt=ease(toe-y,-.044,.048)
+            pair('Foot'+side,'Toe'+side,amt)
         def torso():
             low=1.-ease(z,self.hip+.054,self.hip+.207)
             high=ease(z,self.hip+.209,self.hip+.368)
@@ -113,13 +137,20 @@ class Puppet:
             put('Chest',high)
         if ob.parent and ob.parent.name.startswith('Gaze'):
             put('Head')
+        elif self.knight and ob.parent and ob.parent.name.startswith('Visored sallet'):
+            if ispart(('Laced camail','Padded lining','Linked mail')):
+                pair('Chest','Head',ease(z,1.566,1.65))
+            else:
+                put('Head')
         elif self.knight:
             if ispart(('Outsole','Stitched welt','Welt','Leather shoe','Sabaton','Instep','Boot neck','Ankle')):
-                put('Foot'+side)
+                shoe()
             elif ispart(('Greave','Backstrap')):
                 put('Shin'+side)
             elif ispart('Cuisses'):
                 put('Thigh'+side)
+            elif ispart('Fan |') and m[2]>.9:
+                pair('Arm'+side,'Elbow'+side,.58)
             elif ispart(('Poleyn','Fan |')):
                 pair('Thigh'+side,'Shin'+side,.53)
             elif ispart(('Joint padding','Greywater')):
@@ -136,7 +167,7 @@ class Puppet:
                 put('Elbow'+side)
             elif ispart(('Gauntlet','Gadling','Liner','Cuff','Finger')):
                 put('Hand'+side)
-            elif ispart('Tasset'):
+            elif ispart(('Tasset','Foot of tasset')):
                 pair('Pelvis','Thigh'+side,.66 if m[2]<.89 else .33)
             elif ispart(('Mail skirt','Linked mail')):
                 cloth(1.02,.79)
@@ -147,19 +178,19 @@ class Puppet:
                 sides('Hand',a*(z<.938))
                 sides('Elbow',a*(z>=.938)*(z<1.19))
                 sides('Arm',a*(z>=1.19))
-                sides('Foot',b*(z<.145))
+                flex=ease(-y+.056*np.sign(x),.119,.19)
+                sides('Foot',b*(z<.145)*(1-flex))
+                sides('Toe',b*(z<.145)*flex)
                 sides('Shin',b*(z>=.145)*(z<.534))
                 sides('Thigh',b*(z>=.534))
                 put('Chest',c)
                 put('Pelvis',~(a|b|c))
-            elif n=='Laced camail' or n=='Padded lining':
-                pair('Chest','Head',ease(z,1.566,1.65))
             elif m[2]>1.588:put('Head')
             elif m[2]<1.097:put('Pelvis')
             else:put('Chest')
         elif self.man:
             if n=='Hose':legs()
-            elif n in ('Boot','Sole','Boot ties'):put('Foot'+side)
+            elif n in ('Boot','Sole','Boot ties'):shoe()
             elif n in ('Kirtle','Worn hem'):
                 q=ease(z,.73,1.025)
                 bend=ease(z,1.104,1.413)
@@ -187,10 +218,16 @@ class Puppet:
             elif ispart(('Chain of','Cabochon','Hollow','Boss','Fluted star')):put('Pelvis')
             else:torso()
         elif n=='Foot':put('Foot'+side)
+        elif ispart('Mantle cascade') and not self.reach:
+            pair('Drape'+side,'Elbow'+side,ease(z,1.275,1.572))
         elif ispart(('Falling pleats','Draped overfold','Mantle cascade')):
             cloth(self.hip+.145,.182)
         elif n=='Gathered sleeve':
-            pair('Arm'+side,'Chest',ease(z,1.545 if self.reach else 1.753,1.736 if self.reach else 1.997))
+            cap=ease(z,1.545 if self.reach else 1.79,1.736 if self.reach else 2.014)
+            cuff=np.zeros_like(z) if self.reach else ease(-y,.122,.278)*(1.-ease(z,1.61,1.78))
+            put('Chest',cap)
+            put('Arm'+side,(1.-cap)*(1.-cuff))
+            put('Elbow'+side,(1.-cap)*cuff)
         elif n in ('Reaching fingers','Open palm','Wrist'):put('Hand'+side)
         elif n in ('Carved forearm','Elbow'):put('Elbow'+side)
         elif n=='Throat':pair('Chest','Head',ease(z,1.59 if self.reach else 1.87,1.725 if self.reach else 2.069))
@@ -203,6 +240,8 @@ class Puppet:
 
 
     def pose(self,t,walk=False,statue=-1):
+        if walk and not self.stone:
+            return Footsteps.cycle(self,t)
         tau=2*pi*t
         phase=cos(tau-.23)
         breath=sin(tau)
@@ -211,7 +250,9 @@ class Puppet:
         local={n:Quaternion() for n in self.names}
         def turn(n,x=0,y=0,z=0):
             local[n]=Euler(tuple(radians(d) for d in (x,y,z)),'XYZ').to_quaternion()
-        if statue>=0:
+        if self.stone and not self.reach and statue>0:
+            Devotions.carving(self,statue,local)
+        elif statue>=0:
             # Eight silhouettes: a quiet figure, blessing, bowed, warding,
             # listening, gathering, grief, and the outstretched left hand.
             nod,tilt,gaze,bow,right,left,spread=[
@@ -228,6 +269,8 @@ class Puppet:
                 turn('Hand'+end,-.16*el*f)
                 turn('Wing'+end,0,s*spread*.39,s*spread*.36)
         elif not walk:
+            if self.stone:
+                return [(relative[n],local[n]) for n in self.names]
             size=1. if self.mage else .65 if self.knight else .85
             relative['Chest'].z+=.009*size*breath
             relative['Chest'].y-=.004*size*breath
@@ -239,13 +282,12 @@ class Puppet:
                     turn('Arm'+end,.88*breath,-s*size*(.7+.67*breath))
                     turn('Elbow'+end,-(3.5 if self.mage and s<0 else .93)*cos(tau-.3))
                     turn('Hand'+end,1.2*sin(tau-.52),s*1.7*phase)
-                if self.stone:turn('Wing'+end,0,s*.52*breath)
         else:
             # A planted foot moves backward at exactly the translation speed.
             # During recovery a smooth change of support clears the toes.
             sway=sin(tau-.18)
             lift=.5-.5*cos(2*tau-.43)
-            h=.037 if self.knight else .033 if self.man else .017
+            h=.017
             relative['Pelvis']+=V((-.037*sway,.002*sin(2*tau),-.061+h*lift))
             turn('Pelvis',0,-2.2*sway,4.8*phase)
             turn('Spine',1.5+.55*sin(tau*2),3.3*sway,-5.7*phase)
@@ -263,52 +305,24 @@ class Puppet:
                 ankle=P['Foot'+end].copy()
                 ankle.y=step+.012*s
                 ankle.z+=.084*flying+max(.194*sin(radians(pitch)),-.081*sin(radians(pitch)))
-                # Two-link IK. Keep the knees anterior and allow the pelvis
-                # to rotate over a stationary sole without changing leg length.
                 hip=relative['Pelvis']+hips@relative['Thigh'+end]
-                up=relative['Shin'+end]
-                low=relative['Foot'+end]
-                axis=ankle-hip
-                length=min(axis.length,up.length+low.length-.0001)
-                axis.normalize()
-                pole=V((.055*s,-1,0))
-                pole=(pole-axis*pole.dot(axis)).normalized()
-                d=(up.length_squared-low.length_squared+length**2)/(2*length)
-                knee=hip+axis*d+pole*sqrt(max(0.,up.length_squared-d*d))
-                thigh=up.rotation_difference(knee-hip)
-                shin=low.rotation_difference(ankle-knee)
+                up,low=relative['Shin'+end],relative['Foot'+end]
+                thigh,shin=Footsteps.hinge(up,low,ankle-hip,V((.055*s,-1,0)))
                 local['Thigh'+end]=hips.inverted()@thigh
                 local['Shin'+end]=thigh.inverted()@shin
                 local['Foot'+end]=shin.inverted()@toe
-                # Carry the front of the hem on the advancing knee. The
-                # mantle and long train stay close to the paving.
                 hem='Hem'+end
-                if self.man or self.knight:
-                    weight=.98 if self.man else .35
-                    local[hem]=Quaternion().slerp(local['Thigh'+end],weight)
-                    if self.man:
-                        relative[hem].y-=.104*max(0.,-local['Thigh'+end].to_euler().x)
-                else:
-                    relative[hem]+=V((.012*s*sin(tau),step*.245,.065-h*lift+.022*flying))
-                    local[hem]=hips.inverted()@Euler((step*.26,0,.045*a)).to_quaternion()
-                if self.knight:
-                    turn('Arm'+end,15.*cos(u*pi*2-.17),-s*(3.+a*1.2),0)
-                    turn('Elbow'+end,-4.-3.4*sin(2*pi*u))
-                    turn('Hand'+end,2.8*sin(2*pi*u-.88))
-                elif self.mage:
-                    turn('Arm'+end,(3.5 if s<0 else 11)*cos(2*pi*u-.28),-s*1.8)
-                    turn('Elbow'+end,-3.*a)
-                    turn('Hand'+end,4.*a)
-                elif self.stone:
-                    turn('Wing'+end,0,s*2.6*sin(tau-.35),s*1.4*cos(tau))
-                    turn('Arm'+end,5*cos(2*pi*u),-2*s)
-                elif self.bent and s<0:turn('Elbow'+end,-2.2*a)
+                relative[hem]+=V((.012*s*sin(tau),step*.245,.065-h*lift+.022*flying))
+                local[hem]=hips.inverted()@Euler((step*.26,0,.045*a)).to_quaternion()
+                turn('Wing'+end,0,s*2.6*sin(tau-.35),s*1.4*cos(tau))
+                turn('Arm'+end,5*cos(2*pi*u),-2*s)
         return [(relative[n],local[n]) for n in self.names]
 
     def clips(self):
         idle=[self.pose(j/120) for j in range(120)]
         walk=[self.pose(j/self.steps,True) for j in range(self.steps)]
-        art=[self.pose(0,statue=j) for j in range(8 if self.stone else 1)]
+        count=8 if self.reach else 1+2*len(Devotions.BAYS) if self.stone else 1
+        art=[self.pose(0,statue=j) for j in range(count)]
         return idle,walk,art
 
 # Mirror the sculpt to Unreal (+X forward, +Y anatomical right).
@@ -382,16 +396,18 @@ def main():
         actor=Puppet(name)
         weights,meshes=parts(actor,col,root,save)
         clips=actor.clips()
-        export(actor,weights,clips)
-        print('BOUND',name,len(actor.names),[len(c) for c in clips],flush=True)
-        if save:armature(actor,col,root,weights,meshes,clips)
+        route=None if actor.stone else Footsteps.street(actor)
+        runtime=(clips[0],route or clips[1],clips[2])
+        export(actor,weights,runtime)
+        print('BOUND',name,len(actor.names),[len(c) for c in runtime],flush=True)
+        if save:armature(actor,col,root,weights,meshes,clips,route)
     if save:
         sc.frame_set(1)
         b.context.preferences.filepaths.save_version=0
         b.ops.wm.save_as_mainfile(filepath=str(Cast.FOLDER/'HighWynd-Rigged.blend'),compress=True)
 
 
-def armature(actor,col,root,weights,meshes,clips):
+def armature(actor,col,root,weights,meshes,clips,route):
     ctx=b.context
     label=actor.name.removeprefix('Vale')
     data=b.data.armatures.new(label+' | skeleton')
@@ -415,7 +431,8 @@ def armature(actor,col,root,weights,meshes,clips):
             k.tail=actor.joints[tip+n[len(part):]]
         else:
             direction={'Root':(0,-.22,0),'Foot':(0,-.158,-.06),'Head':(0,0,.213),
-                       'Hem':(0,.02,-.427),'Wing':((1 if n.endswith('.L') else -1)*.382,.1,.169),
+                       'Toe':(0,-.09,0),'Train':(0,.36,-.645),
+                       'Hem':(0,.02,-.427),'Drape':(0,0,-.52),'Wing':((1 if n.endswith('.L') else -1)*.382,.1,.169),
                        'Hand':(0,-.13,0) if actor.stone else (0,0,-.12)}
             k.tail=k.head+V(direction[part])
         if actor.parents[n]:k.parent=data.edit_bones[actor.parents[n]]
@@ -456,14 +473,18 @@ def armature(actor,col,root,weights,meshes,clips):
         action=b.data.actions.new(label+' | '+title)
         action.use_fake_user=True
         rig.animation_data.action=action
+        last={}
         for frame,pose in timeline:
             for n,(pos,q) in zip(actor.names,pose):
                 pb=rig.pose.bones[n]
                 pb.rotation_mode='QUATERNION'
-                pb.rotation_quaternion=inv[n]@q@basis[n]
+                value=inv[n]@q@basis[n]
+                if n in last and value.dot(last[n])<0:value.negate()
+                last[n]=value
+                pb.rotation_quaternion=value
                 pb.location=inv[n]@(pos-actor.offset[n])
                 pb.keyframe_insert('rotation_quaternion',frame=frame,group=n)
-                if n in ('Pelvis','Chest','Hem.R','Hem.L'):
+                if n in ('Root','Pelvis','Chest','Hem.R','Hem.L','Train'):
                     pb.keyframe_insert('location',frame=frame,group=n)
         for layer in action.layers:
             for strip in layer.strips:
@@ -472,10 +493,23 @@ def armature(actor,col,root,weights,meshes,clips):
                         for point in curve.keyframe_points:point.interpolation='LINEAR'
     animate('Idle',enumerate(idle+[idle[0]],1))
     animate('Walk',enumerate(walk+[walk[0]],1))
-    if actor.stone:animate('Crypt poses',enumerate(art,1))
-    samples=list(enumerate(idle[:105],1))
-    keys=list(range(0,180,1))
-    samples+=list((121+j,walk[j%len(walk)]) for j in keys)
+    if actor.stone:
+        animate('Wynd poses' if actor.reach else 'Crypt poses',enumerate(art,1))
+        if not actor.reach:
+            for i,entry in enumerate(Devotions.BAYS):
+                rig.animation_data.action.pose_markers.new(entry[0]).frame=i+2
+    else:
+        animate('High Wynd',enumerate(route+[route[0]],1))
+    samples=list(enumerate(idle,1))
+    for j in range(180):
+        # The preview stays in place. High Wynd carries root motion.
+        if route:
+            pose=walk[j%len(walk)]
+            fade=min(1.,j/16.,(179-j)/16.)
+            if fade<1:
+                pose=[(a.lerp(c,fade),b.slerp(d,fade)) for (a,b),(c,d) in zip(idle[0],pose)]
+        else:pose=art[0]
+        samples.append((121+j,pose))
     if actor.stone:samples+=list((301+i*12,pose) for i,pose in enumerate(art))
     animate('Preview',samples)
     rig['Stride metres']=actor.stride

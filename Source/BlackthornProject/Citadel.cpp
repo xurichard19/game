@@ -1,4 +1,6 @@
 #include "Masonry.h"
+#include "Containers/StaticArray.h"
+#include "Math/RotationMatrix.h"
 #include "Workshop.h"
 
 namespace Masonry
@@ -33,6 +35,49 @@ namespace Masonry
             }
         }
 
+        // The outer wall is built from the same cold grey stone as the
+        // cut blocks on the watchtowers above it.
+        const FColor Whin(101,108,112);
+
+        // The battered foot of ValeKeep.drum narrows by 28 cm between
+        // 1.2 and 2 metres above its socket. Stagger the radial joints and
+        // return each chipped edge into the rubble core behind the course.
+        void DrumFoot(FVale& Vale,V Joint,V Scale)
+        {
+            FRandomStream Dress(1041);
+            auto Radius=[&](double H)
+            {
+                return Scale.X*(3.4+.28*FMath::Clamp((2.-H)/.8,0.,1.));
+            };
+            for(int I=0;I<4;++I)
+            {
+                const int Count=26+I%2;
+                const double Pitch=2.*UE_DOUBLE_PI/Count;
+                const double H=.108+.49*I;
+                for(int J=0;J<Count;++J)
+                {
+                    const double A=(J+.43*I)*Pitch;
+                    const double R=Radius(H),S=Radius(H+.48);
+                    const double Lip=Dress.FRandRange(.058f,.084f);
+                    const uint8 Grey=Dress.RandRange(91,119);
+                    const FColor Tint(Grey,Grey+2,Grey+4);
+                    auto Edge=[&](double Angle)
+                    {
+                        const V N(FMath::Cos(Angle),FMath::Sin(Angle),0.);
+                        const V P=Joint+Z*(H*Scale.Z);
+                        return TStaticArray<V,4>{P+N*(R-.033),P+N*(R+Lip)+Z*.037,
+                           P+N*(S+Lip)+Z*(.441*Scale.Z),P+N*(S-.045)+Z*(.48*Scale.Z)};
+                    };
+                    const auto Left=Edge(A+.002),Right=Edge(A+Pitch-.002);
+                    for(int K=0;K<3;++K)
+                        Vale.Trim.Quad(Left[K],Right[K],Right[K+1],Left[K+1],Tint,32);
+                    Vale.Trim.Quad(Left[0],Left[1],Left[2],Left[3],Whin,32);
+                    Vale.Trim.Quad(Right[3],Right[2],Right[1],Right[0],Whin,32);
+                }
+            }
+            Vale.Blockers.Rod(Joint,Joint+Z*(2.*Scale.Z),Radius(0.)+.1,Radius(2.)+.04,Stone,Wall,24);
+        }
+
         // The upper drums beside the stair sit above the volcanic shelf.
         // Continue each shaft down to its lowest exposed point with a
         // battered stone foot and a narrow drip mould beneath the joint.
@@ -52,9 +97,19 @@ namespace Masonry
             if(Drop>Socket)
             {
                 const V Joint=P-Z*Socket;
-                Vale.Trim.Rod(Foot,Joint+Z*.23,Radius+.89,Radius+.19,Stone,13,48);
+                DrumFoot(Vale,Joint,Scale);
+                Vale.Trim.Rod(Foot,Joint+Z*.23,Radius+.89,Radius+.19,Whin,13,48);
                 Vale.Trim.Rod(Joint-Z*.29,Joint-Z*.08,Radius+.22,Radius+.46,Stone,32,48);
                 Vale.Trim.Rod(Joint-Z*.08,Joint+Z*.12,Radius+.46,Radius+.20,Masonry::Trim,32,48);
+                // Cast water clear of the lower batter at each change of course.
+                for(double H=6.75;H<Drop-Socket-1.;H+=6.75)
+                {
+                    const V Belt=Joint-Z*H;
+                    const double R=Radius+.19+.70*(H+.23)/(Drop-Socket+.23);
+                    Vale.Trim.Rod(Belt-Z*.29,Belt-Z*.07,R-.02,R+.16,Whin,32,48);
+                    Vale.Trim.Rod(Belt-Z*.07,Belt+Z*.06,R+.16,R+.17,Stone,32,48);
+                    Vale.Trim.Rod(Belt+Z*.06,Belt+Z*.19,R+.17,R-.02,Whin,32,48);
+                }
                 Vale.Blockers.Rod(Foot,Joint,Radius+.89,Radius+.23,Stone,Wall,24);
             }
             Vale.Blockers.Round(P-Z*Socket,Radius,Socket+9.*Scale.Z,Stone,Wall,32);
@@ -75,9 +130,33 @@ namespace Masonry
                 Depth=FMath::Max(Depth,P.Z-Understory::FloorAt(P.X,P.Y)+2.);
             }
             Vale.WallRun(A,B,true);
-            Vale.Trim.Block(Mid-Z*Depth,Along,Side*.81,Depth-.62,Stone,13);
+            Vale.Trim.Block(Mid-Z*Depth,Along,Side*.81,Depth-.62,Whin,13);
             Vale.Trim.Block(Mid-Z*.64,Along,Side*.91,.19,Masonry::Trim,32);
             Vale.Blockers.Block(Mid-Z*Depth,Along,Side*.88,Depth-.45,Stone);
+            // Horizontal bond courses meet the half-rounds on the steep
+            // bank. Stepping the beds keeps them level below the raked cap.
+            for(int I=0;I<3;++I)
+            {
+                const V Low=FMath::Lerp(A,B,I/3.);
+                const V Foot=Low+Along/3.+Side;
+                const double Base=Understory::FloorAt(Foot.X,Foot.Y);
+                const V Line=Along.GetSafeNormal2D();
+                const int Count=FMath::CeilToInt(Along.Size2D()*2./(3.*.94));
+                const V Span=Line*(Along.Size2D()/(3.*Count));
+                for(double H=Low.Z-1.9;H>Base+.6;H-=6.75)
+                {
+                    const V P(Foot.X,Foot.Y,H);
+                    for(int J=0;J<Count;++J)
+                    {
+                        const double Height=(J+I)%3==0?.264:.251;
+                        const V Seat=P-Side*.139+Span*(2*J+1-Count);
+                        Vale.Trim.Block(Seat,Span-Line*.009,Side*.122,Height,J%4?Whin:Stone,32);
+                    }
+                    if(H>Base+2.63 && I==1)
+                        Vale.Kit.Add(TEXT("WyndIvy"),P-Side*.043+Z*.204,Side.Rotation().Yaw,
+                                    V(.9,1.92+FMath::Sin(H),1.32+.42*FMath::Cos(H)));
+                }
+            }
             for(double T:{.33,.67})
             {
                 const V P=FMath::Lerp(A,B,T);
@@ -181,7 +260,7 @@ namespace Masonry
         {
             const V Base(P.X,P.Y,Understory::FloorAt(P.X,P.Y)-1.6);
             if(Base.Z>P.Z-2.) return;
-            Vale.Trim.Rod(Base,P-Z*.83,1.06,.72,Stone,13,32);
+            Vale.Trim.Rod(Base,P-Z*.83,1.06,.72,Whin,13,32);
             Vale.Trim.Rod(P-Z*.83,P-Z*.62,.72,.805,Stone,32,32);
             Vale.Trim.Rod(P-Z*.62,P-Z*.44,.805,.79,Masonry::Trim,32,32);
             Vale.Trim.Rod(P-Z*.44,P+Z*.11,.79,.28,Stone,32,32);
@@ -238,6 +317,83 @@ namespace Masonry
             Vale.Kit.Add(TEXT("WyndLeaves"),High+In*.52,39.,V(1.1));
         }
 
+        // On the bare terraces the soil is close to level. Beside the steps
+        // even adjacent clumps can be rooted on different cut slopes.
+        void PlantAt(FVale& Vale,FName Plant,V P,double Yaw,V Size,double Sink=.012)
+        {
+            V Normal;
+            P.Z=Understory::FloorAt(P.X,P.Y,&Normal);
+            if(Normal.Z<.83 || Survey::RoadDistance(P.X,P.Y)<.56) return;
+            const V Along=FRotator(0.,Yaw,0.).Vector();
+            const auto Face=FRotationMatrix::MakeFromZX(Normal,Along);
+            Vale.Kit.Slope(Plant,P-Z*Sink,Face.Rotator(),Size);
+        }
+
+        void Burials(FVale& Vale,V Yard)
+        {
+            // The wrought canopy stands on the existing four corners of the
+            // table tomb. The last link holds the lantern by its little eye.
+            const V Tomb=Yard+X*3.+Y*.5;
+            Vale.Kit.Add(TEXT("ValeReliquary"),Tomb,90.);
+            Vale.Kit.Add(TEXT("WyndLantern"),Tomb+Z*1.8,90.,V(1.25));
+            Vale.Lights.Add(Tomb+Z*2.064);
+            Vale.Blockers.Box(Tomb,1.8,3.4,2.96,Stone);
+
+            // Cropped grass at the foot of the stones. Longer growth on
+            // one shoulder follows the buried covers eastward. Leave the
+            // curving path in ValeYard.footway clear of the taller plants.
+            FRandomStream Grass(9484);
+            FRandomStream Litter(9352);
+            for(int I=-9;I<=18;I+=3)
+            for(int J=-12;J<=13;J+=5)
+            {
+                if(I>=0 && I<=6 && (J==-2 || J==3)) continue;
+                const V P=Yard+X*I+Y*J;
+                Vale.Blockers.Box(P,1.04,.56,1.18,Stone);
+                const double Hand=Grass.FRand()<.54?-1.:1.;
+                const double Scale=Grass.FRandRange(.71f,1.21f);
+                PlantAt(Vale,TEXT("ValeSward"),P-Y*.34,Grass.FRandRange(-28,28),V(1.02,.94,.91)*Scale);
+                PlantAt(Vale,TEXT("ValeSward"),P+X*(Hand*.58)+Y*.77,
+                        Grass.FRandRange(71,108),V(1.28,.84,1.03)*Scale);
+                // Needles catch in the grass on the sheltered side. Flatten
+                // against the soil so the slender twigs sit above the turf.
+                if(Litter.FRand()<.67)
+                {
+                    const V Drift=P-X*(Hand*.83)+Y*Litter.FRandRange(.31f,1.85f);
+                    PlantAt(Vale,TEXT("ValeDuff"),Drift,Litter.FRandRange(14,110),V(1.13),0.);
+                    PlantAt(Vale,TEXT("WyndLeaves"),Drift-Y*.17,Litter.FRandRange(0,180),V(1.21),0.);
+                }
+                if(Grass.FRand()<.72)
+                    PlantAt(Vale,TEXT("ValeBent"),P-X*(Hand*.49)-Y*.06,
+                         Grass.FRandRange(-59,59),V(.74,.88,.71)*Scale);
+                if(Grass.FRand()<.29)
+                    PlantAt(Vale,TEXT("ValeHeather"),P+X*(Hand*.68)+Y*.28,
+                         Grass.FRandRange(0,360),V(.83)*Scale);
+            }
+            for(double Side:{-1.,1.})
+            {
+                for(int I=0;I<27;++I)
+                {
+                    const V A=Yard+X*(Side*Grass.FRandRange(19.82f,20.95f))+Y*(I*1.14-14.81);
+                    const V B=Yard+Y*(Side*Grass.FRandRange(14.87f,15.89f))+X*(I*1.48-19.24);
+                    for(V P:{A,B})
+                    {
+                        if(P.Y<Yard.Y-13. && FMath::Abs(P.X-130.5)<3.3) continue;
+                        const double Angle=Grass.FRandRange(-40,40)+(P.Equals(A)?90.:0.);
+                        PlantAt(Vale,TEXT("ValeSward"),P,Angle,V(1.2,1.41,1.25));
+                        if(Grass.FRand()<.47) PlantAt(Vale,I%3?TEXT("ValeBent"):TEXT("ValeBracken"),P,Angle,
+                                                 V(Grass.FRandRange(.81f,1.32f)));
+                    }
+                }
+                for(int I=0;I<4;++I)
+                {
+                    const V P=Tomb+X*(Side*1.02)+Y*(I*.86-1.37);
+                    PlantAt(Vale,I==1?TEXT("ValeHeather"):TEXT("ValeSward"),P,I*73.,V(.88));
+                }
+                Vale.Kit.Add(TEXT("WyndUrn"),Tomb+V(.61*Side,-1.98,.0),Side*52.,V(.98));
+            }
+        }
+
         // Follow the grade of the processional stair in short courses.
         // The south run breaks off early where the bank falls away.
         void Processional(FVale& Vale)
@@ -252,6 +408,14 @@ namespace Masonry
                 Vale.WallRun(Start,End);
                 for(const V Post:{Start,End})
                     Newel(Vale,Post,1.04,Hand>0. || Post.Equals(Start));
+                FRandomStream Turf(Hand<0.?7532:9621);
+                for(int I=0;I<32;++I)
+                {
+                    const V P=FMath::Lerp(Start,End,I/32.)+Across*Turf.FRandRange(.58f,1.76f);
+                    const double Yaw=D.Rotation().Yaw+Turf.FRandRange(-39,39);
+                    PlantAt(Vale,I%3?TEXT("ValeSward"):TEXT("ValeBent"),P,Yaw,V(Turf.FRandRange(.79f,1.24f)));
+                    if(I%5==1) PlantAt(Vale,TEXT("ValeHeather"),P+Across*.37,Yaw,V(1.12));
+                }
                 for(int I=0;I<24;++I)
                 {
                     const V Edge=Foot+D*Seed.FRandRange(.06f,.97f)+Across*Seed.FRandRange(2.34f,4.8f);
@@ -268,6 +432,83 @@ namespace Masonry
                 {
                     const V Q=FMath::Lerp(Start,End,.19+.2*I)-Across*.273+Z*.895;
                     Vale.Kit.Add(TEXT("WyndIvy"),Q,(-Across).Rotation().Yaw,V(.64,.92,.55+.16*(I%3)));
+                }
+            }
+        }
+
+        // Rain from the projecting string courses soaks the feet of the
+        // flyers. Keep the dry gap between piers and the procession route.
+        void AisleGardens(FVale& Vale,V Door)
+        {
+            FRandomStream Runoff(6122);
+            for(double Side:{-1.,1.})
+            for(double Bay:{18.,27.,36.,63.,72.})
+            {
+                // ValeCathedral.flying_buttress steps out 26.32 metres.
+                const V Pier=Door+X*(Side*26.32)+Y*Bay;
+                const double Yaw=Side>0.?0.:180.;
+                const double Hand=Runoff.FRand()<.5?-1.:1.;
+                const bool Basin=Side>0. && Bay==27.;
+                if(Basin)
+                {
+                    const V Pool=Pier+X*.61;
+                    Vale.Kit.Add(TEXT("ValeTrough"),Pool,0.,V(1.32));
+                    Vale.Blockers.Box(Pool,.81,1.94,.83,Stone);
+                }
+                else if(Runoff.FRand()<.67)
+                {
+                    Vale.Kit.Add(TEXT("WyndIvy"),Pier+X*(Side*.14)+Y*(Hand*.61)+Z*1.81,
+                                 Yaw,V(1.,1.22,Runoff.FRandRange(.72f,1.42f)));
+                }
+                for(int I=0;I<12;++I)
+                {
+                    const double Across=Runoff.FRandRange(-2.36f,2.36f);
+                    if(Basin && FMath::Abs(Across)<1.2) continue;
+                    const V P=Pier+X*(Side*Runoff.FRandRange(.22f,1.41f))+Y*Across;
+                    PlantAt(Vale,I%3?TEXT("ValeSward"):TEXT("ValeBent"),P,
+                         Runoff.FRandRange(31,142),V(Runoff.FRandRange(.64f,1.1f)));
+                }
+                for(int I=0;I<7;++I)
+                {
+                    const V P=Pier-X*(Side*Runoff.FRandRange(.27f,6.62f))+Y*(Hand*Runoff.FRandRange(1.55f,2.43f));
+                    PlantAt(Vale,I%3?TEXT("ValeSward"):TEXT("FernC"),P,I*117.,V(.83+.12*(I%4)));
+                }
+                // The taller leaves gather against the wall under the sills.
+                const V Bed=Pier-X*(Side*6.73)+Y*(Hand*3.17);
+                PlantAt(Vale,TEXT("ValeHeather"),Bed,Yaw,V(1.12));
+                PlantAt(Vale,TEXT("ValeBracken"),Bed+Y*Hand,Yaw,V(1.23));
+            }
+        }
+
+        // Brace each light back to the gable. The socket and two small
+        // retaining collars keep the copper foot clear of the timber.
+        void Bracket(FVale& Vale,V Base,V Out)
+        {
+            constexpr int Wrought=34;
+            const V Socket=Base+Out*.51;
+            Vale.Trim.Block(Base-Z*.42,Out*.069,(Z^Out)*.081,.521,Iron,Wrought);
+            Vale.Trim.Rod(Base,Socket,.041,.034,Iron,Wrought,8);
+            Vale.Trim.Rod(Base-Z*.371,Socket-Out*.089,.036,.028,Iron,Wrought,8);
+            Vale.Trim.Round(Socket-Z*.061,.119,.074,Iron,Wrought,10);
+            Vale.Trim.Round(Socket+Z*.009,.147,.031,FColor(112,86,54),Wrought,10);
+            Vale.Kit.Add(TEXT("WyndLantern"),Socket+Z*.04,Out.Rotation().Yaw,V(1.06));
+            Vale.Lights.Add(Socket+Z*.29+Out*.17);
+        }
+
+        // Only the flat courts use the wider flags. The original walking
+        // planes terminate at the same sills and share the lane landings.
+        void Forecourt(FVale& Vale,V Start,V End)
+        {
+            const V Run=End-Start,Along=Run.GetSafeNormal2D();
+            const V Wing=(Z^Along)*3.2;
+            for(int I=-3;I<=3;++I)
+            {
+                const V P=Start+Wing*(2.*I);
+                Vale.Floor.Quad(P-Wing,P+Run-Wing,P+Run+Wing,P+Wing,Stone);
+                for(int K=0;K<2;++K)
+                {
+                    const double Facing=Along.Rotation().Yaw+((I+K)%2?180.:0.);
+                    Vale.Kit.Add(TEXT("ValePaveCourt"),P+Run*(.25+.5*K),Facing,V(Run.Size2D()*.1,1.,1.));
                 }
             }
         }
@@ -291,6 +532,23 @@ namespace Masonry
             Vale.Blockers.Box({214.1,-207.22,Level},2.83,.89,1.46,Bark);
             Kit.Add(TEXT("ValeCooper"),{209.92,-189.08,Level},90.,V(.70));
             Vale.Blockers.Box({209.92,-189.08,Level},1.2,.77,.76,Bark);
+            // The last wash is still on the line. Both pegs bite into
+            // the masonry above the high windows of the service range.
+            Kit.Add(TEXT("ValeFaceHouseLine"),Sill-Y*.013+Z*4.59,90.,V(.92));
+            Kit.Add(TEXT("ValeTrough"),Sill-X*1.87+Y*.54,90.,V(.94));
+            Vale.Blockers.Box(Sill-X*1.87+Y*.54,1.35,.59,.593,Stone);
+            Bracket(Vale,Sill-X*1.34+Z*1.69,Y);
+            Bracket(Vale,{212.21,-206.646,131.84},-Y);
+            Kit.Add(TEXT("WyndIvy"),Sill+X*2.99+Z*2.68,90.,V(1.2,1.82,1.13));
+            Kit.Add(TEXT("WyndIvy"),Sill-X*3.14+Z*2.67,90.,V(.72,1.32,.91));
+            Kit.Add(TEXT("WyndUrn"),Sill+X*1.38+Y*.57,131.,V(1.16));
+            Vale.Blockers.Box(Sill+X*1.38+Y*.57,.51,.51,.45,Stone);
+            Kit.Add(TEXT("WyndIvy"),{214.25,-206.646,132.4},-90.,V(1.12,1.66,.71));
+            for(int I=0;I<8;++I)
+            {
+                const V P=Sill+X*(I<4?1.25+.49*I:-1.22-.35*(I-4))+Y*(.73+.13*(I%3));
+                Kit.Add(I%3?TEXT("WyndLeaves"):TEXT("WyndTuft"),P+Z*.003,I*71.,V(.86));
+            }
             for(double End:{-212.,-187.}) Newel(Vale,{207.,End,130.},1.09,true);
             Newel(Vale,{207.,-198.16,130.},.94,true);
             // Roots and fallen leaves collect under the sills and in the
@@ -536,13 +794,7 @@ namespace Masonry
             WallRun(Keep+Y*Side*45.-X*5.,Keep+Y*Side*45.+X*58.,true);
         }
         // Forecourt, gate and the viable pack-road opening on the western flank.
-        for(int I=-3;I<=3;++I)
-        {
-            // The courtyard terrain bed is level outside the survey road.
-            // Expose the cambered edges without a step above the gate sill.
-            const V P=Keep+Y*I*6.4+Z*.052;
-            Pave(P-X*10.,P,6.4);
-        }
+        Forecourt(*this,Keep-X*10.+Z*.052,Keep+Z*.052);
         WallRun({207,-212,130},{207,-187,130},true);
         WallRun({214,-155,130},{212,-128,130},true);
         // Low service range in the angle of the curtain. The two doors
@@ -574,6 +826,22 @@ namespace Masonry
         }
         ServiceClose(*this);
         WardSteps(*this);
+        // Delivery from the pack road pulled tight against the stores.
+        // The shafts point toward the gate, clear of the processional axis.
+        const V Cart(227.24,-190.64,130.);
+        const V Pull=V(.14,1.,0.).GetSafeNormal(),Across=Z^Pull;
+        Kit.Add(TEXT("ValeCart"),Cart,Pull.Rotation().Yaw,V(.91));
+        Blockers.Block(Cart-Pull*.91,Pull*1.01,Across*.83,1.42,Bark);
+        Blockers.Block(Cart+Pull*1.03,Pull*.89,Across*.37,.56,Bark);
+        Kit.Add(TEXT("ValeCooper"),{228.59,-193.75,130.},177.,V(.93));
+        Blockers.Box({228.59,-193.75,130.},1.13,1.62,1.03,Bark);
+        Kit.Add(TEXT("WyndIvy"),{229.64,-190.63,131.06},180.,V(1.46,2.34,.81));
+        FRandomStream Stores(9217);
+        for(int I=0;I<25;++I)
+        {
+            const V P(Stores.FRandRange(228.21f,229.32f),Stores.FRandRange(-198.5f,-182.73f),0.);
+            PlantAt(*this,I%3?TEXT("WyndTuft"):TEXT("ValeSward"),P,I*68.,V(.73+.17*(I%4)));
+        }
         Kit.Add(TEXT("InnStores"),V(217.94,-202.82,130.044),0.,V(.92,.75,.84));
         Blockers.Box({218.48,-204.35,130.},.65,3.99,.82,Stone);
         // Catchment weeds and loose slate at the foot of the outer curtain.
@@ -627,6 +895,7 @@ namespace Masonry
 
         Processional(*this);
         const V Door(123.,139.,82.);
+        AisleGardens(*this,Door);
         for(const TCHAR* Name:{TEXT("ValeOrraNave"),TEXT("ValeOrraAisles"),TEXT("ValeOrraWest"),
                                 TEXT("ValeOrraBell"),TEXT("ValeOrraSpires"),TEXT("ValeOrraCross"),
                                 TEXT("ValeFaceOrra")})
@@ -644,11 +913,7 @@ namespace Masonry
         }
         Floor.Quad(Door-X*6.15-Y*6.5,Door+X*6.15-Y*6.5,Door+X*6.15-Y*2.6+Z*1.35,Door-X*6.15-Y*2.6+Z*1.35,Stone);
         Floor.Box(Door-Y*1.3,12.3,2.6,1.35,Stone);
-        for(int I=-3;I<=3;++I)
-        {
-            const V P=Door+X*6.4*I+Z*.052;
-            Pave(P-Y*10.5,P-Y*3.,6.4);
-        }
+        Forecourt(*this,Door-Y*10.5+Z*.052,Door-Y*3.+Z*.052);
         // Two runs of tracery frame the west door. Leave the south lane
         // and the fork to the cliff path clear of the enclosed courts.
         for(double Side:{-1.,1.})
@@ -679,15 +944,7 @@ namespace Masonry
         Blockers.Box(Yard+Y*16.5-Z*.25,43.,.6,2.,Stone);
         Blockers.Box(Yard-Y*16.5+X*4.-Z*.25,35.,.6,2.,Stone);
         Blockers.Box(Yard-Y*16.5-X*19.5-Z*.25,4.,.6,2.,Stone);
-        for(int I=-9;I<=18;I+=3)
-        for(int J=-12;J<=13;J+=5)
-        {
-            if(I>=0 && I<=6 && (J==-2||J==3)) continue;
-            Blockers.Box(Yard+X*I+Y*J,1.04,.56,1.18,Stone);
-        }
-        Blockers.Box(Yard+X*3.+Y*.5,1.8,3.4,1.4,Stone);
-        for(int I=0;I<16;++I)
-            Kit.Add(I%2?TEXT("FernA"):TEXT("FernB"),Yard-X*(17.+FMath::Sin(double(I)))+Y*(I*1.8-14.),I*32.,V(.68));
+        Burials(*this,Yard);
         Plots.Add({Yard,X,17.,22.});
         // Enclosed kirkyard and clipped cloister wall, open toward Fir Wood.
         WallRun({159.,148.,82.},{159.,236.,82.},true);
@@ -710,11 +967,11 @@ namespace Masonry
         }
         // The lee of the kirkyard wall stays damp. Clusters taper off at
         // the gate and leave a clear path between the older grave markers.
+        FRandomStream YardWall(18634);
         for(int I=0;I<18;++I)
         {
-            const V P=Yard+X*(-9.45+I*1.56)+Y*(14.94+.71*FMath::Sin(I*3.68));
-            Kit.Add(I%2?TEXT("FernA"):TEXT("FernC"),P-Z*.09,I*137.,V(.77+.16*(I%5)));
-            Kit.Add(TEXT("WyndTuft"),P-Y*.54-Z*.03,I*93.,V(1.27));
+            const V P=Yard+X*YardWall.FRandRange(-18.9f,19.f)+Y*YardWall.FRandRange(14.34f,15.7f);
+            PlantAt(*this,I%2?TEXT("FernA"):TEXT("FernC"),P,I*137.,V(.71+.13*(I%5)));
             if(I%4==1) Kit.Add(TEXT("MossRockC"),P+Y*.32-Z*.18,I*31.,V(.53,.41,.37));
         }
     }

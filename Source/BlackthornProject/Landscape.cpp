@@ -309,11 +309,10 @@ namespace Masonry
             }
             bool Clear(V P,double Margin) const
             {
-                return OffRoad(P,Margin) &&
-                    Survey::RiverDistance(P.X,P.Y)>6.+Margin &&
-                    !Survey::InCastle(P.X,P.Y,4.+Margin) && !Survey::Court(P.X,P.Y) &&
-                    !(FMath::Abs(P.X-146.)<29. && FMath::Abs(P.Y-258.)<22.) &&
-                    !(FMath::Abs(P.X+328.)<14. && Survey::RiverDistance(P.X,P.Y)<21.);
+                if(!OffRoad(P,Margin) || Survey::InCastle(P.X,P.Y,4.+Margin) || Survey::Court(P.X,P.Y) ||
+                   (FMath::Abs(P.X-146.)<29. && FMath::Abs(P.Y-258.)<22.)) return false;
+                const double Bank=Survey::RiverDistance(P.X,P.Y);
+                return Bank>6.+Margin && !(FMath::Abs(P.X-Survey::FordNorth)<14. && Bank<21.);
             }
         };
 
@@ -469,7 +468,8 @@ namespace Masonry
                 static const FName Conifers[]={TEXT("PineA"),TEXT("PineB"),TEXT("PineC"),TEXT("PineD")};
                 // Sample the canopy on a jittered lattice. Preserve the dense
                 // stands beside woodland paths when thinning the outer hills.
-                TArray<V> GroveSites,Verge;
+                struct FSite { V Position; double Density; };
+                TArray<FSite> GroveSites,Verge;
                 const int Half=Distant?86:97;
                 const double Pitch=(Distant?1050.:Survey::Edge)/Half;
                 for(int I=-Half;I<Half;I++)
@@ -482,9 +482,11 @@ namespace Masonry
                     if(Distant!=(Radius>=Survey::Edge)) continue;
                     if(Distant)
                     {
-                        if(P.Size2D()>1050. || Survey::RiverDistance(A,B)<12.) continue;
-                        const double Weight=Fade(.17,.77,Survey::Canopy(P)+.38*Noise(A,B,132.));
+                        if(P.SizeSquared2D()>1050.*1050. || Survey::RiverDistance(A,B)<12.) continue;
+                        const double Density=Survey::Canopy(P);
+                        const double Weight=Fade(.17,.77,Density+.38*Noise(A,B,132.));
                         if(Canopy.Unit()>Weight*Fade(1050.,710.,Radius)) continue;
+                        GroveSites.Add({P,Density});
                     }
                     else
                     {
@@ -492,9 +494,9 @@ namespace Masonry
                         const double Density=Survey::Canopy(P);
                         const double Chance=.974*Fade(.15,.74,Density);
                         if(Canopy.Unit()>Chance) continue;
-                        if(Survey::RoadDistance(A,B)<13.) { Verge.Add(P); continue; }
+                        auto& Sites=Survey::RoadDistance(A,B)<13. ? Verge : GroveSites;
+                        Sites.Add({P,Density});
                     }
-                    GroveSites.Add(P);
                 }
                 const int Capacity=Distant?15100:7900;
                 int Slots=FMath::Max(0,Capacity-Trees-Verge.Num());
@@ -503,14 +505,15 @@ namespace Masonry
                 GroveSites.Append(Verge);
                 // Each near trunk has eight collision quads. Far trees only draw.
                 if(!Distant) Obstacles.Reserve(32*GroveSites.Num(),16*GroveSites.Num());
-                for(V P:GroveSites)
+                for(const auto& SiteInfo:GroveSites)
                 {
+                    V P=SiteInfo.Position;
                     V Up;
                     P.Z=FloorAt(P.X,P.Y,&Up);
                     // Shallow rooted windbreaks on high ridges give way to tighter
                     // stands of vigorous, older pines in the shelter of the glens.
                     if(!Firm(P,Up,.69)) continue;
-                    const double Shelter=Fade(.63,.98,Up.Z)*Fade(.08,.62,Survey::Canopy(P));
+                    const double Shelter=Fade(.63,.98,Up.Z)*Fade(.08,.62,SiteInfo.Density);
                     const double Tall=Canopy.Range(.54,1.09)+.29*Shelter+.19*Noise(P.X,P.Y,46.);
                     const double Spread=Tall*Canopy.Range(.88,1.24)+(Distant?.34:0.);
                     V Base=P;
@@ -521,12 +524,14 @@ namespace Masonry
                     Obstacles.Rod(P-Z*.47,P+Z*(5.6*Tall),.23*Spread,.15*Spread,Bark,TreeBark,8);
                     const V Side=Radial(Bracken.Unit()*Circle);
                     const bool NearTrack=Survey::RoadDistance(P.X,P.Y)<12.;
-                    if(NearTrack && Up.Z>.89)
+                    // Exposed roots continue off the path. Follow the soil
+                    // plane on the lee slope, shrinking the apron as it steepens.
+                    if(Up.Z>.77 && Spread>.56)
                     {
                         const auto Frame=FRotationMatrix::MakeFromZX(Up,Side);
-                        const double R=FMath::Clamp(Spread,.72,1.26);
+                        const double R=FMath::Clamp(Spread,.65,1.26)*FMath::Min(1.,Up.Z/.91);
                         Base.Z-=.023;
-                        if(Seat(Base,Frame,.69*R,.69*R,.112))
+                        if(Seat(Base,Frame,.86*R,.86*R,.112))
                             Roots.Emplace(Frame.ToQuat(),Base*100.,V(R,R,Tall));
                     }
                     if(NearTrack || Bracken.Unit()<.50)
@@ -1028,37 +1033,168 @@ namespace Masonry
                 (Frond?FrondFans:Bent).Emplace(Frame.ToQuat(),P*100.,V(Width,Size,H));
             }
 
-            // Low, wind-flattened grass carries the contour between the larger
-            // clumps. Leave cropped breaks on exposed shoulders and wet rock.
-            void Pasture()
+            // Courses of shallow, moss-covered rock follow the dip of the
+            // nearest outcrop. Only a worn edge stands proud of the slope.
+            void Shelves(Flora& Erosion,V P,V Up,bool Scoured=false)
             {
-                for(int I=-62;I<62;++I)
-                for(int J=-62;J<62;++J)
+                static const FName Stones[]={TEXT("MossRockA"),TEXT("MossRockB"),TEXT("MossRockC")};
+                const V Strike=(FlowAxis^Up).GetSafeNormal2D();
+                const V Down=Up.GetSafeNormal2D();
+                const double Scale=Scoured?Erosion.Range(.95,1.74):Erosion.Range(.62,1.21);
+                const int Count=Scoured?Erosion.Rng.RandRange(6,10):Erosion.Rng.RandRange(3,7);
+                const int Spill=Scoured?Erosion.Rng.RandRange(1,Count-2):-1;
+                for(int I=0;I<Count;++I)
                 {
-                    V P((I+Turf.Unit())*8.,(J+Turf.Unit())*8.,0.);
-                    if(!Site.Clear(P,1.45) || Survey::Canopy(P)>.53) continue;
+                    const double T=I/double(Count-1)-.5;
+                    V Q=P+Scale*(Strike*(T*(Count+1.))+Down*Erosion.Range(-.35,.35));
+                    const double R=Scale*(1.-1.8*T*T)*Erosion.Range(.74,1.25);
+                    if(!Site.Clear(Q,1.64*R)) continue;
+                    V N;
+                    Q.Z=FloorAt(Q.X,Q.Y,&N);
+                    if(!Firm(Q,N,.43) || (N|Up)<.89 || FMath::Abs(FlowAxis|(Q-P))>1.42) continue;
+                    const auto Bed=FRotationMatrix::MakeFromZX(N,Strike+Down*Erosion.Range(-.22,.22));
+                    if(!Seat(Q,Bed,.92*R,.48*R,.21*R)) continue;
+                    const double Cap=Scoured?.35+.64*Fade(.94,.61,N.Z):.41;
+                    const double Thickness=FMath::Min(Cap,.67*R);
+                    Kit.Slope(Stones[Erosion.Rng.RandRange(0,2)],Q-N*(.39*Thickness),
+                              Bed.Rotator(),V(1.24*R,Erosion.Range(.64,1.07)*R,Thickness));
+                    // Only a broken section sheds scree. Keep the scattered
+                    // fragments downhill of that joint, fanning out at the toe.
+                    if(I!=Spill) continue;
+                    for(int J=0;J<7;++J)
+                    {
+                        const double Run=Erosion.Range(.91,1.54)+J*.54;
+                        V Toe=Q+Down*Run+Strike*(Run*Erosion.Range(-.48,.48));
+                        V Normal;
+                        Toe.Z=FloorAt(Toe.X,Toe.Y,&Normal);
+                        const double Size=Erosion.Range(.33,.65)*(1.-J*.092);
+                        if(Toe.Z>=Q.Z || !Firm(Toe,Normal,.63) || !Site.Clear(Toe,Size+.21)) continue;
+                        const auto Frame=FRotationMatrix::MakeFromZX(Normal,Radial(Circle*Erosion.Unit()));
+                        if(!Seat(Toe,Frame,.78*Size,.58*Size,.19*Size)) continue;
+                        Kit.Slope(Stones[Erosion.Rng.RandRange(0,2)],Toe-Normal*(.18*Size),Frame.Rotator(),
+                                  V(Size,.84*Size,.61*Size));
+                    }
+                }
+            }
+
+            // Long unmown banks below the hill farms and along the old cuts
+            // into the western ridge. The exposed beds run across each bank.
+            // Broom and bracken gather in pockets of soil between courses.
+            void Braes()
+            {
+                struct FBank { double North,East,Depth,Width; };
+                static constexpr FBank Banks[]={
+                    {-257.,-206.,29.,37.}, {-293.,-292.,31.,31.}, {-385.,258.,37.,31.},
+                    {15.,-180.,18.,17.}, {120.,-232.,31.,36.}, {235.,-90.,25.,21.},
+                    {216.,-296.,33.,43.}, {-188.,282.,38.,25.}
+                };
+                Flora Brae(32861),Split(6601);
+                for(const auto& Bank:Banks)
+                for(double A=-Bank.Depth;A<Bank.Depth;A+=2.)
+                for(double B=-Bank.Width;B<Bank.Width;B+=2.)
+                {
+                    V P(Bank.North+A+Brae.Range(0.,2.),Bank.East+B+Brae.Range(0.,2.),0.);
+                    const double Radius=FMath::Square(A/Bank.Depth)+FMath::Square(B/Bank.Width);
+                    if(Radius>Brae.Range(.67,1.16)) continue;
+                    // Where a bank meets a back wall, the coarse plot
+                    // reserve still excludes ledges. Fit soft growth to
+                    // the exact building and entrance footprints instead.
+                    const bool Wild=Site.Clear(P,.51);
+                    if(!Wild && !Yard(P,.51)) continue;
                     V Up;
                     P.Z=FloorAt(P.X,P.Y,&Up);
-                    if(!Firm(P,Up,.68)) continue;
+                    if(!Firm(P,Up,.43) || Up.Z>.976) continue;
+                    const double Exposure=Noise(P.X,P.Y,12.)+.51*Noise(P.Y,P.X,4.2);
+                    const double Dip=Fade(.958,.67,Up.Z);
+                    if(Wild && Split.Unit()<(.045+.18*Dip)*(.93+.96*Exposure))
+                        Shelves(Split,P,Up,true);
+                    if(Up.Z<.59 || Exposure<Brae.Range(-.83,-.14)) continue;
+                    const V Along=(Z^Up).GetSafeNormal(),Down=Up.GetSafeNormal2D();
+                    const double Height=Brae.Range(.49,.97)*FMath::Clamp(1.-Exposure*.56,.65,1.29);
+                    const int Count=Brae.Rng.RandRange(3,6);
+                    for(int J=0;J<Count;++J)
+                    {
+                        const double T=2.*J/(Count-1)-1.;
+                        V Q=P+Along*(T*1.86)+Down*Brae.Range(-.7,.7);
+                        const double R=Height*(1.-.46*T*T)*Brae.Range(.72,1.41);
+                        if(!Site.Clear(Q,R+.16) && !Yard(Q,R+.16)) continue;
+                        V N;
+                        Q.Z=FloorAt(Q.X,Q.Y,&N);
+                        if(!Firm(Q,N,.59)) continue;
+                        const auto Frame=FRotationMatrix::MakeFromZX(N,Along+Down*Brae.Range(-.64,.64));
+                        const double Type=Brae.Unit();
+                        if(Type<.16 && N.Z>.72)
+                            Brae.Bush(LowBrush[Patch(Q)],Q,R,.74*R,.78*R,12);
+                        else if(Type<.34 && N.Z>.66)
+                            FrondFans.Emplace(Frame.ToQuat(),(Q-N*.036)*100.,V(R,R,.88*R));
+                        else if(Type<.65)
+                            Heather.Emplace(Frame.ToQuat(),(Q-N*.041)*100.,V(1.41*R,1.32*R,1.61*R));
+                        else if(Seat(Q,Frame,.81*R,.34*R,.07*R))
+                            Bent.Emplace(Frame.ToQuat(),Q*100.,V(1.16*R,R,1.32*R));
+                    }
+                }
+            }
+
+            // Overlapping tongues of fescue follow the contours. Shorten
+            // them on convex ground where the ends would hang in the air.
+            // A few taller clumps grow in the lee of each shoulder, thinning
+            // to bracken where the pines take over.
+            void Pasture()
+            {
+                Flora Erosion(64149);
+                for(int I=-125;I<125;++I)
+                for(int J=-125;J<125;++J)
+                {
+                    V P((I+Turf.Unit())*4.,(J+Turf.Unit())*4.,0.);
+                    if(!Site.Clear(P,.85) || InGorge(P.X,P.Y)) continue;
+                    V Up;
+                    P.Z=FloorAt(P.X,P.Y,&Up);
+                    if(!Firm(P,Up,.55)) continue;
+                    const double Band=Noise(P.X-FlowAxis.X*P.Z,P.Y-FlowAxis.Y*P.Z,17.);
+                    if(Up.Z<.83 && P.Z>14. && Erosion.Unit()<(.34+.49*Band)*Fade(.84,.64,Up.Z))
+                        Shelves(Erosion,P,Up);
+                    if(Up.Z<.67) continue;
+                    const double Shade=Fade(.33,.93,Survey::Canopy(P));
+                    const double Slope=Fade(.99,.83,Up.Z);
                     const double Cover=Noise(P.X,P.Y,27.)+.56*Noise(P.X,P.Y,8.)-.24*Up.X;
-                    if(Cover<-.19) continue;
-                    const V Along=Up.Z<.976?(Z^Up).GetSafeNormal():Radial(.34+Noise(P.X,P.Y,46.));
+                    // The canopy closes over the floor gradually, leaving
+                    // litter between islands of growth under the oldest trees.
+                    if(Cover+.26*Slope-.48*Shade<Turf.Range(-.41,.16)) continue;
+                    if(Survey::RoadDistance(P.X,P.Y)>27. && Turf.Unit()<.45+.25*Shade) continue;
+                    const V Along=Up.Z<.986?(Z^Up).GetSafeNormal():Radial(.34+Noise(P.X,P.Y,46.));
                     const V Across=Z^Along;
-                    const double Height=Turf.Range(.52,1.16)*(.98+.6*Cover);
-                    const int Count=Turf.Rng.RandRange(4,9);
+                    const double Height=Turf.Range(.76,1.24)*FMath::Clamp(1.+.53*Cover,.64,1.4);
+                    const int Count=Turf.Rng.RandRange(3,6);
                     for(int K=0;K<Count;++K)
                     {
                         const double T=2.*K/(Count-1)-1.;
-                        V Q=P+Along*(4.6*T)+Across*Turf.Range(-1.62,1.62);
-                        const double R=Turf.Range(.84,1.61)*(1.-.47*T*T);
-                        if(!Site.Clear(Q,1.25*R)) continue;
+                        V Q=P+Along*(2.71*T)+Across*Turf.Range(-.94,.94);
+                        const double R=Turf.Range(1.02,1.73)*(1.-.44*T*T);
+                        if(!Site.Clear(Q,1.22*R)) continue;
                         V Normal;
                         Q.Z=FloorAt(Q.X,Q.Y,&Normal);
-                        if(Normal.Z<.69) continue;
-                        const auto Frame=FRotationMatrix::MakeFromZX(Normal,Along+Across*Turf.Range(-.62,.62));
-                        const double H=Height*Turf.Range(.81,1.26);
-                        if(Seat(Q,Frame,1.11*R,.55*R,.048*H))
-                            Sward.Emplace(Frame.ToQuat(),Q*100.,V(R,.96*R,H));
+                        if(!Firm(Q,Normal,.66)) continue;
+                        const auto Frame=FRotationMatrix::MakeFromZX(Normal,
+                            (Along+Across*Turf.Range(-.56,.56))*(K%2?-1.:1.));
+                        const double H=Height*Turf.Range(.76,1.27)*(1.-.31*T*T);
+                        const double Species=Turf.Unit();
+                        if(Species<.22*Shade)
+                            FrondFans.Emplace(Frame.ToQuat(),(Q-Normal*.03)*100.,V(.67*R,.67*R,.73*H));
+                        else if(Species<.13+.21*Slope+.16*Shade)
+                        {
+                            if(Seat(Q,Frame,.74*R,.29*R,.069*H))
+                                Bent.Emplace(Frame.ToQuat(),Q*100.,V(R,R,.83*H));
+                        }
+                        else
+                        {
+                            double Scale=R;
+                            if(!Seat(Q,Frame,1.11*R,.58*R,.05*H))
+                            {
+                                Scale*=.56;
+                                if(!Seat(Q,Frame,1.11*Scale,.58*Scale,.05*H)) continue;
+                            }
+                            Sward.Emplace(Frame.ToQuat(),Q*100.,V(Scale,Scale,H));
+                        }
                     }
                 }
             }
@@ -1132,17 +1268,23 @@ namespace Masonry
 
             void Backyards()
             {
-                Flora Garden(74013);
+                Flora RearPlots(74013),Forecourt(86073);
                 int Patches=0;
                 for(const auto& Plot:Buildings)
                 {
                     if(Plot.HalfDepth>5.3) continue;
                     const V Right=Z^Plot.Face;
-                    for(V Out:{Right,-Right,-Plot.Face})
+                    for(V Out:{Right,-Right,-Plot.Face,Plot.Face})
                     {
-                        const bool Rear=(Out|Plot.Face)<-.9;
-                        const double Reach=Rear?Plot.HalfWidth:Plot.HalfDepth;
-                        const V Wall=Plot.Origin+Out*(Rear?Plot.HalfDepth:Plot.HalfWidth);
+                        const bool Front=(Out|Plot.Face)>.9;
+                        const bool Gable=FMath::Abs(Out|Plot.Face)<.1;
+                        const double Reach=Gable?Plot.HalfDepth:Plot.HalfWidth;
+                        const V Wall=Plot.Origin+Out*(Gable?Plot.HalfWidth:Plot.HalfDepth);
+                        // Only the crofts have a deep front setback. Leave the
+                        // middle trampled right through to the door, and keep
+                        // the tufts at the two corners beyond the last step.
+                        if(Front && Survey::RoadDistance(Wall.X,Wall.Y)<3.46) continue;
+                        Flora& Garden=Front?Forecourt:RearPlots;
                         const V Along=Z^Out;
                         for(double T=Garden.Range(-Reach,-Reach+2.);T<Reach;T+=Garden.Range(2.,4.7))
                         {
@@ -1153,8 +1295,10 @@ namespace Masonry
                             for(int K=0;K<7;++K)
                             {
                                 const bool Wash=K<2;
-                                const double Gap=Wash?Garden.Range(.45,.92):Garden.Range(.91,Spread);
+                                const double Gap=Front?Garden.Range(2.29,3.47):
+                                    (Wash?Garden.Range(.45,.92):Garden.Range(.91,Spread));
                                 V P=Seed+Along*Garden.Range(-1.48,1.48)+Out*Gap;
+                                if(Front && FMath::Abs((P-Wall)|Along)<.71*Reach) continue;
                                 const double R=Wash?.42:Garden.Range(.49,.87);
                                 if(!Yard(P,R)) continue;
                                 V Up;
@@ -1187,9 +1331,10 @@ namespace Masonry
             // includes the young trees and distant pines just over the rim.
             bool NearTrunk(V P,double RadiusSquared) const
             {
-                const int Cell=Patch(P);
-                for(int I=FMath::Max(0,Cell/10-1);I<=FMath::Min(9,Cell/10+1);++I)
-                for(int J=FMath::Max(0,Cell%10-1);J<=FMath::Min(9,Cell%10+1);++J)
+                const double Radius=FMath::Sqrt(RadiusSquared);
+                const int First=Patch(P-V(Radius)),Last=Patch(P+V(Radius));
+                for(int I=First/10;I<=Last/10;++I)
+                for(int J=First%10;J<=Last%10;++J)
                 for(const V& Tree:Trunks[I*10+J])
                     if(V::DistSquared2D(Tree,P)<RadiusSquared) return true;
                 return false;
@@ -1313,15 +1458,34 @@ namespace Masonry
                 UE_LOG(LogTemp,Display,TEXT("VALE_DECAY %d fallen pines"),Logs);
             }
 
+            // Stones washed out of a bare shoulder collect against the
+            // rough grass. Keep the grit low, even where it meets the path.
+            void WashedGravel(Flora& Bank,V Edge,V Out,double Depth)
+            {
+                V P=Edge+Out*Bank.Range(-.29,.24);
+                V Up;
+                P.Z=FloorAt(P.X,P.Y,&Up);
+                const double Width=Bank.Range(.32,.54)*Depth;
+                const double Length=Bank.Range(.65,1.31);
+                if(!Site.Clear(P,-.33) || !Firm(P,Up,.9)) return;
+                const auto Frame=FRotationMatrix::MakeFromZX(Up,Out+(Z^Out)*Bank.Range(-.12,.12));
+                if(!Seat(P,Frame,.65*Width,.95*Length,.016)) return;
+                Kit.Slope(TEXT("ValeGravel"),P-Up*.005,Frame.Rotator(),
+                          V(Width,Length,Bank.Range(.44,.91)));
+            }
+
             void Underwood()
             {
                 Pasture();
+                Braes();
                 Floodplain();
                 Windfall();
                 FallenPines();
                 Backyards();
-                // Break up the mown shoulder. A grazed inner strip follows the
-                // wheel track, backed by taller fans in the hollows beyond it.
+                // Let bare earth cut into the turf in runs several metres
+                // long. The ragged inner strip gives way to taller grass and
+                // sheltered bracken on the bank behind each break.
+                Flora Bank(37741);
                 for(const auto& S:Survey::Streets())
                 {
                     if(S.Type!=Survey::Cart && S.Type!=Survey::Trail &&
@@ -1331,20 +1495,27 @@ namespace Masonry
                     for(double Hand:{-1.,1.})
                     for(double T=Winds.Unit();T<Length;T+=Winds.Range(.73,1.44))
                     {
-                        const V P=S.A+Along*T+Side*(Hand*S.Half);
+                        const V Out=Side*Hand;
+                        const V P=S.A+Along*T+Out*S.Half;
                         const double Growth=Noise(P.X,P.Y,11.);
+                        const double Wear=Fade(-.27,.41,Noise(P.X,P.Y,4.6)-Growth*.51);
                         const bool Shade=Survey::Canopy(P)>.44;
                         const V Face=Along*Hand+Side*Winds.Range(-.56,.56);
+                        if(!Survey::HasPaving(S) && Bank.Unit()<.11+.56*Wear)
+                            WashedGravel(Bank,P,Out,.73+.74*Wear);
                         if(Growth>-.33 || Winds.Unit()<.48)
-                            Stand(P+Side*(Hand*Winds.Range(.21,.57)),Face,Winds.Range(.6,1.09),false);
+                        {
+                            const double Reach=Winds.Range(.21,.57)+Wear*Wear*.95;
+                            Stand(P+Out*Reach,Face,Winds.Range(.59,1.14)*(1.-.35*Wear),false);
+                        }
                         if(Growth>-.16)
                         {
-                            Stand(P+Side*(Hand*Winds.Range(.93,1.71)),-Face,Winds.Range(.95,1.56),Shade);
+                            Stand(P+Out*Winds.Range(.93,1.71),-Face,Winds.Range(.95,1.56),Shade);
                             if(Winds.Unit()<.51)
-                                Stand(P+Side*(Hand*Winds.Range(1.9,4.4)),Side,Winds.Range(.98,1.76),Shade);
+                                Stand(P+Out*Winds.Range(1.9,4.4),Side,Winds.Range(.98,1.76),Shade);
                         }
                         if(!Shade || Winds.Unit()>.43) continue;
-                        V Toe=P-Side*(Hand*Winds.Range(.14,1.12));
+                        V Toe=P-Out*Winds.Range(.14,1.12);
                         V N;
                         Toe.Z=FloorAt(Toe.X,Toe.Y,&N);
                         const auto Frame=FRotationMatrix::MakeFromZX(N,Face+Side*Growth*2.);
@@ -1382,12 +1553,20 @@ namespace Masonry
                 }
                 UE_LOG(LogTemp,Display,TEXT("VALE_UNDERWOOD %d bent grass stands, %d bracken fans, %d heather plants, %d litter patches, %d root systems, %d fescue mats"),
                        Bent.Num(),FrondFans.Num(),Heather.Num(),Duff.Num(),Roots.Num(),Sward.Num());
-                Kit.Models.Add(TEXT("ValeSward"),MoveTemp(Sward));
-                Kit.Models.Add(TEXT("ValeBent"),MoveTemp(Bent));
-                Kit.Models.Add(TEXT("ValeBracken"),MoveTemp(FrondFans));
-                Kit.Models.Add(TEXT("ValeHeather"),MoveTemp(Heather));
-                Kit.Models.Add(TEXT("ValeDuff"),MoveTemp(Duff));
-                Kit.Models.Add(TEXT("ValeRoots"),MoveTemp(Roots));
+                // Keep hand-placed growth around masonry. Append the smaller
+                // existing list to the field batch before transferring ownership.
+                auto Merge=[&](FName Name,TArray<FTransform>& Stands)
+                {
+                    auto& Local=Kit.Models.FindOrAdd(Name);
+                    Stands.Append(MoveTemp(Local));
+                    Local=MoveTemp(Stands);
+                };
+                Merge(TEXT("ValeSward"),Sward);
+                Merge(TEXT("ValeBent"),Bent);
+                Merge(TEXT("ValeBracken"),FrondFans);
+                Merge(TEXT("ValeHeather"),Heather);
+                Merge(TEXT("ValeDuff"),Duff);
+                Merge(TEXT("ValeRoots"),Roots);
             }
 
             // Each field dyke is made from courses of irregular split stones.
@@ -1537,6 +1716,24 @@ namespace Masonry
                 const double Begin=FPlatformTime::Seconds();
                 Grove(false);
                 Grove(true);
+                // The field structures occupy open moor. Mark their footprints
+                // after the fir survey to keep the same seeded forest elsewhere.
+                auto ReserveField=[&](const TCHAR* Name,double Back,double Depth,double Width)
+                {
+                    if(const auto* Items=Kit.Models.Find(FName(Name)))
+                    for(const auto& Item:*Items)
+                    {
+                        const V Face=Item.GetUnitAxis(EAxis::X);
+                        const double Scale=Item.GetScale3D().X;
+                        Site.Reserve(Item.GetLocation()*.01-Face*(Back*Scale),Face,
+                                     Depth*Scale+1.25,Width*Scale+1.25,2);
+                    }
+                };
+                ReserveField(TEXT("ValeBellGable"),1.8,3.37,3.73);
+                ReserveField(TEXT("ValeLintKiln"),1.04,2.18,2.62);
+                ReserveField(TEXT("ValeFieldGate"),0.,.42,2.13);
+                ReserveField(TEXT("ValeHurdle"),0.,.14,1.21);
+                ReserveField(TEXT("ValeMarch"),0.,1.03,1.03);
                 Moor();
                 Fields(Owner,Surface);
                 Verges();

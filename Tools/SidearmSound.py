@@ -13,6 +13,9 @@ ACTION = {"WyndShotA": .86, "WyndShotB": .86, "WyndShotC": .86,
           "WyndSwishA": .38, "WyndSwishB": .42, "WyndContact": .23}
 LENGTHS = {**ACTION, "WyndReload": 1.55, "WyndPickup": .45, "WyndImpact": .36}
 ARMOUR = {"WyndHarness": .32, "WyndClasp": .27}
+AUTOMATIC = {"WyndCompactReload": 1.82, "WyndRifleReload": 2.12,
+             **{"WyndCompact"+s: .54 for s in "ABCD"},
+             **{"WyndRifle"+s: .72 for s in "ABCD"}}
 ARCHIVE = "sfx_breaking_and_falling.zip"
 FILES = {
     "silencer.wav": "e851d01faf5674f80d1f881ed9299edcdecfeff1cca512a014ff8e694349059c",
@@ -127,6 +130,57 @@ def mix(lengths):
         wet = np.fft.irfft(np.fft.rfft(bus, 2*n) * np.fft.rfft(impulse, 2*n))[:n]
         bus += amount * normalized(wet)
 
+    if lengths is AUTOMATIC:
+        # Short dry cores can overlap. Leave headroom for the decay of the
+        # preceding notes. Each take has different transients and reflections.
+        foley = band(read("gunreload1.wav"), 115, 11800)
+        for heavy, family in enumerate(("WyndCompact", "WyndRifle")):
+            for i, letter in enumerate("ABCD"):
+                name = family + letter
+                bus = np.zeros(samples(lengths[name]))
+                t = np.arange(len(bus)) / RATE
+                drift = (1.0, .964, 1.043, .988)[i]
+                pitch = (.79 if heavy else 1.14) * drift
+                freq = (83 if heavy else 128) * drift
+                air = band(rng.normal(size=len(t)), 360, 3900 if heavy else 5800)
+                edge = band(rng.normal(size=len(t)), 1570, 8300)
+                body = np.sin(2*np.pi*(freq*t+1.26*(1-np.exp(-132*t))))
+                layer(bus, body*np.exp(-t*(39 if heavy else 64)), 0, .45 if heavy else .29)
+                layer(bus, air*np.exp(-t*(44 if heavy else 65)), .002, .31)
+                layer(bus, edge*np.exp(-t*210), .001, .19)
+                layer(bus, pop*np.exp(-np.arange(len(pop))*18/RATE), 0, .52, pitch)
+                layer(bus, thud[:samples(.085)], .002, .32 if heavy else .16, 1.27*pitch)
+                layer(bus, [tap, strike, hit, tick][i][:samples(.046)], .004, .125, pitch)
+                layer(bus, tick[:samples(.045)], .011, .07, .91*pitch)
+                layer(bus, [snap, click][i%2][samples(.096):samples(.15)],
+                      (.052 if heavy else .033)/drift, .19, pitch)
+                room_tail(bus, .097 if heavy else .067)
+                save(name, bus, .79 if heavy else .70)
+
+            name = family+"Reload"
+            length = lengths[name]
+            bus = np.zeros(samples(length))
+            speed = .82 if heavy else 1.09
+            # Time the strongest contacts to the glove animation. Leave
+            # the middle quiet enough to hear the sliding plates and cloth.
+            for centre, width, volume in ((.095,.059,.048),(.34,.078,.072),
+                                           (.51,.061,.073),(.76,.06,.052),(.89,.05,.047)):
+                t = np.arange(len(bus))/len(bus)
+                rub = band(rng.normal(size=len(bus)), 180, 1980)
+                layer(bus, rub*np.exp(-((t-centre)/width)**2), 0, volume)
+            layer(bus, foley[:samples(.4)], .19*length-.185/speed, .51, speed)
+            layer(bus, tap, .193*length, .18, .84*speed)
+            layer(bus, clink[:samples(.12)], .24*length, .12, .87*speed)
+            layer(bus, foley[samples(.59):samples(1.04)], .36*length, .16, speed)
+            layer(bus, snap, .602*length-.11/speed, .44, speed)
+            layer(bus, thud[:samples(.16)], .60*length, .34, speed)
+            layer(bus, hit[:samples(.08)], .611*length, .13, 1.14)
+            layer(bus, foley[samples(1.18):], .81*length-.12/speed, .48, speed)
+            layer(bus, click, .81*length-.084/speed, .24, speed)
+            room_tail(bus, .066)
+            save(name, bus, .74)
+        return
+
     # Each take has a different transient, air pressure envelope and metallic return.
     takes = (("A", 1.00, 23, strike, .047, snap[samples(.091):]),
              ("B",  .89, 20, tap,    .074, click[samples(.096):]),
@@ -216,8 +270,8 @@ def import_sounds(ue, lengths):
         ue.log(f"WYND_SFX {sound.get_path_name()} {duration:.3f} s")
 
 
-def main(armour=False, action_only=False):
-    lengths = ARMOUR if armour else ACTION if action_only else LENGTHS
+def main(armour=False, action_only=False, automatic=False):
+    lengths = AUTOMATIC if automatic else ARMOUR if armour else ACTION if action_only else LENGTHS
     try:
         import unreal
     except ImportError:

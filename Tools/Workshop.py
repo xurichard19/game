@@ -230,6 +230,13 @@ def export(name,objects,finish="Inn"):
         stream.write(positions)
         stream.write(light)
         stream.write(indices)
+    if name in ("ValeHandReach","ValeHandRight","ValeHandKnife"):
+        # The glove has disconnected plates and seams. Keep all of a digit's
+        # islands on the same clock irrespective of their distance to the palm.
+        starts=list(objects[0]["digit_starts"])
+        assert len(starts)==6 and starts[-1]==len(positions)//12
+        assert all(a<b for a,b in zip(starts,starts[1:]))
+        (OUT/(name+".digits")).write_bytes(struct.pack("<6I",*starts))
     print("MODEL",name,faces,slots,flush=True)
 
 if "--vale" in sys.argv:
@@ -241,14 +248,23 @@ if "--vale" in sys.argv:
     stores=["ValeKnife","ValeSidearm","ValeCompact","ValeLongCase","ValeHands"]
     selection=sys.argv[sys.argv.index("--vale")+1:]
     for module in selection or ["ValeKeep","ValeCathedral","ValeHouses","ValeStreet","ValeBridges","ValeCrags","ValeYard","ValeIron","ValeTrade","ValeBanks",
-                                "ValeLanding","ValeWynd","ValeUnderwood",*church,*keep,*wynd,*armory,*stores]:
+                                "ValeLanding","ValeWynd","ValeUnderwood","ValeWayside","ValeChurchyard","ValeQuayside",
+                                *church,*keep,*wynd,*armory,*stores]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         finish=next((name for name,group in (("Armory",armory),("Stores",stores),("Bothy",wynd),
                                              ("Orra",church),("Keep",keep)) if module in group),"Inn")
         for name,objects in import_module(module).build().items():
             assert name.startswith("Vale")
-            export(name,objects,"Gauntlet" if name=="ValeHandLeft" else finish)
+            moving_hands=("ValeHandLeft","ValeHandSupport","ValeHandRifle","ValeHandRight","ValeHandKnife")
+            export(name,objects,"Gauntlet" if name in moving_hands else finish)
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(module+".blend")),compress=True)
+    sys.exit(0)
+
+if "--conifers-only" in sys.argv:
+    import Conifers
+    for name,objects in Conifers.build().items():
+        export(name,objects)
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"Conifers.blend"),compress=True)
     sys.exit(0)
 
 if "--lantern-only" in sys.argv:

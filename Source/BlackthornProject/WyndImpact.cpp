@@ -1,7 +1,9 @@
 #include "WyndImpact.h"
+#include "Components/BoxComponent.h"
 #include "Components/DecalComponent.h"
 #include "Engine/World.h"
 #include "Explorer.h"
+#include "GroundsMode.h"
 #include "Materials/MaterialInterface.h"
 #include "Survey.h"
 
@@ -23,6 +25,64 @@ namespace Wynd
             });
             return Marks;
         }
+
+        bool TraceMark(const AWalker* Walker, FVector Eye, FVector& Forward, double Reach, FHitResult& Hit)
+        {
+            UWorld* World=Walker ? Walker->GetWorld() : nullptr;
+            if(!World || !Forward.Normalize()) return false;
+            FCollisionQueryParams Query(SCENE_QUERY_STAT(WyndImpact),false,Walker);
+            const FVector End=Eye+Forward*(Reach*Survey::WorldScale);
+            return World->LineTraceSingleByChannel(Hit,Eye,End,ECC_Visibility,Query) && !Hit.bStartPenetrating;
+        }
+
+        EHitSurface SurfaceAt(const AWalker* Walker,const FHitResult& Hit)
+        {
+            if(const auto* Part=Hit.GetComponent())
+            {
+                if(Part->ComponentHasTag(MetalTag)) return EHitSurface::Metal;
+                if(Part->ComponentHasTag(WoodTag)) return EHitSurface::Wood;
+            }
+            // A door leaf shares its wall's blocker. Resolve just the opening
+            // against the same surveyed jamb on either side of the threshold.
+            const auto* Mode=Walker->GetWorld()->GetAuthGameMode<AGroundsMode>();
+            const FVector At=Hit.ImpactPoint/Survey::WorldScale;
+            if(Mode)
+            {
+                const auto* Inside=Mode->OccupiedHome();
+                for(const auto& Door:Mode->WyndHomes())
+                {
+                    if(Inside && &Door!=Inside) continue;
+                    const FVector D=At-(Inside?Door.Inside(0.,Door.Jamb(),0.):Door.Sill);
+                    if(D.Z>=0. && D.Z<2.36 && FMath::Abs(D|Door.Out)<.36 &&
+                       FMath::Abs(D|(FVector::UpVector^Door.Out))<.67)
+                        return EHitSurface::Wood;
+                }
+            }
+            return EHitSurface::Stone;
+        }
+
+        double SlashDepth(const FHitResult& Hit, FVector Forward, double Incidence)
+        {
+            // Allow for the recessed display and fittings, but stop at the
+            // end of the original trace even when looking along the wall.
+            double Depth=FMath::Min(.42*Survey::WorldScale/Incidence,SlashReach*Survey::WorldScale-Hit.Distance);
+            if(const auto* Box=Cast<UBoxComponent>(Hit.GetComponent()))
+            {
+                // A thin prop may have another wall just behind it. Clip to
+                // the first exit from its own box, in the prop's local axes.
+                const FTransform& Frame=Box->GetComponentTransform();
+                const FVector At=Frame.InverseTransformPosition(Hit.ImpactPoint);
+                const FVector Ray=Frame.InverseTransformVector(Forward);
+                const FVector Extent=Box->GetUnscaledBoxExtent();
+                for(int Axis=0;Axis<3;++Axis)
+                {
+                    if(FMath::IsNearlyZero(Ray[Axis])) continue;
+                    const double Exit=Ray[Axis]>0. ? Extent[Axis] : -Extent[Axis];
+                    Depth=FMath::Min(Depth,(Exit-At[Axis])/Ray[Axis]);
+                }
+            }
+            return FMath::Max(0.,Depth);
+        }
     }
 
     int32 CountImpacts(const AWalker* Walker)
@@ -35,18 +95,14 @@ namespace Wynd
         for(auto* Mark:ActiveMarks(Walker)) Mark->DestroyComponent();
     }
 
-    static bool PlaceMark(AWalker* Walker, FVector Eye, FVector Forward, EMark Kind, FVector* OutPoint)
+    static bool PlaceMark(AWalker* Walker, FVector Eye, FVector Forward, EMark Kind, FVector* OutPoint,
+                          EHitSurface* Surface=nullptr)
     {
-        UWorld* World=Walker ? Walker->GetWorld() : nullptr;
-        if(!World || !Forward.Normalize()) return false;
-
         FHitResult Hit;
-        FCollisionQueryParams Query(SCENE_QUERY_STAT(WyndImpact),false,Walker);
         const bool Slash=Kind!=EMark::Chip;
-        const double Reach=Slash?1.25:Survey::Edge;
-        const FVector End=Eye+Forward*(Reach*Survey::WorldScale);
-        if(!World->LineTraceSingleByChannel(Hit,Eye,End,ECC_Visibility,Query) || Hit.bStartPenetrating)
-            return false;
+        if(!TraceMark(Walker,Eye,Forward,Slash?SlashReach:Survey::Edge,Hit)) return false;
+        if(OutPoint) *OutPoint=Hit.ImpactPoint;
+        if(Surface) *Surface=SurfaceAt(Walker,Hit);
         auto* Material=LoadObject<UMaterialInterface>(nullptr,Slash?
             TEXT("/Game/Materials/M_WyndSlash.M_WyndSlash"):TEXT("/Game/Materials/M_WyndImpact.M_WyndImpact"));
         if(!Material) return false;
@@ -68,7 +124,7 @@ namespace Wynd
         // the reticle on the rendered surface, including instanced fittings.
         const double Incidence=FMath::Max(.35,-FVector::DotProduct(Forward,Hit.ImpactNormal));
         const double Before=FMath::Min(Hit.Distance*.95,(Slash?.22:.43)*Survey::WorldScale/Incidence);
-        const double After=(Slash?.42:.68)*Survey::WorldScale/Incidence;
+        const double After=Slash?SlashDepth(Hit,Forward,Incidence):.68*Survey::WorldScale/Incidence;
         const FVector Center=Hit.ImpactPoint+Forward*((After-Before)*.5);
         FRandomStream Variation(HashCombine(GetTypeHash(FVector(Hit.ImpactPoint)),Order));
         FRotator Orientation=(-Forward).Rotation();
@@ -100,13 +156,22 @@ namespace Wynd
         // 1.5 s fade. Only the component should expire, never its owner.
         Mark->SetFadeOut(0.f,9.f,false);
         Mark->RegisterComponent();
-        if(OutPoint) *OutPoint=Hit.ImpactPoint;
         return true;
     }
 
-    bool PlaceImpact(AWalker* Walker, FVector Eye, FVector Forward, FVector* OutPoint)
+    EHitSurface PlaceImpact(AWalker* Walker, FVector Eye, FVector Forward, FVector& OutPoint)
     {
-        return PlaceMark(Walker,Eye,Forward,EMark::Chip,OutPoint);
+        EHitSurface Surface=EHitSurface::Miss;
+        PlaceMark(Walker,Eye,Forward,EMark::Chip,&OutPoint,&Surface);
+        return Surface;
+    }
+
+    bool CanPlaceSlash(const AWalker* Walker, FVector Eye, FVector Forward, FVector* OutPoint)
+    {
+        FHitResult Hit;
+        if(!TraceMark(Walker,Eye,Forward,SlashReach,Hit)) return false;
+        if(OutPoint) *OutPoint=Hit.ImpactPoint;
+        return true;
     }
 
     bool PlaceSlash(AWalker* Walker, FVector Eye, FVector Forward, bool Reverse, FVector* OutPoint)

@@ -27,7 +27,7 @@ void Masonry::FWorkshop::Prepare()
 
 void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMaterial)
 {
-    if(!Cast.IsEmpty()) UFigureMovement::OnWynd(Owner,Cast);
+    if(!Cast.IsEmpty()) UFigureMovement::OnWynd(Owner,Cast,Models);
     int Count=0,Missing=0;
     for(auto& Group:Models)
     {
@@ -57,7 +57,7 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
             for(const TCHAR* Candidate:Names) if(Name==Candidate) return true;
             return false;
         };
-        const bool Pine=Name.StartsWith(TEXT("Pine"));
+        const bool IsPine=Name.StartsWith(TEXT("Pine"));
         const bool Fern=Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge"));
         const bool Rock=Name.StartsWith(TEXT("MossRock"));
         const bool Gutter=Name.StartsWith(TEXT("ValeGutter"));
@@ -67,13 +67,13 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         const bool Small=Gutter || Tuft || Underwood || Name==TEXT("ValeGravel");
 
         // Simplify repeated geometry earlier without moving the outer draw limits.
-        if(Pine || Fern || Rock || Underwood) Parts->SetLODDistanceScale(.55f);
+        if(IsPine || Fern || Rock || Underwood) Parts->SetLODDistanceScale(.55f);
         else if(Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeCrag")) ||
                 Name.StartsWith(TEXT("ValeWall")) || Name==TEXT("ValeTurret"))
             Parts->SetLODDistanceScale(.65f);
 
         if(Material==TEXT("M_Stores")) Parts->InstancingRandomSeed=97513;
-        if(Pine || Is({TEXT("ValeFaceDyeLine"),TEXT("ValeFaceHouseLine")}))
+        if(IsPine || Is({TEXT("ValeFaceDyeLine"),TEXT("ValeFaceHouseLine"),TEXT("ValeFacePulleyLine")}))
         {
             // Keep shadows cached while the nearest needles and loose cloth move.
             Parts->SetWorldPositionOffsetDisableDistance(7500);
@@ -90,6 +90,7 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         else if(Tuft) Parts->SetCullDistances(3300,5200);
         else if(Gutter || Is({TEXT("ValeShingle"),TEXT("ValeGravel")})) Parts->SetCullDistances(2700,4500);
         else if(Name.StartsWith(TEXT("ValeFace"))) Parts->SetCullDistances(8100,10800);
+        else if(Is({TEXT("ValeMarch"),TEXT("ValeFieldGate"),TEXT("ValeHurdle")})) Parts->SetCullDistances(18100,25300);
         else if(Name.StartsWith(TEXT("ValePave"))) Parts->SetCullDistances(10100,13900);
         else if(Name==TEXT("ValeRush")) Parts->SetCullDistances(6900,11100);
         else if(Is({TEXT("ValeCart"),TEXT("ValeStall"),TEXT("ValeWell"),TEXT("ValeSkiff"),TEXT("ValeLanding"),TEXT("ValeDavit")}))
@@ -114,6 +115,7 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
 }
 
 #if WITH_EDITOR
+#include "StaticMeshResources.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
@@ -142,13 +144,41 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     if((Magic!=0x314b5442 && !HasLight) || !Points || !Faces || !Slots || Slots>32 ||
         16LL+Slots*32LL+Points*(HasLight?13LL:12LL)+Faces*(HasFinish?41LL:40LL)!=Buffer.Num()) return false;
     FString Name=FPaths::GetBaseFilename(Filename);
-    // Corresponding points in the three authored poses share the same
+    // Corresponding points in the authored poses share the same
     // vertex indices before the engine splits seams and builds its LODs.
     // Pack the deltas once at import so the runtime needs a single hand.
-    const bool Gauntlet=Name==TEXT("ValeHandLeft");
+    const bool Cradle=Name==TEXT("ValeHandSupport") || Name==TEXT("ValeHandRifle");
+    const bool KnifeHand=Name==TEXT("ValeHandKnife");
+    const bool RightHand=KnifeHand || Name==TEXT("ValeHandRight");
+    const bool Gauntlet=Cradle || RightHand || Name==TEXT("ValeHandLeft");
     TArray<FVector3f> Open,Carry;
+    TArray<float> DigitPhase;
     if(Gauntlet)
     {
+        {
+            TArray<uint8> Bytes;
+            const FString Mask=RightHand?Name+TEXT(".digits"):TEXT("ValeHandReach.digits");
+            if(!FFileHelper::LoadFileToArray(Bytes,*(FPaths::GetPath(Filename)/Mask)) ||
+               Bytes.Num()!=6*sizeof(uint32)) return false;
+            FMemoryReader Ranges(Bytes);
+            uint32 Start=0;
+            Ranges << Start;
+            DigitPhase.Init(.5f,Points);
+            // Thumb, index, middle, ring, little. The centre pads meet
+            // first, with the outer fingers and thumb finishing the wrap.
+            constexpr float Phases[]={1.f,.38f,0.f,.22f,.7f};
+            for(int32 Digit=0;Digit<5;Digit++)
+            {
+                // The knife sculpt has its thumb last.
+                const float Phase=Phases[KnifeHand?(Digit+1)%5:Digit];
+                uint32 End=0;
+                Ranges << End;
+                if(Start>=End || End>Points) return false;
+                for(uint32 J=Start;J<End;++J) DigitPhase[J]=Phase;
+                Start=End;
+            }
+            if(Start!=Points) return false;
+        }
         auto Target=[&](const TCHAR* Pose,TArray<FVector3f>& Positions)
         {
             TArray<uint8> Bytes;
@@ -168,9 +198,10 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             }
             return !TargetFile.IsError();
         };
-        if(!Target(TEXT("ValeHandOpen.btk"),Open) || !Target(TEXT("ValeHandChange.btk"),Carry))
+        const FString Release=RightHand?Name+TEXT("Open.btk"):Cradle?TEXT("ValeHandReach.btk"):TEXT("ValeHandOpen.btk");
+        if(!Target(*Release,Open) || (!RightHand && !Target(TEXT("ValeHandChange.btk"),Carry)))
         {
-            UE_LOG(LogTemp,Error,TEXT("Re-export the three matching left gauntlet poses together."));
+            UE_LOG(LogTemp,Error,TEXT("Re-export the matching gauntlet poses together for %s."),*Name);
             return false;
         }
     }
@@ -244,12 +275,13 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             if(HasFinish)
             {
                 const FLinearColor Tint=FLinearColor::FromSRGBColor(FColor(R,G,Blue));
-                Colors[Id]=FVector4f(Tint.R,Tint.G,Tint.B,1.f);
+                Colors[Id]=FVector4f(Tint.R,Tint.G,Tint.B,Gauntlet?DigitPhase[Index]:1.f);
                 UVs.Set(Id,1,FVector2f(Finish,Light[Index]/255.f));
                 if(Gauntlet)
                 {
                     const FVector3f Origin=Positions[FVertexID(Index)];
-                    const FVector3f A=Open[Index]-Origin,B=Carry[Index]-Origin;
+                    const FVector3f A=Open[Index]-Origin;
+                    const FVector3f B=RightHand?FVector3f::ZeroVector:Carry[Index]-Origin;
                     UVs.Set(Id,2,FVector2f(A.X,A.Y));
                     UVs.Set(Id,3,FVector2f(A.Z,B.X));
                     UVs.Set(Id,4,FVector2f(B.Y,B.Z));
@@ -267,6 +299,9 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     }
     const FName FinishName=Mesh->GetStaticMaterials()[0].MaterialSlotName;
     const bool Stores=FinishName==TEXT("M_Stores") || Gauntlet;
+    const bool FineDetail=Stores && (Name.StartsWith(TEXT("ValeHand")) || Name.StartsWith(TEXT("ValeVambrace")) ||
+        Name.StartsWith(TEXT("ValeCompact")) || Name.StartsWith(TEXT("ValeLongCase")) ||
+        Name==TEXT("ValeKnife") || Name==TEXT("ValeSidearm"));
     const bool Figure=FinishName==TEXT("M_Figures");
     const bool Home=FinishName==TEXT("M_Bothy") || FinishName==TEXT("M_Armory") || Stores;
     if(HasFinish && (Home || Figure || Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeFace")) ||
@@ -285,6 +320,17 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             if(Tris.Num()==2 && (Normals[Tris[0]]|Normals[Tris[1]])<Limit)
                 Hard[Edge]=true;
         }
+        if(FineDetail)
+        {
+            // On sub-millimetre bevels the area-weighted sum can be below
+            // Normalize's default cutoff. Keep its direction before the
+            // mesh builder computes the final MikkTSpace tangents.
+            FStaticMeshOperations::ComputeTangentsAndNormals(Desc,EComputeNTBsFlags::Normals|EComputeNTBsFlags::WeightedNTBs);
+            auto Smooth=Attr.GetVertexInstanceNormals();
+            for(FTriangleID Tri:Desc.Triangles().GetElementIDs())
+                for(FVertexInstanceID Corner:Desc.GetTriangleVertexInstances(Tri))
+                    Smooth[Corner]=Smooth[Corner].GetSafeNormal(1.e-20f,Normals[Tri]);
+        }
     }
     const bool Pine=Name.StartsWith(TEXT("Pine"));
     // The cartway is assembled from hundreds of individually chipped stones.
@@ -297,12 +343,14 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         Cluster.bExplicitTangents=true;
     }
     const bool Small=Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge"));
-    const int Lods=Pine?4:(Faces>500?3:1);
+    // The morphing glove only appears at arm's length. Simplification
+    // would blend the timing and pose deltas across adjacent fingertips.
+    const int Lods=Gauntlet?1:Pine?4:(Faces>500?3:1);
     Mesh->SetNumSourceModels(Lods);
     for(int I=0;I<Lods;I++)
     {
         auto& Src=Mesh->GetSourceModel(I);
-        Src.BuildSettings.bRecomputeNormals=true;
+        Src.BuildSettings.bRecomputeNormals=!FineDetail;
         Src.BuildSettings.bRecomputeTangents=true;
         Src.BuildSettings.bUseMikkTSpace=HasLight;
         Src.BuildSettings.bComputeWeightedNormals=HasFinish;
@@ -332,6 +380,18 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     Mesh->CommitMeshDescription(0);
     Mesh->Build(true);
     FStaticMeshCompilingManager::Get().FinishCompilation({Mesh});
+    // Reduction can remove an entire section of twigs. A missing mask on
+    // the remaining cards paints rectangular bark sheets across the valley.
+    if(Pine)
+    {
+        const int32 Needles=Mesh->GetMaterialIndex(TEXT("M_Branch"));
+        for(const auto& LOD:Mesh->GetRenderData()->LODResources)
+            if(!LOD.Sections.ContainsByPredicate([&](const auto& Section){return Section.MaterialIndex==Needles;}))
+            {
+                UE_LOG(LogTemp,Error,TEXT("Missing needle material on a reduced level of %s"),*Name);
+                return false;
+            }
+    }
     if(New) FAssetRegistryModule::AssetCreated(Mesh);
     Mesh->MarkPackageDirty();
     FSavePackageArgs Save;

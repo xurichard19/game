@@ -11,6 +11,9 @@ Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) genera
 | [ValeKeep.py](../Tools/ValeKeep.py) | `ValeKeep`, `ValeKeepGate`, `ValeKeepWard`, `ValeGateL`, `ValeGateR`, `ValeTurret`, `ValeCrownA` through `C` | The first three share the gate threshold. The oak leaves pivot at (−0.59, ±2.323, 0) m. The separate round tower repeats down the cliff. Three worn stair sections share the same grade and rail sockets. |
 | [ValeCathedral.py](../Tools/ValeCathedral.py) | `ValeOrra` with suffixes `West`, `Nave`, `Aisles`, `Bell`, `Spires`, `Cross`, `PortalL`, `PortalR`, plus `ValeFaceOrra` | The two portal leaves pivot on the west jambs at (0.13, ±2.69, 1.35) m. The remaining seven parts share the west door origin. The spires and lantern galleries stay visible across the gorge. |
 | [ValeYard.py](../Tools/ValeYard.py) | `ValeYard` | Churchyard enclosure and weathered markers. Reuses cathedral and street carving routines. |
+| [ValeChurchyard.py](../Tools/ValeChurchyard.py) | `ValeReliquary`, `ValePaveCourt` | The iron canopy sits on the table tomb. The continuous courts use broad flags without road kerbs. |
+| [ValeQuayside.py](../Tools/ValeQuayside.py) | `ValeFace` with suffixes `Herring`, `Mooring`, `Return`, `Shambles`, `PulleyLine` | Net spars, fenders, shutters, herb stalls and drying lines. The cloth shares the Wynd wind material. |
+| [ValeWayside.py](../Tools/ValeWayside.py) | `ValeBellGable`, `ValeLintKiln`, `ValeMarch`, `ValeFieldGate`, `ValeHurdle` | Original field masonry and joinery. The standing walls face +X. Gate and fence lengths run along Y. [Waysides.cpp](../Source/BlackthornProject/Waysides.cpp) seats them on the terrain. |
 | [ValeHouses.py](../Tools/ValeHouses.py) | `ValeHouseA` through `G`, `ValeFaceA` through `G`, `ValeGallery`, `ValeDraper` | Each house and its fittings share a street datum. A and C have lit sconces. F is a drying loft and G is a two-storey croft. Keep the doorway positions in `Burgh.cpp` and chimney mouths in `Grounds.cpp` aligned when changing the plots. |
 | [ValeStreet.py](../Tools/ValeStreet.py) | `ValePaveA`, `ValePaveB`, `ValeTreadA`, `ValeTreadB`, `ValeWall`, `ValeWallHigh`, `ValeGutterA`, `ValeGutterB`, `ValeWyndSteps` | Cambered paving with shallow ruts, kerb debris, coping stones and a seven-step course for the steepest climb. |
 | [ValeWynd.py](../Tools/ValeWynd.py) | `ValeFace` with suffixes `Canopy`, `Crescent`, `Flax`, `Billets`, `Creel` | Stitched oilskin, drying flax, bound firewood and a woven basket. The crescent sign stays in the asset library and has no placement on High Wynd. |
@@ -69,7 +72,11 @@ Seven Blender modules produce 46 meshes, including four objects from Poly Haven.
 | [ValeRemnants.py](../Tools/ValeRemnants.py) | `ValeWashTub`, `ValeHideFrame`, `ValeDryHerbs`, `ValeDryFish`, `ValeFlaxWheel`, `ValeGrainWeights`, `ValeNightLight` | The two lines hang from the underside of a joist. The tallow light mounts on a wall. |
 | [ValeGoods.py](../Tools/ValeGoods.py) | `ValePail`, `ValeHamper`, `ValeSeaChest`, `ValeOnion` | Recentered on the base with the source scale and mapped surfaces intact. |
 
-The Wynd police armory uses ten original meshes. [ValeArmory.py](../Tools/ValeArmory.py) and [ValeDisplay.py](../Tools/ValeDisplay.py) share the door origin. [ValeLockers.py](../Tools/ValeLockers.py) supplies the five lockers and reusable transit case. [ValeConsole.py](../Tools/ValeConsole.py) supplies the desk, chair and noticeboard.
+The Wynd police armory uses ten original display and room meshes. Each primary also exports a separate view mesh and animated insert with a shared origin. [ValeArmory.py](../Tools/ValeArmory.py) and [ValeDisplay.py](../Tools/ValeDisplay.py) share the door origin. [ValeLockers.py](../Tools/ValeLockers.py) supplies the five lockers and reusable transit case. [ValeConsole.py](../Tools/ValeConsole.py) supplies the desk, chair and noticeboard.
+
+[ValeCompact.py](../Tools/ValeCompact.py) and [ValeLongCase.py](../Tools/ValeLongCase.py) generate the unbranded close-up models and their matching wall displays. The compact pairs a ribbed shell with polished black metal (finish 95). The AR combines satin bronze (94), dark trim and a glass rim (93). [ValeHands.py](../Tools/ValeHands.py) builds the knight’s layered gloves and sleeves, including separate support poses for each primary and a relaxed reach pose for transitions. The supplied images and clips served as visual references. The meshes are original.
+
+[ValeSidearm.py](../Tools/ValeSidearm.py) uses the same black finish on the unbranded pistol with softer graphite and textured grip surfaces. [ValeKnife.py](../Tools/ValeKnife.py) pairs dark trim with satin steel (96). Both are original meshes shared between the display and first-person view. The two right glove sculpts each have a matching release pose. The leather, mail and overlapping cuff plates stay connected at a common wrist pivot.
 
 The [four reusable display props](architecture.md#armory-props) use [M_Stores.hlsl](../Tools/M_Stores.hlsl) with ambientCG’s [Metal 009](https://ambientcg.com/view?id=Metal009) brushed metal maps. The cabinet and the props share Rob Tuytel’s [Metal Plate 02](https://polyhaven.com/a/metal_plate_02). [M_Armory.hlsl](../Tools/M_Armory.hlsl) uses Dimitrios Savva’s [Smooth Concrete Floor](https://polyhaven.com/a/smooth_concrete_floor) alongside the existing rock, plaster, plank and twill textures. All three new sets are [CC0](https://creativecommons.org/publicdomain/zero/1.0/). [WyndSources.py](../Tools/WyndSources.py) verifies the downloads. The nine 2K texture packages live under `Content/Scans`.
 
@@ -108,6 +115,8 @@ From the project root, run this in PowerShell.
 The [download script](../Tools/DownloadScans.ps1) saves missing JPEGs to `Saved/Dev/AssetCheck` and checks each download against Poly Haven's original MD5 checksum. Existing files stay untouched. The script leaves Unreal assets alone and requires no account or extra software.
 
 ## Forest and village sources
+
+Use `Workshop.py -- --conifers-only` to rebuild the four firs with the existing needle texture. Keep the trunk and masked needles ahead of the fine bark in the material list. The mesh reducer removes the fine branches first, and the importer checks that every level still has a needle mask.
 
 The forest, village and cliff materials bring the total to 58 imported textures in `Content/Scans`, including the branch texture rendered in Blender. [Conifers.py](../Tools/Conifers.py) combines scanned trunks with generated branches. [Workshop.py](../Tools/Workshop.py) also prepares the scanned fern clumps and moss-covered rocks. The project retains the original 42 workshop models alongside the Vale collection.
 
@@ -154,21 +163,48 @@ Each model folder contains a `.gltf` scene, a `.bin` mesh buffer and a `textures
 
 ## Greywater character studies
 
+### Three strangers
+
+Open [GreywaterCast-v4.blend](design/characters/GreywaterCast-v4.blend) in Blender 5.3 for the [five-figure lineup](design/characters/ThreeStrangers-v8-Scale.png). Keep it beside [ThreeStrangers-v8.blend](design/characters/ThreeStrangers-v8.blend) and [HighWynd-v4.blend](design/characters/HighWynd-v4.blend). The small lineup file links the editable collections in those two files by relative path. Choose **Heights**, **Day** or **Night** from the view-layer selector. The latter two switch the Ripper and angel together under fixed light.
+
+[Chapel portraits](design/characters/ThreeStrangers-v8-Outcasts.png) · [Front](design/characters/ThreeStrangers-v8.png) · [Back](design/characters/ThreeStrangers-v8-Reverse.png) · [High Wynd](design/characters/HighWynd-v4.png)
+
+- **Hollow Knight.** The [armour study](design/characters/ThreeStrangers-v8-Armour.png) shows a 2.85 m figure measured to the top of the lowered helmet. Its raised visor opens onto an empty shell. [Hollow.py](../Tools/Figures/Hollow.py) builds the plate, torn mantle and supporting harness over [Stature.blend](design/characters/Stature.blend). [Reliquary.py](../Tools/Figures/Reliquary.py) shapes the platinum and gilded surfaces, chipped laurel engraving, dents and pitting along exposed edges. [HollowBreaches.py](../Tools/Figures/HollowBreaches.py) cuts one hole in the breastplate and the other in the exposed gold shoulder plate. Both holes have turned edges and an open cavity behind them. [Threadbare.py](../Tools/Figures/Threadbare.py) cuts long splits and smaller worn patches into the mantle and follows the torn edges with loose yarn and broken gilt binding.
+- **Executioner.** The [build comparison](design/characters/ThreeStrangers-v6-Build.png) shows V5 on the left and V6 on the right, both 1.95 m to the top of the hood. V8 keeps the V6 Executioner. The [anatomy](../Tools/Figures/HeadsmanAnatomy.py) and [face](../Tools/Figures/HeadsmanVisage.py) use the local CC0 MakeHuman HM08 base and male targets. [HeadsmanHood.py](../Tools/Figures/HeadsmanHood.py) fits the burlap sack to the eyes and packs the woven texture. [HeadsmanSkin.py](../Tools/Figures/HeadsmanSkin.py) adds pigmentation and scars. [HeadsmanBody.py](../Tools/Figures/HeadsmanBody.py) and [HeadsmanFinish.py](../Tools/Figures/HeadsmanFinish.py) build the apron, fittings and bloodstain mask. To inspect the [hood fitting](design/characters/ThreeStrangers-v6-Fitting.png), switch to camera 09 and toggle **Hood | hide to reveal face** under **III / Executioner**. Camera 10 frames the eye openings.
+- **Ripper.** [WatchmanFinish.py](../Tools/Figures/WatchmanFinish.py) keeps the original [High Wynd](design/characters/HighWynd.blend) facial projection, eyes, teeth, brows and goatee in [both expressions](design/characters/HighWynd-v4-Watchman.png). The later scalp groom and [tailored clothing](design/characters/HighWynd-v4-Habits.png) remain. [WatchmanPose.py](../Tools/Figures/WatchmanPose.py) staggers his feet, turns his shoulders and braces his hand against the hidden jamb. The [lean study](design/characters/HighWynd-v4-Lean.png) shows the 1.85 m night pose from the front, at the corner and in profile. He stands 1.95 m upright.
+- **Plague Doctor.** The 1.95 m [physician](../Tools/Figures/Pestilence.py) retains the [stitched beak and smoked lenses](../Tools/Figures/PhysicMask.py) and [fitted cape and sleeves](design/characters/ThreeStrangers-v4-Physician.png). The supplied photograph guided his tailoring and pose.
+- **Marble angel.** [LamentFinish.py](../Tools/Figures/LamentFinish.py) retains the [closed and open eyes](design/characters/HighWynd-v2-Vigil.png) and [carved wings](design/characters/HighWynd-v2-Wings.png) of the previous study. The figure measures 2.40 m at rest and 2.55 m to the raised wings in pursuit.
+
+Use frames 1, 61, 121 and 181 in ThreeStrangers-v8 for the front, profile, back and opposite profile during its ten-second turntable. Cameras 03 and 13 through 16 cover the Knight. Use camera 15 for the breastplate and shoulder and camera 16 at frame 121 for the back of the mantle. The studies are for Blender review. The playable rigs and Unreal packages still use the existing game assets.
+
+Previous studies include [V1](design/characters/ThreeStrangers.blend), [V2](design/characters/ThreeStrangers-v2.blend), [V3](design/characters/ThreeStrangers-v3.blend), [V4](design/characters/ThreeStrangers-v4.blend), [V5](design/characters/ThreeStrangers-v5.blend), [V6 before the two openings and cape tears](design/characters/ThreeStrangers-v6.blend), [V7 with both holes in the chest](design/characters/ThreeStrangers-v7.blend), the [previous lean](design/characters/HighWynd-v3.blend), the [first lineup](design/characters/GreywaterCast.blend), [second lineup](design/characters/GreywaterCast-v2.blend) and [third lineup](design/characters/GreywaterCast-v3.blend).
+
+Run the scripts from the project root in this order. [WyndPortraits.py](../Tools/Figures/WyndPortraits.py) reads the original packed sculpts. [Triptych.py](../Tools/Figures/Triptych.py) saves the three-character studio before loading the nighttime Ripper into the temporary [chapel set](../Tools/Figures/UnderBells.py). [GreywaterCast.py](../Tools/Figures/GreywaterCast.py) links the two studies and checks the three view layers on reopening. [HeadsmanReview.py](../Tools/Figures/HeadsmanReview.py) measures arm sections and photographs the V5 and V6 Executioners with the same lens.
+
+~~~powershell
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/WyndPortraits.py -- --render --watchman --costumes --lean --verify
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Triptych.py -- --review --render --rear --armour --fit --outcasts
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterCast.py -- --render
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/HeadsmanReview.py
+~~~
+
 ### Current sculpt review
 
-Run `.\Play.cmd cast` to see the knight, sorcerer and both Rippers pause, walk and turn on High Wynd. Use **N** to switch between sunrise, night and overcast. The street preview adds a soft reflection from the cooper's frontage. It leaves the street collision unchanged and runs only in the preview.
+Run `.\Play.cmd cast` to see the knight, sorcerer and both Rippers walk from the inn, turn back, climb seven courses of High Wynd and descend. Run `.\Play.cmd stairs` to start by the [stair climb and descent](design/characters/HighWynd-Stairs.mp4). Use **N** to switch between sunrise, night and overcast. The street preview adds a soft reflection from the cooper's frontage. It leaves the street collision unchanged and runs only in the preview.
 
-In ordinary play, descend the church stairs to see six angels on each side of the crypt. Use `.\Play.cmd crypt` for a direct visit. An angel holds its whole pose while its bounds intersect the camera view. A brief delay after it leaves the frame keeps the statue from moving when the player glances along an edge. Unseen statues take short steps within their bays. The statues have no blocking collision.
+In ordinary play, descend the church stairs to see six angels on each side of the crypt. Use `.\Play.cmd crypt` for a direct visit. Each statue starts upright with its eyes closed and a distinct gesture. It waits for a first sighting and holds its whole pose while its bounds intersect the camera view. After a brief delay outside the frame, it can shift within its bay and lift its gaze while retaining the same gesture. The statues have no blocking collision.
 
-[Watch the in-engine motion study](design/characters/HighWynd-Motion.mp4) or open [HighWynd-Rigged.blend](design/characters/HighWynd-Rigged.blend). The Blender timeline plays the idle and walk previews at 30 fps. Select an armature in the Outliner and choose its Idle or Walk action for an individual loop. The two angel rigs also have Crypt poses actions. Their joints can be posed in Blender independently of the camera rule in Unreal.
+[Watch the in-engine motion study](design/characters/HighWynd-Motion.mp4) or open [HighWynd-Rigged.blend](design/characters/HighWynd-Rigged.blend). The Blender timeline plays the idle and walk previews at 30 fps. Select a walking character's armature and choose Idle or Walk for an individual loop. Its High Wynd action includes travel, stops, turns and the return trip. On the Benediction armature, frames 2 through 13 of the Crypt poses action show the twelve resting poses in pairs from the stairs to the shrine.
 
-[Crypt aisle](design/characters/CryptAisle.png) · [Side view](design/characters/CryptRow.png)
+[Four walks in profile](design/characters/HighWynd-Footwork.mp4) · [Twelve resting poses](design/characters/CryptPoses.png) · [Crypt aisle](design/characters/CryptAisle.png) · [Side view](design/characters/CryptRow.png)
 
 [Sunrise](design/characters/WyndCast.png) · [Night](design/characters/WyndCastNight.png) · [Street approach](design/characters/WyndLane.png) · [Angels](design/characters/WyndAngels.png) · [Knight and sorcerer](design/characters/WyndPair.png) · [Ripper poses](design/characters/WyndWatch.png)
 
 [HighWynd.blend](design/characters/HighWynd.blend) contains all six editable sculpts. Its [front view](design/characters/HighWynd.png) uses a level floor and an orthographic camera. The angel measures 2.40 m standing and reaches 2.55 m at the raised wings in pursuit. The Ripper stands 1.95 m tall and reaches 1.91 m when leaning. The knight measures 1.88 m to the helmet and the sorcerer 1.85 m to the hood.
 
 The two studio cameras show the [Ripper's hair and expressions](design/characters/WyndHair.png) and the [sorcerer's stained robes](design/characters/WyndCloth.png).
+
+[VesperFace.py](../Tools/Figures/VesperFace.py) exports the neutral Watchman portrait on the leaning Ripper's head joint. Run it with Blender from the project root, set `$env:BLACKTHORN_MODELS` to `ValeVesperFace`, and run the `ImportWorkshop.py` command below. The rigid replacement shares the face material with the original grin, so the coat and stance stay unchanged in Vesper Close.
 
 [Procession.py](../Tools/Figures/Procession.py) assembles [Stature](design/characters/Stature.blend) and [Figures-v5](design/characters/Figures-v5.blend). It scales each root uniformly, fits dark hair to the Ripper's scalp and adds stains to the sorcerer's plum cloth. [Cast.py](../Tools/Figures/Cast.py) bakes those scales into the street meshes after projecting the knight's wear map. It also bakes short-range visibility. The character material uses the wear map and the existing Watchman concept sheet.
 
@@ -179,6 +215,8 @@ Use the [workshop environment](architecture.md#export) from the project root aft
 & $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Procession.py -- --render --details
 & $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Cast.py
 & $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Rig.py
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/CryptStudy.py
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/WalkStudy.py
 $author = @('-run=pythonscript', '-EnablePlugins=PythonScriptPlugin', '-nullrhi', '-unattended')
 $env:BLACKTHORN_MATERIALS = 'M_Figures'
 & $editor $project @author "-script=$PWD\Tools\materials.py"
@@ -191,9 +229,24 @@ Remove-Item Env:BLACKTHORN_MODELS,Env:BLACKTHORN_MATERIALS
 .\Play.cmd cryptcheck
 .\Play.cmd castreel
 & $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Reel.py
+.\Play.cmd stairreel
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Reel.py -- --stairs
+.\Play.cmd stairreel 900p night
 ~~~
 
-[Rig.py](../Tools/Figures/Rig.py) validates the Blender point order against each BTK3 mesh before writing weights, rest joints and parent-relative transforms. [ImportRigs.py](../Tools/Figures/ImportRigs.py) uses the Unreal mesh descriptions to build the skeletal meshes, skeletons and sampled motion assets in `Content/Figures`. The game blends those samples on poseable mesh components. The two castcheck passes hold the reference poses for lighting review. The castreel pass checks the live walks, camera holds and movement outside the frame.
+[Rig.py](../Tools/Figures/Rig.py) validates the Blender point order against each BTK3 mesh before writing weights, rest joints and parent-relative transforms. [Footsteps.py](../Tools/Figures/Footsteps.py) solves the legs against fixed footprints and checks planted soles throughout the route. [Devotions.py](../Tools/Figures/Devotions.py) defines the gestures for each pair of crypt bays. [ImportRigs.py](../Tools/Figures/ImportRigs.py) builds the skeletal meshes, skeletons and sampled motion assets in `Content/Figures`. Unreal uses the same samples for the component's travel and the joint poses. The two castcheck passes hold the reference poses for lighting review. The castreel pass checks the live walks, camera holds and movement outside the frame.
+
+#### Walking performances
+
+The knight and both Ripper sculpts use different sections of Carnegie Mellon take [38_04](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/038/38_04.bvh). The sorcerer uses the slower [36_02](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/036/36_02.bvh). The data used in this project was obtained from [mocap.cs.cmu.edu](https://mocap.cs.cmu.edu/). The database was created with funding from NSF EIA-0196217. CMU permits use in games and animation and prohibits selling the data itself, including converted copies. [Bruce Hahne's BVH conversion](https://github.com/una-dinosauria/cmu-mocap/blob/master/READMEFIRST.txt) adds no restrictions.
+
+[WalkTakes.npz](../Tools/Figures/WalkTakes.npz) contains the filtered movement tracks needed to rebuild the walks. To regenerate the tracks, put `38_04.bvh` and `36_02.bvh` in `Saved/Dev/WalkReference` and run [Capture.py](../Tools/Figures/Capture.py) from the project root with Python and NumPy before running Rig.py. Footsteps.py fits the recorded motion to each costume and skeleton. The Blender action shows the original level walk. Unreal extends its uphill return over the actual street.
+
+#### Foot placement on the Wynd
+
+ImportRigs.py samples the top faces of ValePaveA, ValePaveB and ValeWyndSteps into `Content/Figures/WyndFooting.uasset` at 2 cm intervals. Rebuild that package after changing the source stones. At street creation, [FigureFooting.cpp](../Source/BlackthornProject/FigureFooting.cpp) uses the placed modules' transforms to fit a support plane under each boot. It places one foot per tread, plans the turn, and looks ahead to lower the hips before a drop. At playback it solves both legs against these contacts and adjusts the toe bends and robe. This targets the static High Wynd paving. The player's smooth collision ramp and the statues' camera checks remain separate.
+
+The two reel checks sample each complete route at 60 Hz. Look for four `WYND_IK` passes with seven rises and seven drops, followed by `WYND_STAIR_REEL PASS` in the stair review. The night pass records matching stills every second.
 
 ### Roadworn study
 
@@ -266,7 +319,7 @@ The anatomy in Tools/Figures comes from MakeHuman's [HM08 base](https://github.c
 
 ## High Wynd sidearm sounds
 
-The sidearm and knife cues in `Content/Audio` combine original synthesis with [CC0](https://creativecommons.org/publicdomain/zero/1.0/) effects from OpenGameArt.
+The armory cues in `Content/Audio` combine original synthesis with [CC0](https://creativecommons.org/publicdomain/zero/1.0/) effects from OpenGameArt.
 
 - [Hollywood-style pistol silencer sound effect](https://opengameart.org/content/hollywood-style-pistol-silencer-sound-effect) by bart provides the short pop in `WyndShotA`, `WyndShotB` and `WyndShotC`. Each take has its own attack, metallic accent and air burst. A synthesized bass pulse and a diffuse room response give the pop weight and a soft decay.
 - [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo provides `gunreload1.wav`. The three accents in `WyndReload` follow the 1.55-second animation.
@@ -275,6 +328,10 @@ The sidearm and knife cues in `Content/Audio` combine original synthesis with [C
 
 `WyndSwishA` and `WyndSwishB` are synthesized from three bands of filtered noise. The pitch drops as the sound passes the listener. The swishes crest about 0.18 seconds into the animation, just before contact.
 
+For the current surface responses run `Tools/WyndContactSound.py` in Blender, then in the Unreal Python commandlet. It synthesises the three variations each of `WyndImpactStone`, `WyndImpactWood` and `WyndImpactMetal` from seeded noise, decaying tones and short reflections. These are original project sounds. The earlier `WyndImpact` remains in the source bank.
+
+Use `Tools/WyndAutomaticSound.py` in Blender and then in Unreal to build the ten primary cues. The four `WyndCompact` and four `WyndRifle` shots use the same credited CC0 pop, clicks, wood and metal hits above with new noise layers, synthesised transients and room responses. `WyndCompactReload` and `WyndRifleReload` use the same CC0 reload, click and impact sources with distinct timing and cloth layers.
+
 Run `Tools/SidearmSound.py` first in Blender 5.3 to download, verify and mix the sources to mono WAV files under `Saved/Dev/WyndSources`. Then pass the same script to the [Unreal Python commandlet](architecture.md) to import and verify the nine SoundWave assets. Use `Tools/ActionSound.py` for both steps to rebuild only the three shot variations, swishes and contact.
 
 ## Knight movement sounds
@@ -282,3 +339,31 @@ Run `Tools/SidearmSound.py` first in Blender 5.3 to download, verify and mix the
 `WyndHarness` layers small metallic contacts over a soft swish to suggest moving mail. `WyndClasp` pairs a rubbing sound with a muted plate tap. Both use rubberduck’s [CC0 sound collection](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx). The clips are `bfh1_metal_falling_05`, `bfh1_metal_hit_01`, `bfh1_metal_hit_06` and `bfh1_misc_04`.
 
 Run `Tools/HarnessSound.py` in Blender 5.3 and then in the Unreal Python commandlet to rebuild only these two movement cues.
+
+## Reusable Greywater NPC bases
+
+[ValeBases.blend](design/characters/ValeBases.blend) contains six independent Blender 5.3 collection assets. See the [lineup](design/characters/ValeBases.png). In a new file, use File → Append → ValeBases.blend → Collection and choose one character. Disable Instance Collections for direct edits. Zero the rig location to center the character. The horse has a presentation rotation around Z. Save variants separately because rebuilding replaces the master.
+
+The five human bodies share 13,380 vertex indices, UVs and a 22-bone hierarchy. Rest proportions vary. Refit garments after transferring them. Edit the Body mesh for a likeness and adjust the separate eyes, brows and hair to match. The dark foundation is a material assignment on Body. Shirt, collar, buttons, belt, clasp, breeches and boots are separate meshes. Make shared materials single-user before recoloring one character. The bay horse has a separate 21-bone hierarchy, voxel-remeshed body, mane, tail and hooves. These are Blender authoring bases with initial weights. Check deformation and clipping in actual actions before retopology or game export.
+
+Rebuild from the project root with Blender 5.3 using `blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/ValeBases.py`. The [generator](../Tools/Figures/ValeBases.py) uses the HM08 assets credited above and two additional MakeHuman [macro targets](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/targets/macrodetails), caucasian-female-old and caucasian-male-child. Both retain their September 2020 CC0 notices in Tools/Figures. Ages are approximate blends. The horse, clothing and accessories are generated locally.
+
+### Greywater Bay horse study
+
+[ValeHorse.blend](design/characters/ValeHorse.blend) adds a separate high-resolution horse asset. Append the Greywater Bay collection to work at the origin. The Studio collection holds the [full-body camera](design/characters/ValeHorse.png) and [portrait camera](design/characters/ValeHorse-Head.png). Use rendered shading to see the Bay vertex colors. Paint that attribute on Horse | Body to change the coat and markings. The mane, forelock, tail, fetlock hair, face fittings and hoof layers are separate meshes. The original lineup remains in ValeBases.blend.
+
+[ValeHorse.py](../Tools/Figures/ValeHorse.py) reuses the 21-bone horse definition in ValeBases.py. Run from the project root with Blender 5.3 using `blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/ValeHorse.py`. Add `-- --draft` for smaller review renders. Geometry and procedural finishes are generated locally. The dense sculpt and swept hair are for authoring. Retopologize, transfer weights, bake coat detail and check the gait before runtime use.
+
+### Greywater Bay V3 | Winter coat
+
+Open [ValeHorse-v3.blend](design/characters/ValeHorse-v3.blend) in Blender 5.3. Use Cycles Rendered shading for the strand colors and sheen. The Studio collection has cameras for the [whole horse](design/characters/ValeHorse-v3.png), [portrait](design/characters/ValeHorse-v3-Head.png), [eye](design/characters/ValeHorse-v3-Eye.png), [muzzle](design/characters/ValeHorse-v3-Muzzle.png) and opposite side. The saved file opens in solid shading to keep navigation light.
+
+Append the collection named **Greywater Bay | Winter coat** without instancing to edit a copy. Choose an individual Curves object in the Outliner and use Sculpt Mode to comb it. The face, torso, legs and mane follow the skinned body through its original UV map. Preserve UVMap and the rest position attribute when changing the sculpt. The tail, forelock, eyelashes, whiskers and longer foot hairs follow bones on the existing rig. Bay stores the skin color. Each curve's Fibre attribute stores its own tint, so repainting the skin alone will leave the hairs unchanged.
+
+[GreywaterGroom.py](../Tools/Figures/GreywaterGroom.py) starts from the local V2 Blender study and creates the additional sculpt detail, eyes and hair without external assets. Rebuild from the project root with Blender 5.3.
+
+```powershell
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterGroom.py -- --render --lips --gpu
+```
+
+Omit `--gpu` to use the CPU. Add `--draft` for a lower-density study under Saved. The dense curves are for authoring and close inspection. Prepare a separate retopologized mesh, baked coat maps and lower-cost hair for Unreal. The rig has been checked in test poses. The groom has no dynamic simulation or gait validation.

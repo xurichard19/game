@@ -1,5 +1,7 @@
 #include "Explorer.h"
 #include "Survey.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
@@ -109,11 +111,15 @@ void ARoamController::CheckRoaming(int32 Frame)
         if(Step==30)
         {
             OK &= FMath::IsNearlyEqual(Speed,500.,1.);
+            OK &= FMath::IsNearlyEqual(Walker->FootstepGain(),.60f);
+            UE_LOG(LogTemp,Display,TEXT("VALE_STEPS walk=%.2f"),Walker->FootstepGain());
             Press(EKeys::LeftShift,true);
         }
         if(Step==48)
         {
             OK &= FMath::IsNearlyEqual(Speed,1000.,1.);
+            OK &= FMath::IsNearlyEqual(Walker->FootstepGain(),1.15f);
+            UE_LOG(LogTemp,Display,TEXT("VALE_STEPS sprint=%.2f"),Walker->FootstepGain());
             Press(EKeys::W,false);
         }
         // Injected keys enter the next PlayerTick. Sample before that tick's
@@ -141,47 +147,107 @@ void ARoamController::CheckRoaming(int32 Frame)
             Press(EKeys::C,true);
         }
         if(Step==103) { OK &= Movement->IsCrouching(); Press(EKeys::C,false); }
-        if(Step==110)
+        // Check the full 0.7 s slide and reverse direction at different points during it.
+        constexpr int Start=110,RunUp=36,SlideFrames=42,Period=RunUp+SlideFrames+32;
+        struct FSlideCheck { const TCHAR* Name; int Frames; double Metres; };
+        static constexpr FSlideCheck Exits[]={
+            {TEXT("coast"),SlideFrames,8.365}, {TEXT("tap"),SlideFrames,8.365},
+            {TEXT("held"),SlideFrames,8.365}, {TEXT("walk"),SlideFrames,8.365},
+            {TEXT("cancel-space"),6,1.139}, {TEXT("cancel-c"),18,3.808}, {TEXT("cancel-hold"),30,6.226}
+        };
+        if(Step<Start) return;
+        if(Step<Start+UE_ARRAY_COUNT(Exits)*Period)
         {
-            OK &= !Movement->IsCrouching();
-            Press(EKeys::W,true);
-            Press(EKeys::LeftShift,true);
+            static FVector SlideStart;
+            const int Trial=(Step-Start)/Period, Tick=(Step-Start)%Period-RunUp;
+            const bool Coast=Trial==0, Hold=Trial==2, Walk=Trial==3;
+            const int ExitFrame=Exits[Trial].Frames;
+            const bool Cancel=ExitFrame<SlideFrames;
+            if(Tick==-RunUp)
+            {
+                OK &= !Movement->IsCrouching();
+                OK &= FinishTravel(Survey::MarketSpawn(),FRotator(0.,-90.,0.));
+            }
+            if(Tick==-26) { Press(EKeys::W,true); Press(EKeys::LeftShift,true); }
+            if(Tick==0) Press(EKeys::C,true);
+            if(Tick==1)
+            {
+                OK &= FMath::IsNearlyEqual(Speed,1000.,1.);
+                SlideStart=P;
+                if(!Hold) Press(EKeys::C,false);
+                if(Coast) Press(EKeys::W,false);
+                if(Coast || Walk) Press(EKeys::LeftShift,false);
+            }
+            const double Eye=Walker->Eyes()->GetRelativeLocation().Z+Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+            if(Tick==10 && !Cancel) OK &= Speed>1350. && Speed<1400.;
+            if(Tick==1+SlideFrames/2 && !Cancel)
+                OK &= Walker->IsSliding() && Speed>1230. && Speed<1260. && FMath::IsNearlyEqual(Eye,90.,2.);
+            if(Tick==ExitFrame)
+            {
+                OK &= Walker->IsSliding() && Movement->IsCrouching();
+                if(Cancel)
+                {
+                    Press(EKeys::W,false);
+                    Press(EKeys::S,true);
+                    Press(Trial==4?EKeys::SpaceBar:EKeys::C,true);
+                }
+            }
+            if(Tick==1+ExitFrame)
+            {
+                const double Distance=FVector::Dist2D(P,SlideStart);
+                OK &= FMath::IsNearlyEqual(Distance,Exits[Trial].Metres,.01);
+                if(!Cancel) OK &= FMath::IsNearlyEqual(Speed,1000.,7.) && Eye>96. && Eye<102.;
+                if(Trial==4) Press(EKeys::SpaceBar,false);
+                UE_LOG(LogTemp,Display,TEXT("VALE_SLIDE %s distance=%.3f m frames=%d speed=%.2f eye=%.1f"),
+                    Exits[Trial].Name,Distance,Tick-1,Speed,Eye);
+            }
+            if(Cancel)
+            {
+                // Input is consumed at ExitFrame+1. Inspect the very first movement step.
+                const int After=Tick-ExitFrame-1;
+                if(After==1)
+                    UE_LOG(LogTemp,Display,TEXT("VALE_SLIDE %s first-frame reverse=%.2f cm/s"),
+                        Exits[Trial].Name,Movement->Velocity.Y);
+                if(After>=1 && After<=18)
+                {
+                    OK &= !Walker->IsSliding() && Movement->IsMovingOnGround();
+                    if(Trial!=6 || After<=5) OK &= Movement->Velocity.Y>999. && !Movement->IsCrouching();
+                    if(Trial==6 && After>=12) OK &= Movement->IsCrouching() && FMath::IsNearlyEqual(Speed,220.,1.);
+                }
+                if(Trial==5 && After==4) Press(EKeys::C,false);
+                if(After==18)
+                {
+                    Press(EKeys::S,false);
+                    Press(EKeys::LeftShift,false);
+                    if(Trial==6) Press(EKeys::C,false);
+                }
+                return;
+            }
+            // Check every frame through the transition to catch a one-frame stop.
+            if(Tick>=ExitFrame+2 && Tick<=SlideFrames+28)
+            {
+                OK &= !Walker->IsSliding() && Movement->IsMovingOnGround() && Movement->IsCrouching()==Hold;
+                OK &= FMath::IsNearlyEqual(Speed,Coast?0.:Hold?220.:Walk?500.:1000.,1.);
+            }
+            if(Tick==SlideFrames+28)
+            {
+                if(Walk) OK &= FMath::IsNearlyEqual(Speed,500.,1.);
+                if(Trial==1)
+                {
+                    OK &= Speed>950.;
+                    UE_LOG(LogTemp,Display,TEXT("VALE_RESUME speed=%.2f cm/s"),Speed);
+                }
+                else if(Hold)
+                {
+                    OK &= Speed>200. && Speed<225. && Walker->FootstepGain()==0.f;
+                    UE_LOG(LogTemp,Display,TEXT("VALE_STEPS crouch=%.2f speed=%.2f"),Walker->FootstepGain(),Speed);
+                    Press(EKeys::C,false);
+                }
+                if(!Coast) Press(EKeys::W,false);
+                if(!Coast && !Walk) Press(EKeys::LeftShift,false);
+            }
+            return;
         }
-        if(Step==136) Press(EKeys::C,true);
-        static FVector SlideStart;
-        if(Step==139)
-        {
-            SlideStart=P;
-            Press(EKeys::C,false);
-            Press(EKeys::W,false);
-            Press(EKeys::LeftShift,false);
-        }
-        if(Step==150) OK &= Walker->IsSliding() && Movement->IsCrouching() && Speed>500. && Speed<900.;
-        if(Step==186)
-        {
-            const double Distance=FVector::Dist2D(P,SlideStart);
-            OK &= Distance>2.5 && Distance<4. && Speed<1. && !Movement->IsCrouching() && !Walker->IsSliding();
-            UE_LOG(LogTemp,Display,TEXT("VALE_SLIDE distance=%.2f m stopped=%.2f crouched=%d"),Distance,Speed,int(Movement->IsCrouching()));
-            Press(EKeys::W,true);
-            Press(EKeys::LeftShift,true);
-        }
-        if(Step==212) Press(EKeys::C,true);
-        if(Step==215) Press(EKeys::C,false);
-        if(Step==220) OK &= Walker->IsSliding() && Speed>750.;
-        if(Step==242)
-        {
-            OK &= !Walker->IsSliding() && !Movement->IsCrouching() && Speed>950.;
-            UE_LOG(LogTemp,Display,TEXT("VALE_RESUME speed=%.2f cm/s"),Speed);
-            Press(EKeys::C,true);
-        }
-        if(Step==295)
-        {
-            OK &= !Walker->IsSliding() && Movement->IsCrouching() && Speed<225.;
-            Press(EKeys::C,false);
-            Press(EKeys::W,false);
-            Press(EKeys::LeftShift,false);
-        }
-        if(Step<300) return;
         OK &= !Movement->IsCrouching() && Movement->IsMovingOnGround();
         UE_LOG(LogTemp,Display,TEXT("VALE_STRIDE rise=%.2f m landed=%d"),Peak,int(Movement->IsMovingOnGround()));
         UE_LOG(LogTemp,Display,TEXT("VALE_ROAM %s"),OK?TEXT("PASS"):TEXT("FAIL"));

@@ -23,11 +23,12 @@ Run `.\Play.cmd cast` to [watch the characters walk High Wynd](docs/assets.md#cu
 | --- | --- |
 | WASD / Mouse | Move / Look |
 | Shift / Space | Sprint / Jump |
-| C | Hold to crouch. Tap during a sprint to slide, or keep holding to stay low. |
+| C | Hold to crouch silently. Tap while sprinting for a 0.7-second slide, or keep holding to stay low. Press Space or tap C again at any point to cancel and steer immediately. |
 | E | Use a doorway or take an item at the armory prompt |
-| 2 / 3 / Mouse wheel | Select pistol / Select knife / Switch items |
-| Left click | Fire once or slash. Hold to chain knife swings. |
-| R / Q | Reload the pistol / Stow or draw the selected item |
+| 1 / 2 / 3 | Select primary / pistol / knife |
+| Mouse wheel | Scroll up toward the primary or down toward the knife. Stops at either end. |
+| Left click | Tap for one shot or swing. Hold for automatic fire with a primary or to chain knife swings. |
+| R / Q | Reload / Stow or draw the selected item |
 | M / H | Open the map / Toggle the minimap |
 | N | Cycle through sunrise, night and overcast |
 | Esc | Adjust weather, sensitivity and walking speed |
@@ -38,9 +39,20 @@ Click a location on the map to fast travel. At [High Wynd](docs/architecture.md#
 
 For the hidden [police armory](docs/views/greywater/armory.jpg), travel to High Wynd, turn just over a quarter turn left and approach the iron-ringed door downhill from the Moon Inn. Press **E** when **Enter the armory** appears.
 
-On the right side of the back wall, the knives hang above the pistols. Press **E** to collect one of each in either order. Both stay with you through doors and map travel until the session ends.
+The back wall holds suppressed ARs on the left, suppressed SMGs in the middle and knives above pistols on the right. Press **E** to collect an item. The AR and SMG share slot **1**. Taking the other primary returns the old one to its original bracket. Your inventory and counts persist through doors and map travel until the session ends.
 
-The first stationary shot lands on the centre dot. The crosshair opens during quick follow-ups and widens further in motion. It closes again as you settle. The pistol has 12 shots and unlimited refills, with an automatic reload when empty. Knife swings leave short-lived scratches on nearby surfaces. [Watch the knight use both items with sound](docs/views/WyndSidearm.mp4).
+The first stationary shot lands on the centre dot. The crosshair opens during quick follow-ups and widens further in motion. It closes again as you settle. Each item has its own count, unlimited refills and an automatic reload when empty.
+
+| Drawn item | Shots | Movement speed | Reload |
+| --- | ---: | ---: | ---: |
+| Knife or empty hands | — | 100% | — |
+| Pistol | 12 | 96% | 1.55 s |
+| Suppressed SMG | 24 | 92% | 1.82 s |
+| Suppressed AR | 30 | 82% | 2.12 s |
+
+A knife swing can scratch a surface under the centre dot up to about 1.67 m from the camera. The marks fade and deal no damage.
+
+[Watch the SMG, AR and Market Bridge sprint at 60 fps](docs/views/WyndPrimary.mp4) · [Watch the knife and pistol](docs/views/WyndSidearm.mp4)
 
 <details>
 <summary>Build from source</summary>

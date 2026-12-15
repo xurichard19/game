@@ -6,8 +6,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "Components/AudioComponent.h"
+#include "Camera/CameraComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
+#include "Misc/App.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UnrealClient.h"
 
@@ -69,10 +71,11 @@ void ARoamController::FilmWynd(const FWyndDoor& Door,int Tick)
 // the initial landing are staged for the close-up.
 void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
 {
-    constexpr int Intro=120,Start=100+Intro,Length=330;
+    constexpr int Intro=210,Start=100+Intro,Length=330;
     static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("ValeReel"));
-    // Keep input timings identical in the 30 Hz check and the 60 Hz reel.
-    const int Rate=Film?2:1;
+    // Also allow the 60 Hz take to run without the PNG and audio exports.
+    const int Rate=Film || (FApp::UseFixedTimeStep() &&
+        FMath::IsNearlyEqual(FApp::GetFixedDeltaTime(),1./60.,.0001))?2:1;
     const int Frame=Tick/Rate-Start;
     const int Sample=Tick-(Start-Intro)*Rate;
     // UE 5.9's offline mixer retains the 1/30 s step from device startup.
@@ -85,9 +88,11 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
     const double T=double(Sample)/Rate-Intro;
     if(Frame>=-Intro && Frame<43)
     {
-        const double Down=FMath::SmoothStep(-89.,-57.,T);
+        const double Down=FMath::SmoothStep(-182.,-145.,T);
+        const double Turn=FMath::SmoothStep(-186.,-169.,T);
+        const double Across=FMath::SmoothStep(-113.,-73.,T);
         const double Back=FMath::SmoothStep(-45.,1.,T);
-        SetControlRotation(Door.View(15.2-24.*Down-4.2*Back,12.9-13.*Down+12.1*Back));
+        SetControlRotation(Door.View(15.2-18.*Down-6.*Across-4.2*Back,12.9*(1.-Turn)-.1*Across+12.1*Back));
     }
     if(Frame>=43 && Frame<Length)
     {
@@ -116,11 +121,101 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
         if(Frame==When) Press(Key,true);
         if(Frame==When+2) Press(Key,false);
     };
+    // A wall prop changes apparent scale during pickup. Neither glove nor
+    // cuff should shrink with it, even at the first reach or mid-swing.
+    if(Frame==-191 || Frame==-97 || Frame==29 || Frame==144 || Frame==168)
+    {
+        const UStaticMeshComponent *Glove=nullptr,*Cuff=nullptr;
+        TInlineComponentArray<UStaticMeshComponent*> Parts(Walker);
+        for(const auto* Part:Parts)
+        {
+            if(!Part->IsVisible() || !Part->GetStaticMesh()) continue;
+            const FName Name=Part->GetStaticMesh()->GetFName();
+            if(Name==(Frame<0?TEXT("ValeHandKnife"):TEXT("ValeHandRight"))) Glove=Part;
+            if(Name==TEXT("ValeVambraceRight")) Cuff=Part;
+        }
+        const FVector Joint=FVector(-.032,-.239,-.053)*Survey::WorldScale;
+        Check(Glove && Cuff && Glove->GetRelativeScale3D().Equals(FVector::OneVector) &&
+              Cuff->GetRelativeScale3D().Equals(FVector::OneVector) &&
+              Glove->GetRelativeTransform().TransformPosition(Joint).Equals(Cuff->GetRelativeLocation(),.01),
+              TEXT("full-size wrist seated in cuff"));
+    }
+    // Check the actual attached glove in camera space, including wrist
+    // rotation and animation blend. +X on the leather pad faces the palm.
+    if(Frame==-135 || Frame==-97 || Frame==-89)
+    {
+        double Facing=0.;
+        TInlineComponentArray<UStaticMeshComponent*> Parts(Walker);
+        for(const auto* Part:Parts)
+        {
+            if(!Part->IsVisible() || !Part->GetStaticMesh() ||
+                Part->GetStaticMesh()->GetFName()!=TEXT("ValeHandKnife")) continue;
+            const auto& Glove=Part->GetRelativeTransform();
+            const FVector Pad=Glove.TransformPosition(FVector(-.02,-.18,-.024)*Survey::WorldScale);
+            const FVector Palm=Glove.GetRotation().RotateVector(FRotator(0.,-8.,7.).Quaternion().GetAxisX());
+            Facing=FVector::DotProduct(Palm,-Pad.GetSafeNormal());
+        }
+        UE_LOG(LogTemp,Display,TEXT("WYND_PALM frame=%d facing=%.3f"),Frame,Facing);
+        Check(Frame==-97?Facing>.32:Facing<-.32,Frame==-97?TEXT("palm toward view"):TEXT("plates toward view"));
+    }
+    auto PaceIs=[&](float Scale)
+    {
+        const auto* Move=Walker->GetCharacterMovement();
+        const float Base=Preferences.Pace(false);
+        const float Walk=Room()==EOrraRoom::Wynd?FMath::Min(Base,265.f):Base;
+        return FMath::IsNearlyEqual(Move->MaxWalkSpeed,Walk*Scale,.01f) &&
+               FMath::IsNearlyEqual(Move->MaxWalkSpeedCrouched,FMath::Min(220.f,.5f*Base)*Scale,.01f);
+    };
     if(Tick==0)
     {
         bMinimap=false;
         SetLighting(false);
         Passed=FinishTravel((Door.Sill+Door.Out*1.92+FVector::UpVector*.99)*Survey::WorldScale,Door.View(-7.,0.));
+
+        // Replay the same input in fresh states without advancing the player's stream.
+        using EPace=FWyndAccuracy::EPace;
+        struct FProfile { Wynd::EItem Type; float Relative; };
+        constexpr FProfile Profiles[]={{Wynd::EItem::Rifle,1.f},{Wynd::EItem::Pistol,1.08f},{Wynd::EItem::Compact,1.15f}};
+        double Baseline=0.;
+        for(const auto& Profile:Profiles)
+        {
+            const auto& Style=Wynd::Styles[int32(Profile.Type)];
+            FWyndAccuracy State;
+            const float Scale=Style.SpreadScale;
+            bool Good=State.Radius(Scale)==0.f && State.Sample(Profile.Type).IsZero();
+            float Previous=0.f;
+            double Total=0.;
+            FVector2D Sequence[8];
+            for(int i=0;i<UE_ARRAY_COUNT(Sequence);++i)
+            {
+                State.Advance(.16f,0.f,EPace::Walk);
+                const float Radius=State.Radius(Scale); // Sample updates the next radius.
+                Sequence[i]=State.Sample(Profile.Type);
+                const double Error=Sequence[i].Size();
+                Good &= Error>0. && Error<=Radius && (i>=2 || Radius>Previous);
+                Total+=Error;
+                Previous=Radius;
+            }
+            State.Advance(.1f,2.f,EPace::Crouch); // Full burst while crouch-walking.
+            const float Low=State.Radius(Scale);
+            const FVector2D Moving=State.Sample(Profile.Type);
+            Good &= Moving.Size()<=Low;
+            State.Advance(.6f,0.f,EPace::Walk);
+            Good &= State.Radius(Scale)==0.f && State.Sample(Profile.Type).IsZero();
+            for(const auto& Expected:Sequence)
+            {
+                State.Advance(.16f,0.f,EPace::Walk);
+                Good &= State.Sample(Profile.Type).Equals(Expected,1.e-6);
+            }
+            State.Advance(.6f,0.f,EPace::Walk);
+            State.Advance(.3f,4.f,EPace::Walk);
+            const float Walk=State.Radius(Scale);
+            if(Profile.Type==Wynd::EItem::Rifle) Baseline=Total;
+            UE_LOG(LogTemp,Display,TEXT("WYND_SCATTER %s burst=%.4f crouch=%.4f walk=%.4f"),Style.Label,Previous,Low,Walk);
+            Check(Good && FMath::IsNearlyEqual(Low,.042f*Profile.Relative,.0005f) &&
+                  FMath::IsNearlyEqual(Walk,.091f*Profile.Relative,.0005f) &&
+                  FMath::IsNearlyEqual(Total,Baseline*Profile.Relative,.0001),Style.Label);
+        }
     }
     Tap(-Intro-79,EKeys::E);
     if(Frame==-Intro-23)
@@ -131,22 +226,60 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
     if(Frame==-Intro)
     {
         Check(PickupSlot()==5,TEXT("knife bracket"));
-        if(Film) UAudioMixerBlueprintLibrary::StartRecordingOutput(this,16.f);
+        if(Film) UAudioMixerBlueprintLibrary::StartRecordingOutput(this,(Intro+Length)/30.f+1.f);
     }
-    Tap(-107,EKeys::E);
-    if(Frame==-84) Check(Item && Item->IsKnife() && Item->Ready() && !Item->HasBoth(),TEXT("knife pickup"));
-    if(Frame==-78) Press(EKeys::LeftMouseButton,true);
-    if(Frame==-67) Check(Item && Item->Swinging() && Wynd::CountImpacts(Walker)==1,TEXT("swipe"));
-    if(Frame==-51) Press(EKeys::LeftMouseButton,false);
-    if(Frame==-37) Check(Item && Item->Ready() && Wynd::CountImpacts(Walker)==2,TEXT("return swipe"));
-    if(!Film && Frame<0 && Frame>=-Intro && !(Frame%2))
+    Tap(-197,EKeys::E);
+    if(Frame==-174)
+    {
+        Check(Item && Item->IsKnife() && Item->Ready() && !Item->Owns(Wynd::EItem::Pistol) && PaceIs(1.f),TEXT("knife pickup and pace"));
+        // Probe either side of the same cabinet face without leaving marks.
+        const FVector Direction=Door.View(0.,0.).Vector();
+        FVector Point;
+        const bool Found=Wynd::CanPlaceSlash(Walker,Walker->Eyes()->GetComponentLocation(),Direction,&Point);
+        auto InRange=[&](double Distance)
+        {
+            return Found && Wynd::CanPlaceSlash(Walker,Point-Direction*(Distance*Survey::WorldScale),Direction);
+        };
+        Check(InRange(1.65) && !InRange(1.68) && !Wynd::CountImpacts(Walker),TEXT("reach 1.65 m hit / 1.68 m miss"));
+    }
+    if(Frame==-168) Press(EKeys::S,true);
+    // Measure on the clear walk away from the display. The later switch
+    // takes place close to a cabinet and can constrain actual velocity.
+    if(Frame==-158)
+    {
+        const double Speed=Walker->GetVelocity().Size2D();
+        UE_LOG(LogTemp,Display,TEXT("WYND_PACE %d Hz knife walk=%.2f"),Rate*30,Speed);
+        Check(Item && Item->IsKnife() && FMath::IsNearlyEqual(Speed,265.,.1),TEXT("knife walk speed"));
+    }
+    if(Frame==-144) Press(EKeys::S,false);
+    Tap(-145,EKeys::LeftMouseButton);
+    if(Frame==-138) Check(Item && Item->Swinging() && !Wynd::CountImpacts(Walker),TEXT("out of reach"));
+    if(Frame==-130) Press(EKeys::W,true);
+    Tap(-120,EKeys::LeftMouseButton);
+    if(Frame==-115)
+    {
+        FVector Point;
+        const FVector Eye=Walker->Eyes()->GetComponentLocation();
+        const bool Found=Wynd::CanPlaceSlash(Walker,Eye,GetControlRotation().Vector(),&Point);
+        const double Distance=Found?FVector::Distance(Eye,Point)/Survey::WorldScale:0.;
+        UE_LOG(LogTemp,Display,TEXT("WYND_REACH moving contact check %.2f m"),Distance);
+        Check(Distance>1.25 && Wynd::CountImpacts(Walker)==1,TEXT("moving swipe beyond former reach"));
+    }
+    if(Frame==-106) Press(EKeys::W,false);
+    if(Frame==-100) Press(EKeys::LeftMouseButton,true);
+    if(Frame==-95) Check(Item && Item->Swinging() && Wynd::CountImpacts(Walker)==2,TEXT("fast swipe"));
+    if(Frame==-87) Check(Item && Item->Swinging() && Wynd::CountImpacts(Walker)==3,TEXT("return swipe"));
+    if(Frame==-72) Press(EKeys::LeftMouseButton,false);
+    if(Frame==-60) Check(Item && Item->Ready() && Wynd::CountImpacts(Walker)==5,TEXT("four linked swipes and settle"));
+    if(!Film && Frame<0 && Frame>=-Intro && (!(Frame%3) || (Frame>=-145 && Frame<=-131) || (Frame>=-101 && Frame<=-65)))
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Knife%03d.png"),Frame+Intro),false,false);
     if(Frame==0)
     {
         Check(PickupSlot()==2,TEXT("bracket"));
     }
     Tap(18,EKeys::E);
-    if(Frame==41) Check(Item && Item->HasBoth() && !Item->IsKnife() && Item->Drawn() && PickupSlot()==INDEX_NONE,TEXT("pickup"));
+    if(Frame==41) Check(Item && Item->Owns(Wynd::EItem::Knife) && Item->Selected()==Wynd::EItem::Pistol && Item->Drawn() && PickupSlot()==INDEX_NONE,TEXT("pickup"));
+    if(Frame==60) Check(PaceIs(.96f),TEXT("drawn pistol pace"));
     if(Frame==77) Press(EKeys::W,true);
     if(Frame==91) Press(EKeys::W,false);
     for(int When:{61,68,74,87,116,147}) Tap(When,EKeys::LeftMouseButton);
@@ -159,12 +292,14 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
         if(Item) UE_LOG(LogTemp,Display,TEXT("WYND_SCATTER moving speed=%.2f m/s radius=%.4f error=%.4f"),
             Walker->GetVelocity().Size2D()/Survey::WorldScale,Item->Spread(),Item->LastError());
         Check(Item && Item->Remaining()==8 && Item->Spread()>.07f && Item->LastError()>0.f,TEXT("moving"));
+        Check(FMath::IsNearlyEqual(Walker->GetVelocity().Size2D(),254.4,.1),TEXT("pistol walk speed"));
     }
     if(Frame==115) Check(Item && Item->Spread()==0.f,TEXT("settled"));
-    if(Frame==122) Check(Item && Item->Remaining()==7 && Item->LastError()==0.f && Wynd::CountImpacts(Walker)==7,TEXT("five hits"));
+    if(Frame==122) Check(Item && Item->Remaining()==7 && Item->LastError()==0.f && Wynd::CountImpacts(Walker)==10,TEXT("five hits"));
     Tap(125,EKeys::R);
-    if(Frame==152) Check(Item && Item->Reloading() && Item->Remaining()==7,TEXT("reload blocks click"));
-    if(Frame==177) Check(Item && !Item->Reloading() && Item->Remaining()==12,TEXT("manual refill"));
+    if(Frame==152) Check(Item && Item->Reloading() && Item->Remaining()==7 && PaceIs(.96f),TEXT("reload blocks click and holds pace"));
+    if(Frame==171) Check(Item && Item->Reloading() && Item->Remaining()==7,TEXT("reload active at 1.50s"));
+    if(Frame==173) Check(Item && !Item->Reloading() && Item->Remaining()==12,TEXT("manual refill by 1.59s"));
     for(int When:{181,189,195,201,209,220,226,232,240,246,252,258})
         Tap(When,EKeys::LeftMouseButton);
     if(Frame==277) Check(Item && Item->Reloading() && !Item->Remaining(),TEXT("empty"));
@@ -172,12 +307,12 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
     if(Film && Frame==Length)
         UAudioMixerBlueprintLibrary::StopRecordingOutput(this,EAudioRecordingExportType::WavFile,TEXT("Knight"),TEXT(""));
     if(!Film && (Frame==10 || Frame==41 || Frame==60 || Frame==71 || Frame==88 || Frame==95 || Frame==120 || Frame==323 ||
-        (Frame>=20 && Frame<=36 && Frame%4==0) || (Frame>=126 && Frame<=172 && Frame%2==0)))
+        (Frame>=20 && Frame<=36 && Frame%4==0) || (Frame>=126 && Frame<=172)))
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Sidearm%03d.png"),Frame),false,false);
 
     Tap(332,EKeys::Q);
     Tap(344,EKeys::LeftMouseButton);
-    if(Frame==349) Check(Item && !Item->Drawn() && Item->Remaining()==12,TEXT("stowed"));
+    if(Frame==349) Check(Item && !Item->Drawn() && Item->Remaining()==12 && PaceIs(1.f),TEXT("stowed pace"));
     Tap(352,EKeys::Q);
     Tap(372,EKeys::M);
     Tap(380,EKeys::LeftMouseButton);
@@ -185,30 +320,62 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
     Tap(389,EKeys::M);
     if(Frame==403) Check(Wynd::CountImpacts(Walker)>0 && Wynd::CountImpacts(Walker)<15,TEXT("decay"));
     Tap(408,EKeys::Three);
-    if(Frame==431) Check(Item && Item->Ready() && Item->IsKnife(),TEXT("select knife"));
+    if(Frame==431)
+    {
+        Check(Item && Item->Ready() && Item->IsKnife() && PaceIs(1.f),TEXT("select knife"));
+        SetControlRotation(Door.View(0.,180.));
+    }
+    if(Frame==435) FScreenshotRequest::RequestScreenshot(TEXT("KnifeDay.png"),false,false);
     Tap(436,EKeys::LeftMouseButton);
-    if(Frame==446) Check(Item && Item->Swinging() && Item->Remaining()==12,TEXT("knife preserves count"));
+    if(Frame==442) Check(PaceIs(1.f),TEXT("full pace after switching to knife"));
+    if(Frame==446) Check(Item && Item->Swinging() && Item->Remaining(Wynd::EItem::Pistol)==12 && Wynd::CountImpacts(Walker)==12,
+                         TEXT("distant swipe leaves no mark"));
+    if(Frame==456) SetLighting(true);
     Tap(457,EKeys::Two);
-    if(Frame==483) Check(Item && Item->Ready() && !Item->IsKnife(),TEXT("select pistol"));
+    if(Frame==483) Check(Item && Item->Ready() && !Item->IsKnife() && PaceIs(.96f),TEXT("select pistol"));
+    // Scroll again during each switch and again once the hands have settled.
+    for(int When:{485,489,505}) Tap(When,EKeys::MouseScrollDown);
+    if(Frame==504 || Frame==508)
+        Check(Item && Item->Ready() && Item->IsKnife(),TEXT("wheel stops at knife"));
+    if(Frame==508) FScreenshotRequest::RequestScreenshot(TEXT("KnifeNight.png"),false,false);
+    for(int When:{510,514,530}) Tap(When,EKeys::MouseScrollUp);
+    if(Frame==529 || Frame==534)
+        Check(Item && Item->Ready() && !Item->IsKnife(),TEXT("wheel stops at pistol"));
     if(Frame==541)
     {
         Check(Wynd::CountImpacts(Walker)==0,TEXT("expired"));
-        SetLighting(true);
         Passed &= FinishTravel(Door.Inside(1.33,Door.Jamb(),.935)*Survey::WorldScale,Door.View(-8.,180.));
     }
     Tap(559,EKeys::E);
     if(Frame==618)
     {
-        Check(Item && Room()==EOrraRoom::Outside,TEXT("return outdoors"));
+        const auto* Move=Walker->GetCharacterMovement();
+        UE_LOG(LogTemp,Display,TEXT("WYND_PACE door walk=%.2f base=%.2f scale=%.4f crouch=%.2f"),
+            Move->MaxWalkSpeed,Preferences.Pace(false),Item?Item->PaceScale():1.f,Move->MaxWalkSpeedCrouched);
+        Check(Item && Room()==EOrraRoom::Outside && PaceIs(.96f),TEXT("return outdoors"));
         SetControlRotation(Door.View(-9.,0.));
     }
-    if(Frame==645) FScreenshotRequest::RequestScreenshot(TEXT("SidearmNight.png"),false,false);
+    if(Frame==645)
+    {
+        Check(Item && Item->Ready() && PaceIs(.96f),TEXT("outdoor pistol pace"));
+        FScreenshotRequest::RequestScreenshot(TEXT("SidearmNight.png"),false,false);
+    }
     if(Frame==647) SetLighting(false);
+    if(Frame==650) Press(EKeys::LeftShift,true);
+    if(Frame==655)
+    {
+        Check(FMath::IsNearlyEqual(Walker->GetCharacterMovement()->MaxWalkSpeed,
+              Preferences.Pace(true)*.96f,.01f),TEXT("outdoor sprint pace"));
+        Press(EKeys::LeftShift,false);
+    }
     if(Frame==683) FScreenshotRequest::RequestScreenshot(TEXT("SidearmDay.png"),false,false);
     Tap(684,EKeys::LeftMouseButton);
-    if(Frame==692) Check(Item && Item->Remaining()==11 && Wynd::CountImpacts(Walker)==1,TEXT("street"));
+    if(Frame==684 || Frame==685)
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("PistolFlashDay%d.png"),Frame-684),false,false);
+    if(Frame==692) Check(Item && Item->Remaining()==11 && Wynd::CountImpacts(Walker)==1 &&
+                         Item->LastShot().Surface==Wynd::EHitSurface::Wood,TEXT("street door wood impact"));
     Tap(696,EKeys::E);
-    if(Frame>=751)
+    if(Frame==751)
     {
         int32 Remaining=0,Knives=0;
         if(auto* Leaf=Mode->WyndLeaf())
@@ -221,8 +388,23 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
                     Knives+=Mesh->GetFName()==TEXT("ValeKnife");
                 }
         }
-        Check(Remaining==3 && Knives==5 && Item && Item->HasBoth() && Item->Remaining()==11 &&
+        Check(Remaining==3 && Knives==5 && Item && Item->Owns(Wynd::EItem::Knife) && Item->Remaining()==11 &&
               Wynd::CountImpacts(Walker)==0,TEXT("revisit"));
+        Passed &= FinishTravel(Survey::MarketSpawn(),FRotator(-7.,-90.,0.));
+    }
+    if(Frame==760) { Press(EKeys::W,true); Press(EKeys::LeftShift,true); }
+    if(Frame>=776 && Frame<=796 && !(Frame%4))
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("PistolRun%d.png"),Frame),false,false);
+    if(Frame==796)
+    {
+        Check(Item && Item->Ready() && Walker->GetVelocity().Size2D()>800. &&
+              FMath::IsNearlyEqual(Item->Spread(),.126f*1.08f,.001f),TEXT("pistol sprint"));
+        Press(EKeys::LeftShift,false);
+        Press(EKeys::W,false);
+    }
+    if(Frame>=812)
+    {
+        Check(Item && Item->Spread()==0.f,TEXT("pistol stop"));
         UE_LOG(LogTemp,Display,TEXT("WYND_SIDEARM %s"),Passed?TEXT("PASS"):TEXT("FAIL"));
         FPlatformMisc::RequestExit(false);
     }
@@ -243,10 +425,12 @@ void ARoamController::InspectWynd()
     static const bool Armory=FParse::Param(FCommandLine::Get(),TEXT("ValeArmory"));
     if(Film && !Row.IsEmpty()) { FilmWynd(Row[0],Tick); return; }
     static const bool Sidearm=FParse::Param(FCommandLine::Get(),TEXT("ValeSidearm"));
-    const int First=Armory || Sidearm?Row.IndexOfByPredicate([](const FWyndDoor& D)
+    static const bool Primary=FParse::Param(FCommandLine::Get(),TEXT("ValePrimary"));
+    const int First=Armory || Sidearm || Primary?Row.IndexOfByPredicate([](const FWyndDoor& D)
         {return D.Home==EWyndHome::Armory;}):0;
     if(First==INDEX_NONE) { FPlatformMisc::RequestExit(false); return; }
     if(Sidearm) { InspectSidearm(Row[First],Tick); return; }
+    if(Primary) { InspectPrimary(Row[First],Tick); return; }
     if(Tick>=PanStart && Tick<PanEnd && !Row.IsEmpty())
     {
         static TArray<double> Times;

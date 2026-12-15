@@ -15,6 +15,26 @@ namespace Wynd::Motion
         FRotator Angles;
     };
 
+    // Concentrate motion around the middle of a gesture. Value, speed and
+    // acceleration match the unmodified clock at both ends. The midpoint
+    // stays on its original frame, even when the movement there is faster.
+    double Accelerate(double T,double Start,double End,double Gain)
+    {
+        if(T<=Start || T>=End) return T;
+        const double U=(T-Start)/(End-Start);
+        const double Bell=4.*U*(1.-U);
+        return T+Gain*(T-.5*(Start+End))*Bell*Bell*Bell;
+    }
+
+    double ReloadTime(double T)
+    {
+        T=Accelerate(T,.034,.265,.64);
+        T=Accelerate(T,.265,.51,.49);
+        T=Accelerate(T,.548,.839,.72);
+        T=Accelerate(T,.938,1.128,.52);
+        return Accelerate(T,1.128,1.37,.69);
+    }
+
     // Non-uniform cubic Hermite tangents keep velocity continuous through a
     // change of direction. Limit each axis to the neighbouring secants to
     // avoid overshooting a contact pose on either side of a short interval.
@@ -52,26 +72,42 @@ namespace Wynd::Motion
     // Preserve the length of the lower arm. Solve the elbow on the circle
     // shared by the shoulder and wrist spheres, with an outward bend.
     void Forearm(UStaticMeshComponent* Part,FVector Wrist,FQuat Hand,double Side,double Lift,double Gait,
-                 double Reaching=0.,double Width=1.)
+                 double Reaching=0.,double Sweep=0.,double FollowCuff=0.,FVector ShoulderShift=FVector::ZeroVector)
     {
         constexpr double Upper=.325,Lower=.285;
-        const FVector Shoulder(-.068+.04*Lift,Side*.194,-.213+.035*Lift);
+        const FVector Shoulder=FVector(-.068+.04*Lift,Side*.194,-.213+.035*Lift)+ShoulderShift;
         const FVector Axis=(Wrist-Shoulder).GetSafeNormal();
         const double Reach=FMath::Clamp(FVector::Distance(Wrist,Shoulder),.075,Upper+Lower-.001);
         const double Along=(Reach*Reach+Upper*Upper-Lower*Lower)/(2.*Reach);
-        const FVector Pole(-.08,Side*(.59+.23*Lift+.055*Gait),-1.);
+        // Follow the wrist across the screen with the elbow. A fixed
+        // downward bend would force the gauntlet back through its cuff.
+        FVector Pole=FMath::Lerp(FVector(-.08,Side*(.59+.23*Lift+.055*Gait),-1.),
+                                 FVector(-.14,Side*(1.65+.6*Lift+.055*Gait),-.62+.19*Lift),Sweep);
+        // The padded wrist in ValeHands.py runs obliquely through the
+        // sleeve. As the hands meet, steer the elbow along this axis on
+        // its existing solve circle, keeping the wrist anchored.
+        if(FollowCuff>0.)
+        {
+            const FVector IntoSleeve=Hand.RotateVector(FVector(-Side*.46,-.71,-.53));
+            Pole=FMath::Lerp(Pole,IntoSleeve+FVector(0.,Side*.10,-.60),FollowCuff);
+        }
         const FVector Bend=FVector::VectorPlaneProject(Pole,Axis).GetSafeNormal();
         const FVector Solved=Shoulder+Along*Axis+Bend*FMath::Sqrt(FMath::Max(0.,Upper*Upper-Along*Along));
         const FVector Elbow=FMath::Lerp(Solved,FVector(.13,.239,-.253),Reaching);
         // Share the turn of the palm with the forearm, leaving the remaining
         // rotation at the joint beneath the cuff.
-        const FVector Across=FMath::Lerp(FVector(0,-1,0),Hand.GetAxisX(),.58);
-        const FQuat Rotation=FRotationMatrix::MakeFromYX(Wrist-Elbow,Across).ToQuat();
-        Part->SetRelativeTransform(FTransform(Rotation,Wrist*Survey::WorldScale,FVector(Width,1.,Width)));
+        // Transport the neutral sleeve frame with the elbow. Blending the
+        // hand axis directly with camera left can flip a cuff on a cross-body
+        // swing. A bounded twist leaves the palm free to turn at the wrist.
+        const FVector AlongArm=(Wrist-Elbow).GetSafeNormal();
+        const FVector Across=FQuat::FindBetweenNormals(FVector::ForwardVector,AlongArm).RotateVector(-FVector::RightVector);
+        const FVector HandAxis=Hand.GetAxisX();
+        const double Twist=FMath::Atan2(HandAxis|(AlongArm^Across),1.18+(HandAxis|Across));
+        const FQuat Rotation=FQuat(AlongArm,Twist)*FRotationMatrix::MakeFromYX(AlongArm,Across).ToQuat();
+        Part->SetRelativeTransform(FTransform(Rotation,Wrist*Survey::WorldScale));
     }
 
-    // Both prop meshes share the same right glove. The second artwork stands
-    // upright on its bracket, offset from the origin of the original pose.
+    // The gloves have different finger poses and the same wrist origin.
     const FVector RightJoint(-.032,-.239,-.053);
     const FVector LeftJoint(.083,-.221,-.078);
 
@@ -80,61 +116,107 @@ namespace Wynd::Motion
         FMotionKeyframe Right;
         FMotionKeyframe Left;
         double Accent;
+        double Twist;
+        double Tension;
     };
 
-    FKnifePose KnifePose(double T,bool Reverse,double Raised)
+    FKnifePose KnifePose(double T,bool Reverse,bool Linked,double Raised,double Contact)
     {
-        // Animate about the wrists. Keep the broad crossing near .20 on
-        // either beat, then allow more time for the gauntlet to settle.
-        static const FMotionKeyframe Rest{0.,{.302,.217,-.113},{-27.,-28.,0.}};
-        static const FMotionKeyframe Sweep[]={
-            Rest,
-            {.072,{.260,.253,-.117},{-22.,-19.,13.}},
-            {.124,{.290,.268,-.010},{-20.,-15.,16.}},
-            {.159,{.370,.236,.027},{-33.,-15.,2.}},
-            {.200,{.447,.143,-.023},{-48.,-21.,-20.}},
-            {.243,{.422,.024,-.067},{-50.,-32.,-38.}},
-            {.291,{.341,-.049,-.119},{-45.,-37.,-46.}},
-            {.342,{.280,.004,-.163},{-32.,-36.,-28.}},
-            {.411,{.260,.166,-.138},{-18.,-29.,-7.}},
-            {.465,{.290,.219,-.110},{-24.,-24.,-1.}},
-            {.520,Rest.Position,Rest.Angles}
+        using namespace Wynd::Swipe;
+        static const FMotionKeyframe Rest{0.,{.315,.259,-.142},{-29.,-23.,-38.}};
+        static const FMotionKeyframe Free{0.,{.318,-.234,-.171},{31.,6.,81.}};
+        if(T<0.) return {Rest,Free,0.,0.,0.};
+
+        // Lead with a short move outside the frame, cross in a shallow
+        // arc, then let the forearm hang across the view before reversing.
+        // Overlapping the end keys preserves velocity at the loop seam.
+        constexpr double Period=double(Outward)+Return;
+        static const FMotionKeyframe Arc[]={
+            {-.062,{.334,.339,-.057},{-34.,0.,18.}},
+            {0.,{.285,.345,-.111},{-21.,-7.,9.}},
+            {.043,{.303,.333,-.105},{-14.,-9.,-13.}},
+            {.069,{.387,.318,-.062},{-22.,-12.,-13.}},
+            {.095,{.476,.174,-.044},{-32.,-22.,-25.}},
+            {.122,{.431,-.062,-.043},{-24.,-27.,-66.}},
+            {.154,{.345,-.179,-.054},{-9.,-39.,-79.}},
+            {.198,{.305,-.198,-.077},{-3.,-46.,-83.}},
+            {Outward+.021,{.292,-.191,-.094},{-8.,-43.,-72.}},
+            {Outward+.054,{.333,-.155,-.105},{-19.,-37.,-59.}},
+            {Outward+.079,{.424,-.052,-.084},{-29.,-29.,-47.}},
+            {Outward+.106,{.478,.153,-.040},{-36.,-16.,-26.}},
+            {Outward+.139,{.409,.309,-.016},{-40.,-2.,-2.}},
+            {Period-.062,{.334,.339,-.057},{-34.,0.,18.}},
+            {Period,{.285,.345,-.111},{-21.,-7.,9.}},
+            {Period+.043,{.303,.333,-.105},{-14.,-9.,-13.}}
         };
-        static const FMotionKeyframe Return[]={
-            Rest,
-            {.055,{.269,.132,-.149},{-23.,-29.,-2.}},
-            {.109,{.290,.047,-.197},{-35.,-36.,-9.}},
-            {.139,{.339,.029,-.151},{-40.,-39.,-15.}},
-            {.169,{.382,.069,-.090},{-45.,-31.,-17.}},
-            {.200,{.443,.135,-.021},{-46.,-21.,-9.}},
-            {.244,{.408,.244,.027},{-34.,-17.,14.}},
-            {.293,{.355,.274,.038},{-23.,-14.,26.}},
-            {.400,{.270,.247,-.056},{-25.,-16.,9.}},
-            {.467,{.293,.210,-.127},{-28.,-27.,1.}},
-            {.520,Rest.Position,Rest.Angles}
-        };
+        // Roll the left glove so the overlapping plates stay uppermost.
+        // The free hand withdraws before the crossing and opens on return.
         static const FMotionKeyframe Balance[]={
-            {0.,{.294,-.199,-.188},{8.,-4.,-16.}},
-            {.090,{.276,-.195,-.167},{10.,4.,-20.}},
-            {.220,{.230,-.209,-.245},{-7.,-9.,-11.}},
-            {.308,{.237,-.224,-.250},{-15.,-17.,2.}},
-            {.420,{.281,-.213,-.183},{7.,-9.,-6.}},
-            {.520,{.294,-.199,-.188},{8.,-4.,-16.}}
+            {-.060,{.310,-.227,-.158},{27.,5.,82.}},
+            {0.,{.331,-.212,-.144},{31.,9.,77.}},
+            {.039,{.305,-.225,-.153},{29.,7.,82.}},
+            {.101,{.244,-.277,-.219},{8.,2.,97.}},
+            {.175,{.202,-.303,-.250},{-4.,-5.,107.}},
+            {Outward+.054,{.232,-.282,-.239},{4.,1.,99.}},
+            {Outward+.145,{.281,-.251,-.185},{20.,4.,90.}},
+            {Period-.060,{.310,-.227,-.158},{27.,5.,82.}},
+            {Period,{.331,-.212,-.144},{31.,9.,77.}},
+            {Period+.039,{.305,-.225,-.153},{29.,7.,82.}}
         };
-        auto Right=Reverse?Sample(Return,T):Sample(Sweep,T);
-        auto Left=Sample(Balance,T);
-        const double Accent=FMath::SmoothStep(.015,.179,T)-FMath::SmoothStep(.275,.52,T);
-        if(Reverse)
+        // With no next beat, peel off the moving curve. Ease back in a
+        // shallow loop below rest and let the fingers relax a little later.
+        const double End=Reverse?Return:Outward;
+        const double Recovery=FMath::Max(0.,T-End);
+        const double Pass=Reverse?Accelerate(T,.039,.171,.30):Accelerate(T,.030,.160,.29);
+        const double Clock=(Reverse?Outward:0.)+FMath::Min(Pass,End)+Recovery*.032/(Recovery+.032);
+        auto Right=Sample(Arc,Clock);
+        // The elbow leads a change in direction. Keep the hand and blade
+        // together as the wrist catches up, including across the loop seam.
+        const double Drag=.012*(FMath::SmoothStep(.027,.084,Clock)-FMath::SmoothStep(.17,.245,Clock))
+                         +.010*(FMath::SmoothStep(.267,.33,Clock)-FMath::SmoothStep(.40,.49,Clock));
+        Right.Angles=Sample(Arc,Clock-Drag).Angles;
+        // The free wrist follows the shoulder. Its rotation trails its path
+        // through the reversal instead of snapping back with the other arm.
+        auto Left=Sample(Balance,Clock-.012);
+        Left.Angles=Sample(Balance,Clock-.029).Angles;
+        constexpr double Rise=.057;
+        const double Enter=Linked?1.:FMath::SmoothStep(0.,Rise,T);
+        const double RecoverTime=Accelerate(Recovery,0.,Settle,.36);
+        const double Exit=FMath::SmoothStep(0.,double(Settle),RecoverTime);
+        const double Weight=Raised*Enter*(1.-Exit);
+        const double Takeup=Linked?0.:FMath::Square(FMath::Sin(UE_PI*FMath::Min(1.,T/Rise)));
+        const double Release=Raised*4.*Exit*(1.-Exit);
+        const double Setback=Raised*FMath::Square(FMath::Sin(UE_PI*FMath::SmoothStep(.083,double(Settle),Recovery)));
+        Right.Position=FMath::Lerp(Rest.Position,Right.Position,Weight)
+            +FVector(-.024,.035,-.013)*(Takeup*Raised)
+            +(Reverse?FVector(-.028,.014,-.031):FVector(.057,-.010,.039))*Release
+            +FVector(.003,Reverse?-.006:.008,-.006)*Setback;
+        Right.Angles=Rest.Angles+(Right.Angles-Rest.Angles)*Weight
+            +FRotator(6.,9.,10.)*(Takeup*Raised)+FRotator(8.,5.,Reverse?-6.:11.)*Release
+            +FRotator(-1.8,-1.,Reverse?2.4:-3.1)*Setback;
+        const double Relax=FMath::SmoothStep(.019,double(Settle),Recovery);
+        const double BalanceWeight=Raised*Enter*(1.-Relax);
+        Left.Position=FMath::Lerp(Free.Position,Left.Position,BalanceWeight)+FVector(.009,.008,.007)*(Takeup*Raised);
+        Left.Angles=Free.Angles+(Left.Angles-Free.Angles)*BalanceWeight;
+
+        // Brief elastic check on contact. Envelope and its derivative are
+        // zero at both boundaries, so a miss and a hit share the next pose.
+        if(Contact>=0. && Contact<.094)
         {
-            // Clear the left side of the frame earlier on the second beat.
-            const double Pull=FMath::SmoothStep(0.,.104,T)-FMath::SmoothStep(.14,.297,T);
-            Left.Position+=FVector(-.043,-.067,-.095)*Pull;
-            Left.Angles+=FRotator(-25.,-8.,0.)*Pull;
+            const double U=Contact/.094;
+            const double Check=Raised*FMath::Square(6.75*U*(1.-U)*(1.-U));
+            const double Side=Reverse?-1.:1.;
+            Right.Position+=FVector(-.036,.015*Side,.010*Side)*Check;
+            Right.Angles+=FRotator(5.,4.*Side,8.*Side)*Check;
         }
-        // Stowing mid-swing must take every part below the frame.
-        Right.Position=FMath::Lerp(Rest.Position,Right.Position,Raised);
-        Right.Angles=Rest.Angles+(Right.Angles-Rest.Angles)*Raised;
-        return {Right,Left,Accent*Raised};
+        // Turn through the long axis of the leather cuff while the wrist
+        // is on the left. A single click also shows the back on recovery.
+        const double Turn=FMath::SmoothStep(.133,.251,Clock)-FMath::SmoothStep(.389,.510,Clock);
+        const double Unwind=FMath::SmoothStep(.052,double(Settle),RecoverTime);
+        const double Load=FMath::SmoothStep(.010,.095,T)-FMath::SmoothStep(.123,End,T);
+        const double Closing=FMath::SmoothStep(.035,.158,Clock)-FMath::SmoothStep(.183,.293,Clock);
+        const double Follow=FMath::SmoothStep(.305,.402,Clock)-FMath::SmoothStep(.415,.514,Clock);
+        return {Right,Left,Load*Raised,Turn*(1.-Unwind)*Raised,(Closing+.74*Follow)*BalanceWeight};
     }
 }
 
@@ -149,6 +231,14 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
     const double Raised=FMath::SmoothStep(.12,.80,double(Raise));
     const FQuat Axis=FRotator(0,-90,0).Quaternion();
     const double Reaching=1.-FMath::SmoothStep(.188,.535,double(Age));
+    const bool bKnife=IsKnife();
+    // Weight shifts to the outside arm while strafing. The wrists continue
+    // forward on braking and sink briefly at landing, independent of aim.
+    const FVector Coast=(Shoulders-Stride)*Raised;
+    const FVector FloatOffset(.042*Coast.X,.036*Coast.Y-.011*Shoulders.Y,
+                              .039*Coast.Z+.008*Coast.X);
+    const FRotator FloatAngles(3.4*Coast.Z+1.6*Coast.X,2.2*Coast.Y,
+                               3.3*Shoulders.Y-3.8*Coast.Y);
 
     // During pickup, interpolate the wrist and the orientation around it
     // together. Keep the item's projected silhouette fixed until contact.
@@ -165,28 +255,59 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
             Size=FMath::Lerp(1.,Scale,Reaching);
             Held=FQuat::Slerp(Held,ContactPose,Reaching);
             const double Arc=4.*Reaching*(1.-Reaching);
-            Pivot=FMath::Lerp(Pivot,Anchor,Reaching)+FVector(-.04,.038,-.059)*Arc;
-            Held=FRotator(3.*Arc,0.,-14.*Arc).Quaternion()*Held;
+            const bool Long=Wynd::Primary(Current);
+            Pivot=FMath::Lerp(Pivot,Anchor,Reaching)+
+                  (Long?FVector(.016,.012,-.011):FVector(-.04,.038,-.059))*Arc;
+            const double Lead=Long?Arc*(1.-2.*Reaching):0.;
+            Held=FRotator((Long?10.:3.)*Arc,15.*Lead,-14.*Arc+27.*Lead).Quaternion()*Held;
         }
         const FVector Position=Pivot+Held.RotateVector(Size*(Offset-RightJoint));
         Model->SetRelativeTransform(FTransform(Held*Tilt,Position*Survey::WorldScale,FVector(Size)));
-        const double ReachIn=1.-FMath::SmoothStep(.0,.188,double(Age));
-        const FVector Wrist=Pivot+FVector(-.074,.283,-.458)*ReachIn;
-        const FQuat Grasp=FRotator(-22.*ReachIn,34.*ReachIn,-51.*ReachIn).Quaternion()*Held;
-        Right->SetRelativeTransform(FTransform(Grasp,
-            (Wrist-Grasp.RotateVector(Size*RightJoint))*Survey::WorldScale,FVector(Size)));
-        Forearm(RightArm,Wrist,Grasp,1.,Load,Sway,Reaching,Size);
+        const double ReachIn=1.-FMath::SmoothStep(.0,.218,double(Age));
+        // Only the prop needs the perspective match with its bracket. Anchor
+        // the full-size glove by the palm, keeping the wrist and sleeve solid.
+        const FVector Heel=RightJoint-FVector(-.018,-.157,-.030);
+        const double Bow=4.*ReachIn*(1.-ReachIn);
+        const FVector Wrist=Pivot+Held.RotateVector(Heel*(1.-Size))+
+            FVector(-.074,.283,-.458)*ReachIn+FVector(.036,.034,.010)*Bow;
+        const FQuat Hand=FRotator(-22.*ReachIn,34.*ReachIn,-51.*ReachIn-7.*Bow).Quaternion()*Held;
+        Right->SetRelativeTransform(FTransform(Hand,(Wrist-Hand.RotateVector(RightJoint))*Survey::WorldScale));
+        Forearm(RightArm,Wrist,Hand,1.,Load,Sway,Reaching,bKnife?Raised*(1.-Reaching):.44*Load);
+
+        // Relax the thumb and outer fingers on approach. The fingers close
+        // in sequence, then yield slightly as the wrist takes the weight.
+        const double Approach=1.-FMath::SmoothStep(.154,.332,double(Age));
+        const double Rest=FMath::Clamp(.025+.013*Breath-.009*Drift+.009*Step,.003,.055);
+        const double Release=FMath::Lerp(Rest*(1.-.88*Load),.94,Approach);
+        const FLinearColor GripCurl(Release,0.f,1.58f,0.f);
+        Grasp->SetVectorParameterValue(TEXT("PreviousCurl"),Age==0.f?GripCurl:LastGrasp);
+        Grasp->SetVectorParameterValue(TEXT("Curl"),GripCurl);
+        LastGrasp=GripCurl;
+        if(!Wynd::Primary(Current))
+        {
+            // Keep a soft contact shadow on the prop as the palm settles.
+            const float WeightOnPalm=FMath::SmoothStep(.143f,.305f,Age);
+            const FLinearColor Shade=bKnife?FLinearColor(-1.f,0.f,-9.6f,WeightOnPalm):
+                                             FLinearColor(-1.f,-15.6f,-3.4f,WeightOnPalm);
+            Finish->SetVectorParameterValue(TEXT("HandShade"),Shade);
+        }
     };
-    auto BalanceHand=[&](FVector Wrist,FQuat Rotation,double Open,double Carry,double Load)
+    auto BalanceHand=[&](FVector Wrist,FQuat Rotation,double Open,double Carry,double Load,double Stagger,double Braced=0.)
     {
-        const FLinearColor Curl(Open,Carry,0,0);
-        Palm->SetVectorParameterValue(TEXT("PreviousCurl"),LastCurl);
+        // The shader stores both deltas from the same base. A cupped pose
+        // takes precedence when the fingers are still closing.
+        const FLinearColor Curl(FMath::Clamp(Open,0.,1.-Carry),Carry,Stagger,0);
+        Palm->SetVectorParameterValue(TEXT("PreviousCurl"),Age==0.f?Curl:LastCurl);
         Palm->SetVectorParameterValue(TEXT("Curl"),Curl);
         LastCurl=Curl;
         const FVector Joint=FMath::Lerp(LeftJoint,FVector(.072,-.241,-.166),Carry);
         const FVector Centre=Wrist-Rotation.RotateVector(Joint);
         Left->SetRelativeLocationAndRotation(Centre*Survey::WorldScale,Rotation);
-        Forearm(LeftArm,Wrist,Rotation,-1.,Load,-Sway);
+        // Let the left shoulder come round with a long reach. Holding it
+        // square straightens the elbow and hides the wrist inside the sleeve.
+        const FVector Shift=FVector(Current==Wynd::EItem::Rifle?.09:.055,.025,0.)*Braced;
+        const double Follow=bKnife?0.:FMath::Lerp(Load*(.21+.58*Carry),.72,Braced);
+        Forearm(LeftArm,Wrist,Rotation,-1.,Load,-Sway,0.,bKnife?Raised:0.,Follow,Shift);
         return Centre;
     };
 
@@ -202,27 +323,203 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
         };
         Insert->SetVisibility(false);
         const auto Lift=Sample(Unsheathe,Raise);
-        const auto Stroke=KnifePose(Swing,bReverse,Raised);
+        const auto Stroke=KnifePose(Swing,bReverse,bLinked,Raised,ContactAge);
         const double Focus=1.-.69*Stroke.Accent;
-        const FRotator Attitude=Stroke.Right.Angles+Lift.Angles+
-            FRotator(.58*Breath-.96*Weight-.79*Lag.X,.44*Drift+1.2*Step-.91*Lag.Y,
-                     1.6*Sway+.36*Breath-1.15*Lag.Y)*Focus;
-        const FVector Wrist=Stroke.Right.Position+Lift.Position+
-            FVector(-.009*Gait+.004*Breath,.004*Drift+.013*Step-.003*Lag.Y,
-                    .005*Breath-.006*Weight-.003*Lag.X+.002*Dip)*Focus;
-        Present(Wrist,Attitude.Quaternion()*Axis,Stroke.Accent,
+        // The breathing and weight shift continue across a string of swings.
+        const double Lean=Stroke.Accent*FMath::Sin(4.71*Age+.32*Drift);
+        const double TrailStep=Gait*FMath::Sin(Phase-.54);
+        const FRotator Attitude=Stroke.Right.Angles+Lift.Angles+FRotator(2.2,-1.4,4.)*Lean+FloatAngles*(.58*Focus)+
+            FRotator(.78*Breath-1.4*Weight-.79*Lag.X-2.8*TrailStep,.71*Drift+2.3*Step-.91*Lag.Y,
+                     3.4*Sway+.54*Breath-1.15*Lag.Y)*Focus;
+        const FVector Wrist=Stroke.Right.Position+Lift.Position+FVector(.006,-.005,.012)*Lean+FloatOffset*(.68*Focus)+
+            FVector(-.012*Gait+.004*Breath+.019*Step,.004*Drift+.014*Step-.003*Lag.Y,
+                    .005*Breath-.007*Weight-.003*Lag.X+.002*Dip+.009*TrailStep)*Focus;
+        // The authored padded joint is oblique to the mesh axes. Turn the
+        // hand and prop together around it without wrapping Euler angles.
+        static const FVector CuffAxis=FVector(.45,.60,.66).GetSafeNormal();
+        const FQuat Roll(CuffAxis,FMath::DegreesToRadians(122.*Stroke.Twist));
+        Present(Wrist,Attitude.Quaternion()*Axis*Roll,Stroke.Accent,
                 FVector(0,-.140,.071),FRotator(0.,-8.,7.).Quaternion());
 
         // The free wrist follows the first by a fraction of a step. The
         // fingers never have to snap between two rigid meshes.
         const double Trail=1.-FMath::SmoothStep(.31,.96,double(Raise));
-        const FVector FreeWrist=Stroke.Left.Position+FVector(-.073,-.137,-.193)*Trail+
-            FVector(.004*Drift-.008*Gait,.007*Sway-.002*Lag.Y,
-                    .004*Drift-.006*Weight-.003*Lag.X+.002*Dip-.096*Reaching);
+        const FVector FreeWrist=Stroke.Left.Position+FVector(-.073,-.137,-.193)*Trail+FloatOffset*(.95*Focus)+
+            FVector(.004*Drift-.008*Gait-.023*Step,.009*Sway-.002*Lag.Y,
+                    .004*Drift-.006*Weight-.003*Lag.X+.002*Dip-.096*Reaching-.012*TrailStep);
         const FRotator FreeAngles=Stroke.Left.Angles+FRotator(-19.,-10.,14.)*Trail+
-            FRotator(1.1*Drift-.57*Lag.X,1.2*Sway-.61*Lag.Y,-1.5*Step+.76*Breath);
-        const double Open=.46+.045*Drift-.21*Stroke.Accent+.14*Trail;
-        BalanceHand(FreeWrist,FreeAngles.Quaternion()*Axis,Open,0.,Stroke.Accent);
+            FRotator(1.1*Drift-.57*Lag.X+3.*TrailStep,1.2*Sway-.61*Lag.Y,-2.5*Step+.76*Breath);
+        const double Open=.74+.053*Drift+.026*Breath-.33*Stroke.Tension+.08*Trail+.045*TrailStep;
+        BalanceHand(FreeWrist,FreeAngles.Quaternion()*Axis,Open,0.,Stroke.Accent,1.14+.32*Drift);
+        return;
+    }
+
+    if(Wynd::Primary(Current))
+    {
+        // The camera keeps its aim. Translate the shoulders first, then roll
+        // about the padded right wrist, trailing the footfalls by part of a step.
+        const bool Heavy=Current==Wynd::EItem::Rifle;
+        const double U=double(Change)/Style().ReloadSeconds;
+        const auto Ease=[U](double A,double B){return FMath::SmoothStep(A,B,U);};
+        const double Load=Ease(0.,.164)-Ease(.795,1.);
+        const double Run=FMath::SmoothStep(0.,1.,double(RunBlend))*Raised*(1.-Load);
+        const double Rhythm=Phase-(Heavy?.49:.28);
+        // A shorter compression than rise. The second harmonic shifts a
+        // little with the planted foot so successive strides feel distinct.
+        const double Plant=2.*Rhythm-.42;
+        const double Bob=FMath::Cos(Plant)+.19*FMath::Cos(2.*Plant+.66);
+        const double Rock=FMath::Sin(Rhythm)+.105*FMath::Sin(3.*Rhythm-.31);
+        const double Arc=FMath::Sin(Rhythm+.92)+.105*FMath::Sin(2.*Rhythm+.24);
+        const double Walk=Gait*(1.-.87*Run)*(1.-.72*Load);
+        const double Flinch=Impulse.X;
+        const double Climb=Accuracy.Bloom()*(Heavy?.57:.38)*(1.-Load);
+        const double Drag=Heavy?1.23:.86;
+        static const FMotionKeyframe Draw[]={
+            {0.,{-.121,.142,-.525},{-43.,-37.,-42.}},
+            {.26,{-.084,.081,-.196},{-25.,-24.,-32.}},
+            {.57,{-.037,.009,-.034},{-8.,-11.,-12.}},
+            {.79,{.008,-.009,.014},{2.5,1.1,2.6}},
+            {.94,{.003,.002,-.002},{-.37,-.4,-.44}},
+            {1.,{0,0,0},{0,0,0}}
+        };
+        // A tight roll for the short silhouette, a longer climbing arc for
+        // the heavier one. Keep both on the recorded beats at .19/.60/.81.
+        static const FMotionKeyframe Compact[]={
+            {0.,{0,0,0},{0,0,0}},
+            {.047,{-.018,.007,-.012},{-2.,2.,-4.}},
+            {.142,{-.044,-.013,.085},{10.,-14.,25.}},
+            {.190,{-.036,-.012,.097},{12.,-19.,34.}},
+            {.224,{-.023,.003,.073},{7.,-16.,28.}},
+            {.314,{-.026,.008,.089},{10.,-14.,21.}},
+            {.423,{-.021,.017,.079},{12.,-12.,18.}},
+            {.553,{-.044,-.016,.087},{8.,-19.,32.}},
+            {.591,{-.042,-.018,.083},{7.,-21.,35.}},
+            {.614,{-.023,-.029,.108},{10.,-23.,38.}},
+            {.657,{-.033,-.013,.084},{7.2,-20.,31.}},
+            {.726,{-.033,.006,.070},{6.,-16.,21.}},
+            {.794,{-.026,.011,.049},{3.,-11.,11.}},
+            {.819,{-.029,.008,.051},{3.4,-10.,9.}},
+            {.875,{-.014,-.001,.024},{1.8,-5.5,3.}},
+            {.944,{.006,-.004,-.005},{-.62,.9,-1.5}},
+            {.977,{.002,-.001,-.001},{-.1,.17,-.23}},
+            {1.,{0,0,0},{0,0,0}}
+        };
+        static const FMotionKeyframe Rifle[]={
+            {0.,{0,0,0},{0,0,0}},
+            {.055,{-.019,.007,-.017},{-2.6,1.1,-4.}},
+            {.145,{-.045,-.001,.078},{10.,-9.,16.}},
+            {.190,{-.042,-.004,.103},{15.,-11.,24.}},
+            {.234,{-.026,.008,.080},{12.,-8.,19.}},
+            {.340,{-.044,.021,.084},{18.,-5.,13.}},
+            {.432,{-.049,.020,.071},{16.,-7.,16.}},
+            {.545,{-.048,-.002,.095},{11.,-17.,30.}},
+            {.592,{-.041,-.007,.084},{9.,-19.,32.}},
+            {.612,{-.027,-.016,.108},{11.4,-20.,34.}},
+            {.652,{-.037,-.007,.092},{9.,-19.,29.}},
+            {.708,{-.034,.006,.088},{9.6,-16.,24.}},
+            {.794,{-.024,.014,.055},{5.,-11.,14.}},
+            {.822,{-.028,.009,.058},{5.3,-10.,12.}},
+            {.886,{-.016,.000,.027},{2.9,-6.,5.}},
+            {.953,{.009,-.005,-.006},{-.74,.82,-1.7}},
+            {.982,{.002,-.001,-.001},{-.12,.16,-.22}},
+            {1.,{0,0,0},{0,0,0}}
+        };
+        double Clock=Accelerate(U,.021,.172,.33);
+        Clock=Accelerate(Clock,.213,.345,.32);
+        Clock=Accelerate(Clock,.405,.582,.48);
+        const auto DrawPose=Sample(Draw,Raise);
+        const auto Lift=[Heavy](double T){return Heavy?Sample(Rifle,T):Sample(Compact,T);};
+        const auto LiftPose=Lift(Clock);
+        const auto Twist=Lift(Clock-Load*(Heavy?.009:.006));
+        const double Bounce=FMath::Sin(Phase-.55);
+        const FRotator Ready=Heavy?FRotator(4.8,-9.9,1.):FRotator(5.35,-12.1,.7);
+        const double Settle=FMath::SmoothStep(.015,.073,double(SinceShot))-
+                            FMath::SmoothStep(.073,.197,double(SinceShot));
+        const double Yield=Settle*Drag;
+        const double Inertia=Drag*(1.-.62*Load);
+        const FRotator Angles=Ready+DrawPose.Angles+Twist.Angles+FloatAngles*Inertia+
+            FRotator(-.64,.21,.37)*Yield+
+            FRotator(.26*Breath-.81*Lag.X*Drag+.4*Flinch+Climb,.36*Drift-.91*Lag.Y*Drag+Impulse.Y,
+                     .36*Breath-.91*Lag.Y*Drag+Impulse.Z+.72*Climb)+
+            FRotator(-1.26*Bob,.89*Bounce,1.62*Arc)*Walk+
+            FRotator((Heavy?-11.:-9.)-3.15*Bob+1.05*Rock,(Heavy?-29.:-33.)+5.7*Rock,
+                     (Heavy?21.:25.)+6.1*Arc-1.2*Bob)*Run;
+        const FQuat Grip=Angles.Quaternion()*Axis;
+        const FVector Home=Heavy?FVector(.451,.129,-.190):FVector(.454,.119,-.175);
+        const FVector Pivot=Home+(Ready.Quaternion()*Axis).RotateVector(RightJoint)+
+            DrawPose.Position+LiftPose.Position+FloatOffset*Inertia+
+            FVector(-.007,.0013,-.002)*Yield+
+            FVector(-.014*Flinch-.011*Climb,.0012*Flinch,-.0006*Flinch)+
+            FVector(.003*Breath,.003*Drift-.003*Lag.Y,.003*Breath+.002*Dip-.002*Lag.X)+
+            FVector(.006*Rock,.011*Arc,-.008*Bob)*Walk+
+            FVector(.021+.016*Arc,.035+.041*Arc,-.024-.022*Bob+.006*Rock)*Run;
+        Present(Pivot,Grip,Load,FVector::ZeroVector,FQuat::Identity);
+
+        // Both props use the same pivot throughout pickup. Follow the actual
+        // projected mesh while it travels from the wall into camera space.
+        const FTransform Rig=Model->GetRelativeTransform();
+        const FQuat Rotation=Rig.GetRotation();
+        const FVector Centre=Rig.GetLocation()/Survey::WorldScale;
+        const FVector Seat=Heavy?FVector(0,.029,-.081):FVector(0,.020,-.068);
+        static const FMotionKeyframe Travel[]={
+            {0.,{0,0,0},{0,0,0}},
+            {.19,{0,0,0},{0,0,0}},
+            {.227,{.014,-.043,-.068},{-2.,-1.,-4.}},
+            {.286,{-.014,-.151,-.210},{-19.,16.,-19.}},
+            {.360,{-.102,-.227,-.383},{-39.,29.,-43.}},
+            {.404,{-.134,-.208,-.414},{-37.,21.,-37.}},
+            {.480,{-.081,-.121,-.235},{-19.,-1.,-28.}},
+            {.542,{-.027,-.064,-.126},{-9.,-7.,-11.}},
+            {.583,{.003,-.022,-.041},{-1.,-1.,-2.}},
+            {.60,{0,0,0},{0,0,0}}
+        };
+        const auto Carry=Sample(Travel,Clock);
+        const FQuat PartTurn=Carry.Angles.Quaternion()*Rotation;
+        const FVector CentreOfPart=Centre+Rotation.RotateVector(Seat)+Carry.Position*(Heavy?1.:.91);
+        FTransform PiecePose=Rig;
+        if(U>.19 && U<.60)
+            PiecePose=FTransform(PartTurn,(CentreOfPart-PartTurn.RotateVector(Seat))*Survey::WorldScale);
+        Insert->SetRelativeTransform(PiecePose);
+        Insert->SetVisibility(true);
+
+        // Reach and cup are separate sculpts. Never blend directly between
+        // the two closed fists. Let the fingers spread before changing wrist
+        // orientation and close against the new silhouette on arrival.
+        const double Leave=Ease(.034,.183);
+        const double Return=Ease(.615,Heavy?.853:.843);
+        const double Cup=Ease(.105,.185)-Ease(.618,.723);
+        const double Reach=1.-FMath::SmoothStep(.35,.89,double(Raise))*
+                           FMath::SmoothStep(.304,.524,double(Age));
+        const FVector Support=Heavy?FVector(0,.165,.062):FVector(0,.122,.080);
+        static const FQuat Cradle=FQuat(FVector::RightVector,UE_HALF_PI)*FQuat(FVector::ForwardVector,-UE_HALF_PI);
+        const FQuat RestTurn=Rotation*Cradle;
+        const FVector ForwardWrist=Centre+Rotation.RotateVector(Support)+
+            RestTurn.RotateVector(LeftJoint-FVector(0.,-.138,-.042));
+        const FVector Under=CentreOfPart+PartTurn.RotateVector(FVector(.072,-.071,-.017));
+        // A single bowed return path replaces the sideways excursion and
+        // second inward shove. Its derivative vanishes at both contacts.
+        // Ease the rotating cuff a fraction later than the elbow.
+        const double Out=4.*Leave*(1.-Leave);
+        const double Back=4.*Return*(1.-Return);
+        const double Turn=Ease(.049,.182)-Ease(.639,Heavy?.865:.855);
+        const FQuat Hand=FRotator(-8.*Out+6.*Back-14.*Reach,12.*Out-8.*Back,
+                                  -12.*Out+9.*Back+18.*Reach).Quaternion()*
+                         FQuat::Slerp(RestTurn,PartTurn,Turn);
+        const FVector Wrist=FMath::Lerp(ForwardWrist,Under,Leave-Return)+
+            FVector(-.020,-.113,-.075)*Out+
+            FVector(-.018,-.091+.027*Return,-.061+.028*Return)*Back+
+            FVector(-.117,-.187,-.382)*Reach;
+
+        // The palm arrives on the .81 accent. Delay the last fingertip
+        // until the arm has taken the weight, then relax the grip slightly.
+        const double Release=Ease(.008,.086);
+        const double Close=Ease(.751,Heavy?.921:.903);
+        const double GripShift=(.019+.008*Breath+.006*Drift+.013*Walk)*(1.-Load);
+        const double Spread=FMath::Max(Reach,Release-Close);
+        const double Open=FMath::Lerp(GripShift,1.,Spread)*(1.-Cup);
+        BalanceHand(Wrist,Hand,Open,Cup,.42+.55*Load,1.84*(1.-Cup),(1.-Leave+Return)*(1.-Reach));
+        const double Wrap=(1.-Ease(.012,.092)+Ease(.755,.867))*(1.-Reach);
+        Finish->SetVectorParameterValue(TEXT("HandShade"),FLinearColor(Support.Y*100.,Support.Z*100.,Wrap,Cup));
         return;
     }
 
@@ -238,19 +535,21 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
     // hand. Avoid a stationary hold between the three sound accents.
     static const FMotionKeyframe Turn[]={
         {0.,{0,0,0},{0,0,0}},
-        {.076,{-.006,.005,-.009},{-1.9,1.1,-2.3}},
-        {.214,{-.033,.000,.025},{1.3,-9.,6.5}},
-        {.306,{-.052,-.024,.077},{4.9,-22.,17.}},
-        {.438,{-.068,-.047,.118},{2.,-32.,27.}},
-        {.58,{-.073,-.055,.114},{-1.8,-34.,28.5}},
+        {.081,{-.009,.007,-.013},{-2.8,1.8,-3.2}},
+        {.214,{-.036,.002,.036},{1.9,-10.,7.}},
+        {.306,{-.061,-.027,.088},{6.2,-25.,19.}},
+        {.416,{-.069,-.049,.124},{2.3,-33.,29.}},
+        {.58,{-.072,-.054,.112},{-1.8,-34.,28.}},
         {.749,{-.071,-.053,.104},{-3.7,-32.5,25.}},
-        {.815,{-.065,-.046,.107},{-3.1,-31.5,23.}},
-        {.862,{-.056,-.042,.124},{.6,-30.,22.8}},
-        {.958,{-.059,-.041,.121},{-.9,-29.,22.}},
+        {.821,{-.065,-.046,.105},{-3.1,-31.5,23.}},
+        {.865,{-.053,-.041,.129},{1.8,-29.,23.7}},
+        {.921,{-.059,-.044,.117},{-1.3,-30.,21.3}},
+        {.980,{-.061,-.042,.119},{-.8,-28.,21.7}},
         {1.09,{-.072,-.045,.096},{-2.6,-25.,17.5}},
-        {1.221,{-.076,-.023,.048},{2.5,-15.,8.}},
-        {1.299,{-.046,-.005,.016},{3.8,-6.,2.}},
-        {1.409,{.007,.004,-.006},{-1.1,1.,-1.4}},
+        {1.203,{-.081,-.032,.072},{.9,-20.,12.}},
+        {1.299,{-.043,-.005,.015},{4.2,-5.,1.6}},
+        {1.392,{.013,.005,-.008},{-1.6,1.5,-2.}},
+        {1.475,{-.003,-.001,.002},{.34,-.27,.43}},
         {1.55,{0,0,0},{0,0,0}}
     };
     // Offsets about the left wrist in view coordinates. The open hand
@@ -262,36 +561,51 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
         {.265,{-.064,-.148,-.135},{-28.,31.,-23.}},
         {.43,{-.107,-.192,-.279},{-40.,47.,-34.}},
         {.527,{-.091,-.157,-.293},{-25.,32.,-19.}},
-        {.643,{-.057,-.108,-.194},{-12.,18.,-14.}},
-        {.737,{-.028,-.061,-.084},{-3.,8.,-8.}},
-        {.802,{-.008,-.020,-.024},{-.4,2.,-1.5}},
+        {.643,{-.068,-.134,-.187},{-16.,22.,-16.}},
+        {.737,{-.036,-.072,-.083},{-6.,10.,-11.}},
+        {.802,{-.008,-.014,-.023},{-.6,1.,-2.}},
         {.839,{0,0,0},{0,0,0}},
-        {.895,{.004,.009,.031},{1.2,-1.5,-1.}},
-        {.948,{.005,.008,.026},{.5,-1.3,-1.}},
-        {1.046,{-.014,-.054,-.032},{-11.,14.,-6.}},
-        {1.133,{-.037,-.117,-.069},{-14.,22.,-12.}},
-        {1.219,{-.016,-.076,-.034},{-6.,15.,-8.}},
-        {1.302,{.001,-.012,-.006},{1.2,2.,-1.}},
-        {1.366,{0,0,0},{0,0,0}}
+        {.884,{.005,.009,.030},{1.2,-1.5,-1.}},
+        {.948,{.003,.006,.022},{.5,-1.3,-1.}},
+        {1.046,{-.014,-.042,-.016},{-6.,10.,-7.}},
+        {1.126,{-.018,-.071,-.034},{-8.,16.,-11.}},
+        {1.203,{-.002,-.060,-.025},{-3.,12.,-9.}},
+        {1.283,{.005,-.017,-.008},{.9,3.2,-3.}},
+        {1.346,{0,0,0},{0,0,0}}
     };
 
-    const double T=Change;
+    const double T=ReloadTime(Change);
     const auto During=[T](double A,double B){return FMath::SmoothStep(A,B,T);};
-    const double Load=(During(.06,.39)-During(1.07,1.51))*Raised;
-    const double Free=During(.087,.217)-During(1.19,1.366);
+    const double Load=(During(.092,.423)-During(1.13,1.47))*Raised;
+    const double Free=During(.060,.203)-During(1.204,1.419);
     const double Second=ReloadIndex%2==0?1.:0.;
-    const double Carry=During(.318,.54)-During(.955,1.109);
+    const double Carry=During(.318,.54)-During(.918,1.109);
     const double Joining=1.-FMath::SmoothStep(.49,1.,double(Raise));
-    const double Open=(1.-(1.-Free)*(1.-Joining))*(1.-Carry);
+    const double Flex=1.-.24*(During(.192,.302)-During(.514,.66))-.16*(During(1.05,1.137)-During(1.2,1.305));
+    const double EaseGrip=.018+.009*Breath-.006*Drift;
+    const double Squeeze=During(1.305,1.408)-During(1.408,1.55);
+    const double Open=(1.-(1.-EaseGrip*(1.-Squeeze))*(1.-Free*Flex)*(1.-Joining))*(1.-Carry);
 
     const auto Lift=Sample(Draw,Raise);
     const auto Arc=Sample(Turn,T);
-    const double Back=Impulse.X;
+    // The forearm translates first. Its roll catches up after the weight
+    // shifts, then settles back into the shared pose before the timer ends.
+    const double Drag=.022*(During(.062,.161)-During(.306,.425))+
+                      .018*(During(1.12,1.235)-During(1.338,1.49));
+    const auto WristArc=Sample(Turn,T-Drag);
+    const double Back=.60*Impulse.X;
     // Let the shoulders take up the motion a beat after the wrist. End
     // this small return before the earliest allowed second impulse.
     const double Pressure=FMath::SmoothStep(.008,.079,double(SinceShot))-
                           FMath::SmoothStep(.079,.16,double(SinceShot));
-    const FRotator Attitude=FRotator(2.,-5.5,1.2)+Lift.Angles+Arc.Angles*Raised+
+    // Both hands follow the same low running arc. Roll peaks after the
+    // lateral swing and the weight settles into the wrists on each step.
+    const double Run=Raised*FMath::SmoothStep(0.,1.,double(RunBlend))*(1.-Load);
+    const double Pendulum=FMath::Sin(Phase-.24);
+    const double Plant=FMath::Cos(2.*Phase-.87);
+    const FRotator Neutral=FRotator(2.,-5.5,1.2)+Lift.Angles+
+        FRotator(-8.8-2.9*Plant,-13.5+5.4*Pendulum,13.2+5.6*FMath::Sin(Phase-.73))*Run;
+    const FRotator Attitude=Neutral+WristArc.Angles*Raised+FloatAngles*(.76-.46*Load)+
         FRotator(Back+.23*Breath-.73*Weight-.71*Lag.X-.59*Pressure,
                  Impulse.Y+.27*Drift+.57*Sway-.72*Lag.Y-Second*2.3*Load,
                  Impulse.Z+1.31*Step+.24*Breath-.86*Lag.Y+Second*3.1*Load+.48*Pressure);
@@ -302,32 +616,42 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
     const FVector Lever=-Axis.RotateVector(RightJoint);
     const FVector Rock=Pose.RotateVector(Lever)-FRotator(Attitude.Pitch-Back,Attitude.Yaw,Attitude.Roll)
         .Quaternion().RotateVector(Lever);
-    const FVector Centre=FVector(.55,.096,-.104)+Lift.Position+Arc.Position*Raised+Rock+
-        FVector(-.0038*Back-.006*Gait+.0018*Breath-.006*Pressure,
+    const FVector Centre=FVector(.55,.096,-.104)+Lift.Position+Arc.Position*Raised+Rock+FloatOffset*(.76-.46*Load)+
+        FVector(-.035+.014*Pendulum,-.025+.032*FMath::Sin(Phase+.43),-.062-.016*Plant)*Run+
+        FVector(-.009*Impulse.X-.006*Gait+.0018*Breath-.006*Pressure,
                 .0028*Drift+.009*Step-.003*Lag.Y-.012*Second*Load,
                 .0036*Breath-.005*Weight-.0027*Lag.X+.0021*Dip+.008*Second*Load-.002*Pressure);
     Present(Centre+Grip.RotateVector(RightJoint),Grip,Load,FVector::ZeroVector,FQuat::Identity);
 
+    // Release the left hand into camera space so it does not mirror the
+    // right wrist while separated. Bring its anchor back before contact.
+    const double Away=During(.095,.247)-During(.565,.79)+.56*(During(.948,1.112)-During(1.132,1.326));
+    const double LeftLoad=Raised*(During(.06,.26)-During(1.18,1.4));
+    const FQuat Anchor=FQuat::Slerp(Grip,Neutral.Quaternion()*Axis,.64*Away);
+    const FVector Socket=Centre-.65*Away*Arc.Position*Raised;
     const auto Move=Sample(Reach,T);
     const FVector Joint=FMath::Lerp(LeftJoint,FVector(.072,-.241,-.166),Carry);
-    const FQuat WristTurn=(Move.Angles+FRotator(-17,19,-18)*Joining).Quaternion()*Grip;
-    const FVector Wrist=Centre+Grip.RotateVector(Joint)+Move.Position+
+    const double Catch=During(1.201,1.307)-During(1.307,1.396);
+    const auto Fingers=Sample(Reach,T-.021*Away-.018*Catch);
+    const FQuat WristTurn=(Fingers.Angles+FRotator(-17,19,-18)*Joining+
+                           FRotator(-1.6,1.2,-2.8)*Catch).Quaternion()*Anchor;
+    const FVector Wrist=Socket+Anchor.RotateVector(Joint)+Move.Position+
         FVector(-.06,-.112,-.136)*Joining+FVector(.004,-.024,-.007)*Free*Second*(1.-Carry)
-        -FVector(0.,0.,.16)*Reaching;
-    const FVector PalmCentre=BalanceHand(Wrist,WristTurn,Open,Carry,Load);
+        -FVector(0.,0.,.16)*Reaching+FVector(-.007,-.007,-.006)*Catch;
+    const FVector PalmCentre=BalanceHand(Wrist,WristTurn,Open,Carry,LeftLoad,(1.68+.36*Catch)*(1.-Carry));
 
     // The departing piece follows its own arc. The incoming one follows the
     // cupped hand, then eases out of sight while the fingers open again.
-    if(T<.228 || T>=.926)
+    if(Change<.228 || Change>=.926)
     {
         Insert->SetVisibility(false);
         return;
     }
     FQuat TurnPiece;
     FVector Origin;
-    if(T<.49)
+    if(Change<.49)
     {
-        const double Fall=T-.228;
+        const double Fall=Change-.228;
         const double Drop=Fall*.27+5.7*Fall*Fall;
         const double Spin=Fall*During(.335,.435);
         TurnPiece=FRotator(-47.*Spin,69.*Spin,-134.*Spin).Quaternion()*Grip;

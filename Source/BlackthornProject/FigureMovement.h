@@ -8,6 +8,7 @@ class UPoseableMeshComponent;
 
 struct FFigurePath
 {
+    TSharedPtr<struct FWyndWalk> Walk;
     FTransform Home;
     FVector Travel;
     double Distance=0., Phase=0., Time=0., Hidden=0.;
@@ -26,16 +27,18 @@ class UFigureMovement : public UActorComponent
     GENERATED_BODY()
 public:
     UFigureMovement();
-    static void OnWynd(AActor* Owner,const TMap<FName,FTransform>& Origins);
+    static void OnWynd(AActor* Owner,const TMap<FName,FTransform>& Origins,
+                       const TMap<FName,TArray<FTransform>>& Models);
     static void InCrypt(AActor* Owner);
     virtual void TickComponent(float Dt,ELevelTick Type,FActorComponentTickFunction* Tick) override;
     bool CheckReview() const;
+    bool CheckStairs() const;
     bool IsCrypt() const { return Crypt; }
 private:
     UPROPERTY() TArray<TObjectPtr<UFigureSteps>> Steps;
     UPROPERTY() TArray<TObjectPtr<UPoseableMeshComponent>> Meshes;
     TArray<FFigurePath> Paths;
-    bool Crypt=false, Still=false;
+    bool Crypt=false, Still=false, Grounded=true;
     void Add(FName Model,const FTransform& Origin,int32 Pose);
     void PoseAt(int32 Index,double WalkWeight);
 };

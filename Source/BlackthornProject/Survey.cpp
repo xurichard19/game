@@ -143,7 +143,8 @@ namespace Survey
             const double Bench=FMath::Lerp(130.,82.,Fade(-45.,20.,Y));
             const double Shelf=Fade(-220.,115.,X);
             const double Dale=FMath::Lerp(8.+Hills*Fade(46.,346.,FMath::Abs(Y)),Bench,Shelf);
-            double H=Dale+Rock*(.28+Shelf*.63)+Fade(240.,500.,X)*(Hills+28.+46.*Noise(X,Y,153.));
+            double H=Dale+Rock*(.28+Shelf*.63);
+            if(X>240.) H+=Fade(240.,500.,X)*(Hills+28.+46.*Noise(X,Y,153.));
             if(Rim>0.)
             {
                 // Broken parallel ridges, with softer shoulders below the rocky tops.
@@ -166,42 +167,53 @@ namespace Survey
         struct FSurveyGrid
         {
             TArray<FCell> Cells;
-            FSurveyGrid()
+            // Each worker owns a row. Keep the plan order so overlapping lanes
+            // have the same weights and nearest-segment tie breaks.
+            static void BlendRoads(int X,const TArray<FStreet>& Plan,FCell* Row,FVector2f* Blend)
             {
-                Cells.SetNum(Size*Size);
-                TArray<FVector2f> Blend;
-                Blend.Init(FVector2f::ZeroVector,Size*Size);
-                for(const FStreet& S:Streets())
+                const auto Lo=[](double a,double b){return FMath::Max(-500,FMath::FloorToInt(FMath::Min(a,b))-61);};
+                const auto Hi=[](double a,double b){return FMath::Min(500,FMath::CeilToInt(FMath::Max(a,b))+61);};
+                for(const FStreet& S:Plan)
                 {
+                    if(X<Lo(S.A.X,S.B.X) || X>Hi(S.A.X,S.B.X)) continue;
                     const FVector2D A(S.A),B(S.B),D=B-A;
                     const double Inv=1./D.SizeSquared();
-                    const auto Lo=[](double a,double b){return FMath::Max(-500,FMath::FloorToInt(FMath::Min(a,b))-61);};
-                    const auto Hi=[](double a,double b){return FMath::Min(500,FMath::CeilToInt(FMath::Max(a,b))+61);};
-                    for(int X=Lo(A.X,B.X);X<=Hi(A.X,B.X);++X)
                     for(int Y=Lo(A.Y,B.Y);Y<=Hi(A.Y,B.Y);++Y)
                     {
                         const FVector2D P(X,Y);
                         const double T=FMath::Clamp(((P-A)|D)*Inv,0.,1.);
                         const double Gap=(P-A-T*D).Size()-S.Half;
                         if(Gap>56.) continue;
-                        const int I=(X+500)*Size+Y+500;
-                        auto& C=Cells[I];
+                        auto& C=Row[Y+500];
                         const double Z=FMath::Lerp(S.A.Z,S.B.Z,T);
                         const float W=float(FMath::Square(1.-Fade(0.,56.,Gap))/(1.+Gap*Gap*.009));
-                        Blend[I]+=FVector2f(W*Z,W);
+                        Blend[Y+500]+=FVector2f(W*Z,W);
                         if(Gap<C.Clear){C.Clear=Gap;C.Level=Z;}
                     }
                 }
-                // Road contributions are ordered. Once merged, rows are independent.
-                ParallelFor(TEXT("SurveyHeights"),Size,8,[this,&Blend](int Row)
+            }
+
+            FSurveyGrid()
+            {
+                Cells.SetNum(Size*Size);
+                const auto& Plan=Streets();
+                ParallelFor(TEXT("SurveyHeights"),Size,8,[this,&Plan](int Row)
                 {
                     const int X=Row-500;
+                    FCell* const Line=Cells.GetData()+Row*Size;
+                    FVector2f Blend[Size];
+                    FMemory::Memzero(Blend);
+                    BlendRoads(X,Plan,Line,Blend);
                     const double Flow=Water(X), Mid=Channel(X), Spread=Radius(X);
+                    const double Rise=Fade(-115.,85.,X);
+                    const double Valley=(1.-Fade(63.,188.,X))*Fade(-225.,-136.,X);
+                    const double Gorge=Fade(13.,110.,X)*(1.-Fade(130.,208.,X));
+                    const double Mouth=FMath::Lerp(34.,26.,Fade(27.,116.,X));
+                    const double Ford=1.-Fade(11.,36.,FMath::Abs(X-FordNorth));
                     for(int Y=-500;Y<=500;++Y)
                     {
-                        const int I=(X+500)*Size+Y+500;
-                        auto& C=Cells[I];
-                        const auto B=Blend[I];
+                        auto& C=Line[Y+500];
+                        const auto B=Blend[Y+500];
                         const double R=FMath::Abs(Y-Mid)-Spread;
                         double H=Hill(X,Y);
                         if(B.Y>0.) H=FMath::Lerp(H,double(B.X/B.Y),B.Y/(B.Y+.085));
@@ -210,17 +222,20 @@ namespace Survey
                         // where the weighted grades of both roads must meet.
                         const double Bends=Fade(100.,150.,X)*Fade(-50.,-86.,Y);
                         H=FMath::Lerp(double(C.Level),H,Fade(.55,12.-8.5*Bends,C.Clear));
-                        const double Rise=Fade(-115.,85.,X);
-                        const double Shelf=FMath::Lerp(13.,25.,Rise)+13.*Noise(X,Y,36.)+4.*Noise(X,Y,9.);
+                        const double Roughness=Noise(X,Y,9.);
+                        const double Shelf=FMath::Lerp(13.,25.,Rise)+13.*Noise(X,Y,36.)+4.*Roughness;
                         double EdgeHeight=Flow-1.8+R*.19;
                         H=FMath::Lerp(EdgeHeight,FMath::Max(Flow+1.,H),Fade(-2.,FMath::Max(6.,Shelf),R));
                         // The burgh rises in terraces from the working waterfront. Keep the
                         // ravine open to the sky between the two bridge abutments.
                         const double Cross=FMath::Abs(Y-10.);
-                        const double Valley=1.-Fade(63.,188.,X);
-                        const double Terrace=Flow+6.3+FMath::Max(0.,X+138.)*.069+
-                            FMath::Max(0.,R-14.)*(.43+.24*Rise)+2.2*Noise(X,Y,21.);
-                        H=FMath::Lerp(H,FMath::Min(H,Terrace),Valley*Fade(-225.,-136.,X)*(1.-Fade(63.,125.,R)));
+                        const double TerraceWeight=Valley*(1.-Fade(63.,125.,R));
+                        if(TerraceWeight>0.)
+                        {
+                            const double Terrace=Flow+6.3+FMath::Max(0.,X+138.)*.069+
+                                FMath::Max(0.,R-14.)*(.43+.24*Rise)+2.2*Noise(X,Y,21.);
+                            H=FMath::Lerp(H,FMath::Min(H,Terrace),TerraceWeight);
+                        }
                         const double Quay=FMath::Max(FMath::Abs(X+112.)-56.,FMath::Abs(Y-18.)-34.);
                         if(Quay<15.) {
                             const double Walk=10.+(X+178.)*.042;
@@ -228,9 +243,7 @@ namespace Survey
                             const double ShelfZ=FMath::Lerp(Walk,Flow+.18*R-1.8,Lip);
                             H=FMath::Lerp(H,ShelfZ,1.-Fade(0.,14.,Quay));
                         }
-                        const double Under=Flow-2.+.29*R+3.*Noise(X,Y,9.);
-                        const double Gorge=Fade(13.,110.,X)*(1.-Fade(130.,208.,X));
-                        const double Mouth=FMath::Lerp(34.,26.,Fade(27.,116.,X));
+                        const double Under=Flow-2.+.29*R+3.*Roughness;
                         H=FMath::Lerp(H,FMath::Min(H,Under),Gorge*(1.-Fade(Mouth-6.,Mouth+7.,Cross)));
                         // Drop the hillside on the river side of the cathedral walk.
                         const double CliffEdge=81.-.089*(X-177.)-Y;
@@ -261,9 +274,9 @@ namespace Survey
                             H=FMath::Lerp(H,FMath::Min(H,Flow+16.+.69*R+Warp),GorgeLip);
                         }
                         // Soften the abrupt end of the upper terraces above the mills.
-                        const double Bank=Fade(18.,58.,R)*(1.-Fade(64.,117.,R));
-                        H=FMath::Lerp(H,FMath::Min(H,Flow+26.+.30*R+7.*Noise(X,Y,25.)),
-                            Bank*Fade(-122.,-54.,X)*(1.-Fade(-13.,76.,X)));
+                        const double Bank=Fade(18.,58.,R)*(1.-Fade(64.,117.,R))*
+                            Fade(-122.,-54.,X)*(1.-Fade(-13.,76.,X));
+                        if(Bank>0.) H=FMath::Lerp(H,FMath::Min(H,Flow+26.+.30*R+7.*Noise(X,Y,25.)),Bank);
                         const double Yard=FMath::Max(FMath::Abs(X-146.)-23.,FMath::Abs(Y-258.)-18.);
                         H=FMath::Lerp(H,82.,1.-Fade(1.,9.,Yard));
                         const double Ward=KeepBench(X,Y);
@@ -328,9 +341,8 @@ namespace Survey
                         }
                         // Let the burn spread over a shingle bed south of town.
                         // Both margins of the ford are walkable all the way to the water.
-                        if(X< -225.)
+                        if(X< -225. && R<18.+23.*Ford)
                         {
-                            const double Ford=1.-Fade(11.,36.,FMath::Abs(X-FordNorth));
                             const double Grade=Flow-.055+R*(.125-.046*Ford)+
                                 (.06+.14*Fade(1.,9.,R))*Noise(X,Y,6.);
                             H=FMath::Lerp(H,Grade,(1.-Fade(1.,18.+23.*Ford,R))*
@@ -350,17 +362,20 @@ namespace Survey
                 TArray<float> Buffer,Influence;
                 Buffer.SetNumUninitialized(Cells.Num());
                 Influence.SetNumZeroed(Cells.Num());
-                for(int I=0;I<Size;++I)
-                for(int J=0;J<Size;++J)
+                ParallelFor(TEXT("SurveyInfluence"),Size,16,[&](int I)
                 {
-                    const double X=I-500.,Y=J-500.;
-                    const int K=I*Size+J;
-                    const double West=Fade(28.,124.,X)*Fade(-201.,-248.,Y)*(1.-KeepBench(X,Y));
-                    const double East=Fade(74.,161.,X)*Fade(271.,320.,Y);
-                    const double North=Fade(305.,368.,X)*Fade(79.,132.,FMath::Abs(Y));
-                    const double Mix=FMath::Max3(West,East,North);
-                    if(Mix>0.) Influence[K]=Mix*Fade(.9,9.,Cells[K].Clear);
-                }
+                    const double X=I-500.;
+                    const double West=Fade(28.,124.,X),East=Fade(74.,161.,X),North=Fade(305.,368.,X);
+                    if(West==0. && East==0. && North==0.) return;
+                    for(int J=0;J<Size;++J)
+                    {
+                        const double Y=J-500.;
+                        const int K=I*Size+J;
+                        const double Mix=FMath::Max3(West*Fade(-201.,-248.,Y)*(1.-KeepBench(X,Y)),
+                            East*Fade(271.,320.,Y),North*Fade(79.,132.,FMath::Abs(Y)));
+                        if(Mix>0.) Influence[K]=Mix*Fade(.9,9.,Cells[K].Clear);
+                    }
+                });
                 for(int Radius:{19,13,9,6,4,2})
                 {
                     // Separable moving average. The fixed roads constrain each pass.
@@ -375,26 +390,43 @@ namespace Survey
                             Sum+=Row[FMath::Min(Size-1,J+Radius+1)].Level-Row[FMath::Max(0,J-Radius)].Level;
                         }
                     });
-                    ParallelFor(TEXT("SurveyColumns"),Size,32,[&](int J)
+                    // Read adjacent columns together, preserving the summation order in each.
+                    constexpr int Width=32;
+                    ParallelFor(TEXT("SurveyColumns"),(Size+Width-1)/Width,1,[&](int Strip)
                     {
-                        const float* Col=&Buffer[J];
-                        double Sum=Radius*Col[0];
-                        for(int I=0;I<=Radius;++I) Sum+=Col[I*Size];
+                        const int First=Strip*Width,Count=FMath::Min(Width,Size-First);
+                        const float* Base=Buffer.GetData()+First;
+                        double Sum[Width];
+                        for(int J=0;J<Count;++J) Sum[J]=Radius*Base[J];
+                        for(int I=0;I<=Radius;++I)
+                            for(int J=0;J<Count;++J) Sum[J]+=Base[I*Size+J];
                         for(int I=0;I<Size;++I)
                         {
-                            const int K=I*Size+J;
-                            auto& H=Cells[K].Level;
-                            H=FMath::Lerp(H,float(Sum/(2*Radius+1)),Influence[K]*.89f);
-                            Sum+=Col[FMath::Min(Size-1,I+Radius+1)*Size]-Col[FMath::Max(0,I-Radius)*Size];
+                            const float* Enter=Base+FMath::Min(Size-1,I+Radius+1)*Size;
+                            const float* Leave=Base+FMath::Max(0,I-Radius)*Size;
+                            for(int J=0;J<Count;++J)
+                            {
+                                const int K=I*Size+First+J;
+                                if(Influence[K]>0.f)
+                                {
+                                    auto& H=Cells[K].Level;
+                                    H=FMath::Lerp(H,float(Sum[J]/(2*Radius+1)),Influence[K]*.89f);
+                                }
+                                Sum[J]+=Enter[J]-Leave[J];
+                            }
                         }
                     });
                 }
-                for(int K=0;K<Cells.Num();++K)
+                ParallelFor(TEXT("SurveyErosion"),Size,16,[&](int I)
                 {
-                    if(Influence[K]<.001f) continue;
-                    const double X=K/Size-500.,Y=K%Size-500.;
-                    Cells[K].Level+=Influence[K]*(1.95*Noise(X,Y,13.)+.61*Noise(Y,X,5.));
-                }
+                    for(int J=0;J<Size;++J)
+                    {
+                        const int K=I*Size+J;
+                        if(Influence[K]<.001f) continue;
+                        const double X=I-500.,Y=J-500.;
+                        Cells[K].Level+=Influence[K]*(1.95*Noise(X,Y,13.)+.61*Noise(Y,X,5.));
+                    }
+                });
             }
             double Read(double X,double Y,bool bRoad) const
             {

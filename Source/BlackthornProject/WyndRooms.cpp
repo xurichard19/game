@@ -1,5 +1,6 @@
 #include "WyndRooms.h"
 #include "WyndFire.h"
+#include "WyndImpact.h"
 #include "Explorer.h"
 #include "GroundsMode.h"
 #include "Workshop.h"
@@ -55,7 +56,7 @@ namespace Wynd
             return Item;
         }
 
-        void Block(V Base,V Size,double Yaw=0.)
+        void Block(V Base,V Size,double Yaw=0.,FName Surface=NAME_None)
         {
             auto* Box=Part<UBoxComponent>(Base+V(0,0,Size.Z*.5));
             Box->SetMobility(EComponentMobility::Static);
@@ -65,13 +66,14 @@ namespace Wynd
             Box->SetGenerateOverlapEvents(false);
             Box->SetCollisionProfileName(TEXT("BlockAll"));
             Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+            if(!Surface.IsNone()) Box->ComponentTags.Add(Surface);
             Box->RegisterComponent();
         }
 
         void Place(FName Model,V Foot,V Size,double Yaw=0.)
         {
             Kit.Add(Model,Foot,Yaw);
-            Block(Foot,Size,Yaw);
+            Block(Foot,Size,Yaw,Model==TEXT("ValeTransitCase")?MetalTag:WoodTag);
         }
 
         UPointLightComponent* Warm(V At,float Strength,float Radius,float Size,bool Shadow)
@@ -113,7 +115,7 @@ namespace Wynd
         {
             Kit.Add(Model,Wall,Angle);
             Block(Wall-FRotator(0,Angle,0).Vector()*(Shelf?.27:.39),
-                  Shelf?V(.54,1.63,2.17):V(.78,2.01,1.97),Angle);
+                  Shelf?V(.54,1.63,2.17):V(.78,2.01,1.97),Angle,WoodTag);
         }
 
         void Ale(V P) { Place(TEXT("ValeRoomAle"),P,{.59,.59,.86},P.X*58.); }
@@ -313,22 +315,15 @@ namespace Wynd
             // Keep the swing of the oak door and the centre aisle clear.
             for(const TCHAR* Mesh:{TEXT("ValeArmory"),TEXT("ValeCabinet"),TEXT("ValeDisplay")})
                 Kit.Add(Mesh,{0,0,0});
-            // Each prop has a local pivot and its own mesh. All brackets,
-            // property labels and backing plates stay with ValeDisplay.
-            for(int I=0;I<3;I++)
-            {
-                const double Height=2.056-I*.498;
-                Kit.Add(TEXT("ValeLongCase"),{4.598,-1.492,Height});
-                Kit.Add(TEXT("ValeCompact"),{4.598,0.,Height});
-            }
-            Block({4.70,0,0},{.66,5.28,2.93});
+            // Selectable props are registered individually in OpenHouse.
+            Block({4.70,0,0},{.66,5.28,2.93},0.,MetalTag);
             Kit.Add(TEXT("ValeLockers"),{2.84,-2.62,0},-90.);
-            Block({2.84,-2.317,0},{3.04,.606,2.46});
-            Block({2.30,-1.94,.14},{.57,.16,1.82});
+            Block({2.84,-2.317,0},{3.04,.606,2.46},0.,MetalTag);
+            Block({2.30,-1.94,.14},{.57,.16,1.82},0.,MetalTag);
             Kit.Add(TEXT("ValeConsole"),{2.97,2.61,0},90.);
-            Block({2.97,2.26,0},{1.96,.70,.78});
-            Block({2.97,2.46,.78},{1.96,.30,1.36});
-            Block({2.81,1.55,0},{.58,.61,.96},-18.);
+            Block({2.97,2.26,0},{1.96,.70,.78},0.,WoodTag);
+            Block({2.97,2.46,.78},{1.96,.30,1.36},0.,MetalTag);
+            Block({2.81,1.55,0},{.58,.61,.96},-18.,MetalTag);
             Place(TEXT("ValeTransitCase"),{1.16,2.21,0},{.51,.88,.37},78.);
             Place(TEXT("ValeTransitCase"),{.46,.49,0},{.51,.88,.37},172.);
             Place(TEXT("ValeTransitCase"),{.46,.49,.37},{.51,.88,.37},182.);
@@ -363,7 +358,7 @@ namespace Wynd
             const double S=P.Door<0?1.:-1., W=P.HalfWidth, L=P.Depth;
             const double Window=P.Door==0?-1.94:S*1.39;
             const bool Loft=Door.HasGarret();
-            Block({L/2,0,-.25},{L+.3,W*2+.3,.25});
+            Block({L/2,0,-.25},{L+.3,W*2+.3,.25},0.,P.Oak?WoodTag:NAME_None);
             for(double Side:{-1.,1.})
             {
                 Block({L/2,Side*(W+.09),-.1},{L+.3,.46,Loft?6.5:3.2});
@@ -449,10 +444,16 @@ void AGroundsMode::PrepareWynd(FVector Where)
             TEXT("GarretFront"),TEXT("Pail"),TEXT("Hamper"),TEXT("SeaChest"),TEXT("Onion"),
             TEXT("Armory"),TEXT("Cabinet"),TEXT("Display"),TEXT("Lockers"),TEXT("Console"),TEXT("TransitCase"),
             TEXT("Knife"),TEXT("Sidearm"),TEXT("Compact"),TEXT("LongCase"),
-            TEXT("HandRight"),TEXT("HandLeft"),TEXT("HandInsert"),TEXT("VambraceLeft"),TEXT("VambraceRight")})
+            TEXT("CompactView"),TEXT("CompactInsert"),TEXT("LongCaseView"),TEXT("LongCaseInsert"),
+            TEXT("HandRight"),TEXT("HandKnife"),TEXT("HandLeft"),TEXT("HandSupport"),TEXT("HandRifle"),
+            TEXT("HandInsert"),TEXT("VambraceLeft"),TEXT("VambraceRight")})
         Paths.Emplace(FString::Printf(TEXT("/Game/Workshop/Vale%s.Vale%s"),Key,Key));
     for(const TCHAR* Key:{TEXT("Fire"),TEXT("Pickup"),TEXT("Reload"),TEXT("ShotA"),TEXT("ShotB"),TEXT("ShotC"),
-                          TEXT("Impact"),TEXT("Harness"),TEXT("Clasp"),TEXT("SwishA"),TEXT("SwishB"),TEXT("Contact")})
+                          TEXT("Harness"),TEXT("Clasp"),TEXT("SwishA"),TEXT("SwishB"),TEXT("Contact"),
+                          TEXT("CompactA"),TEXT("CompactB"),TEXT("CompactC"),TEXT("CompactD"),TEXT("CompactReload"),
+                          TEXT("RifleA"),TEXT("RifleB"),TEXT("RifleC"),TEXT("RifleD"),TEXT("RifleReload")})
+        Paths.Emplace(FString::Printf(TEXT("/Game/Audio/Wynd%s.Wynd%s"),Key,Key));
+    for(const TCHAR* Key:Wynd::ImpactCues)
         Paths.Emplace(FString::Printf(TEXT("/Game/Audio/Wynd%s.Wynd%s"),Key,Key));
     WyndAssets=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
 }
@@ -487,13 +488,17 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
         auto Display=[&](UStaticMesh* Model,FVector Position)
         {
             const int32 Slot=DisplayItems.AddDefaulted();
-            if(Slot==EmptyPistol || Slot==EmptyKnife || !Model) return;
+            const int32* Empty=EmptyBrackets.Find(Wynd::RackType(Slot));
+            const bool Taken=Empty && *Empty==Slot;
+            // Keep a hidden stand-in for returning a primary, even after travel.
+            if((Taken && !Wynd::Primary(Wynd::RackType(Slot))) || !Model) return;
             auto* Item=House.Part<UStaticMeshComponent>(Position);
             Item->SetMobility(EComponentMobility::Static);
             Item->SetCanEverAffectNavigation(false);
             Item->SetGenerateOverlapEvents(false);
             Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Item->SetStaticMesh(Model);
+            Item->SetVisibility(!Taken);
             Item->RegisterComponent();
             DisplayItems[Slot]=Item;
         };
@@ -502,9 +507,12 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
         for(int I=0;I<2;I++)
             for(double Y:{1.17,1.814})
                 Display(Pistol,{4.606,Y,1.035+I*.398});
-        check(DisplayItems.Num()==PistolSlots);
         for(int I=0;I<6;I++)
             Display(Knife,{4.618,1.492+(I-2.5)*.201,1.984});
+        auto* Compact=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Workshop/ValeCompact.ValeCompact"));
+        auto* Rifle=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Workshop/ValeLongCase.ValeLongCase"));
+        for(int I=0;I<3;I++) Display(Compact,{4.598,.047,2.033-I*.498});
+        for(int I=0;I<3;I++) Display(Rifle,{4.598,-1.494,2.043-I*.498});
     }
     House.Kit.Submit(Interior,HouseMaterial);
 #if WITH_EDITOR
@@ -541,8 +549,8 @@ int32 AGroundsMode::RackItemAt(FVector Eye,FVector Look) const
     int32 Found=INDEX_NONE;
     for(int32 Slot=0;Slot<DisplayItems.Num();++Slot)
     {
-        const bool Knife=IsKnifeSlot(Slot);
-        if((Knife?EmptyKnife:EmptyPistol)!=INDEX_NONE) continue;
+        const auto Type=Wynd::RackType(Slot);
+        if(EmptyBrackets.Contains(Type)) continue;
         auto* Item=DisplayItems[Slot].Get();
         if(!Item) continue;
         const FVector Delta=(Item->GetComponentLocation()-Eye)/Survey::WorldScale;
@@ -550,20 +558,29 @@ int32 AGroundsMode::RackItemAt(FVector Eye,FVector Look) const
         const double Distance=(Delta|-HouseDoor->Out)/Facing;
         if(Distance<=0.) continue;
         const FVector Miss=Delta-Distance*Look;
-        const double Score=Miss.SizeSquared2D()/FMath::Square(Knife?.142:.39)+FMath::Square(Miss.Z/.265);
+        const double Width=Type==Wynd::EItem::Knife?.142:Type==Wynd::EItem::Rifle?.65:
+                           Type==Wynd::EItem::Compact?.54:.39;
+        const double Score=Miss.SizeSquared2D()/FMath::Square(Width)+FMath::Square(Miss.Z/.265);
         if(Score<Best) { Found=Slot; Best=Score; }
     }
     return Found;
 }
 
-UStaticMeshComponent* AGroundsMode::ClaimRackItem(int32 Slot)
+UStaticMeshComponent* AGroundsMode::ClaimRackItem(int32 Slot,TWeakObjectPtr<UStaticMeshComponent>& Returned)
 {
-    int32& Empty=IsKnifeSlot(Slot)?EmptyKnife:EmptyPistol;
-    if(Empty!=INDEX_NONE || !DisplayItems.IsValidIndex(Slot) || !DisplayItems[Slot].IsValid()) return nullptr;
-    Empty=Slot;
-    auto* Item=DisplayItems[Slot].Get();
-    DisplayItems[Slot].Reset();
-    return Item; // Keep the model on screen until the old item has lowered.
+    const auto Type=Wynd::RackType(Slot);
+    if(EmptyBrackets.Contains(Type) || !DisplayItems.IsValidIndex(Slot) || !DisplayItems[Slot].IsValid()) return nullptr;
+    // Reserve the new slot now. Exchange updates both brackets together
+    // once the outgoing model is clear of the camera.
+    Returned.Reset();
+    if(Wynd::Primary(Type))
+    {
+        int32 Old;
+        if(EmptyBrackets.RemoveAndCopyValue(Wynd::OtherPrimary(Type),Old))
+            Returned=DisplayItems[Old];
+    }
+    EmptyBrackets.Add(Type,Slot);
+    return DisplayItems[Slot].Get(); // Hide it once the previous draw has lowered.
 }
 
 void AGroundsMode::LightWynd()

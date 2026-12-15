@@ -1,4 +1,5 @@
 #include "GroundsMode.h"
+#include "VesperStalker.h"
 #include "Survey.h"
 #include "Masonry.h"
 #include "Workshop.h"
@@ -51,8 +52,12 @@ void AGroundsMode::BuildWorld()
     Vale.Crossings();
     Vale.Landmarks();
     Vale.Houses(WyndDoors);
+    // The outfield ruins weather the same soil, but never get shop fronts,
+    // laundry or the entrance logic of a habitable house.
+    auto GroundPlans=Plots;
+    Vale.Waysides(GroundPlans);
     Kit.Prepare();
-    ValeTerrain(Estate,Surface,Water,Kit,Plots);
+    ValeTerrain(Estate,Surface,Water,Kit,GroundPlans);
     Vale.StreetLife();
     // The sculpted crags have a common eight-by-fourteen metre footprint.
     // Give the solid core an elliptical collision hull. Small flakes and
@@ -90,6 +95,7 @@ void AGroundsMode::BuildWorld()
         LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Inn.M_Inn")),Estate);
     check(StoneMaterial);
     Kit.Submit(Estate,StoneMaterial);
+    NewObject<UVesperStalker>(Estate)->RegisterComponent();
     BuildPortal(Estate,false);
     BuildPortal(Estate,true);
     UE_LOG(LogTemp,Display,TEXT("VALE_LOAD %.3f seconds including asset loads"),FPlatformTime::Seconds()-Began);

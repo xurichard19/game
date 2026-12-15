@@ -30,6 +30,16 @@ using Roam::ESky;
 namespace
 {
     constexpr const TCHAR* ControlSection = TEXT("CastleGrounds.Controls");
+    constexpr double SlideSeconds=.7;
+
+    // Integrate a short push followed by a longer glide back to running speed.
+    // Keep the same 19.5% extra travel as the duration changes.
+    double SlideBoostDistance(double Seconds)
+    {
+        constexpr double Peak=.2, ExtraSeconds=.195*SlideSeconds;
+        const double T=Seconds/SlideSeconds;
+        return ExtraSeconds*(T<Peak ? T*T/Peak : 1.-FMath::Square(1.-T)/(1.-Peak));
+    }
 }
 
 AWalker::AWalker()
@@ -62,27 +72,47 @@ AWalker::AWalker()
 void AWalker::TryStartSlide()
 {
     auto* Move=GetCharacterMovement();
-    if(bSliding || !Move->IsMovingOnGround() || Move->IsCrouching() || InWater()) return;
-    const float Speed=Move->Velocity.Size2D();
-    if(Speed<600.f) return;
+    if(IsSliding() || !Move->IsMovingOnGround() || Move->IsCrouching() || InWater()) return;
+    if(Move->Velocity.Size2D()<600.f) return;
 
     Crouch();
-    SlideEntrySpeed=Speed;
-    // Let CharacterMovement brake the existing velocity and resolve walls and slopes.
-    bSliding=true;
+    SlideTime=0.;
+    SlideSpeedScale=1.;
     WalkBraking=Move->BrakingDecelerationWalking;
     WalkFrictionFactor=Move->BrakingFrictionFactor;
     Move->BrakingFrictionFactor=0.f;
-    Move->BrakingDecelerationWalking=Speed/.78f;
+    Move->BrakingDecelerationWalking=0.f;
+}
+
+bool AWalker::ContinueSlide(float Dt,bool CancelPressed)
+{
+    if(!IsSliding()) return false;
+    auto* Move=GetCharacterMovement();
+    if(CancelPressed || !Move->IsMovingOnGround() || InWater() || Move->Velocity.Size2D()<300. ||
+       SlideTime>=SlideSeconds-UE_KINDA_SMALL_NUMBER)
+    {
+        EndSlide();
+        return false;
+    }
+    if(Dt<=0.f) return true;
+    // Average the boost over this frame. Scale the actual velocity so a wall
+    // or glancing impact can take momentum away without us adding it back.
+    const double Next=FMath::Min(SlideTime+Dt,SlideSeconds);
+    const double Scale=1.+(SlideBoostDistance(Next)-SlideBoostDistance(SlideTime))/Dt;
+    Move->Velocity.X*=Scale/SlideSpeedScale;
+    Move->Velocity.Y*=Scale/SlideSpeedScale;
+    SlideSpeedScale=Scale;
+    SlideTime=Next;
+    return true;
 }
 
 void AWalker::EndSlide()
 {
-    if(!bSliding) return;
+    if(!IsSliding()) return;
     auto* Move=GetCharacterMovement();
     Move->BrakingDecelerationWalking=WalkBraking;
     Move->BrakingFrictionFactor=WalkFrictionFactor;
-    bSliding=false;
+    SlideSpeedScale=0.;
 }
 
 void AWalker::BeginPlay()
@@ -110,6 +140,13 @@ void AWalker::Landed(const FHitResult& Hit)
     LandingDrop=FMath::Clamp((-GetVelocity().Z-350.f)*.013f,0.f,7.5f);
     LandingAge=0.f;
     Super::Landed(Hit);
+}
+
+float AWalker::FootstepGain() const
+{
+    if(bIsCrouched || IsSliding()) return 0.f;
+    const auto* PC=Cast<APlayerController>(GetController());
+    return PC && PC->IsInputKeyDown(EKeys::LeftShift) ? 1.15f : .60f;
 }
 
 void AWalker::Tick(float Dt)
@@ -149,7 +186,7 @@ void AWalker::Tick(float Dt)
     // Couple the camera and footfall to distance travelled, including
     // when sound is disabled. Do not rotate the aim or move the capsule.
     const bool Wet=InWater();
-    const double Speed=!Wet && !bSliding && Movement->IsMovingOnGround() ? GetVelocity().Size2D() : 0.;
+    const double Speed=!Wet && !IsSliding() && Movement->IsMovingOnGround() ? GetVelocity().Size2D() : 0.;
     if(Wet) { StepFraction=0.; Impact=0.f; }
     const double Next=StepFraction+Speed*Dt/(76.+.218*Speed);
     if(int32(Next)!=int32(StepFraction))
@@ -180,7 +217,13 @@ void AWalker::Tick(float Dt)
     const float Target=FMath::Min(1.45f,float(Speed*.002));
     // Compensate for the capsule centre moving instantly when its base stays put.
     const float Offset=88.f-GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-    const float Drop=Movement->IsCrouching() ? (bSliding ? 75.f : 64.f) : 0.f;
+    float Drop=Movement->IsCrouching() ? 64.f : 0.f;
+    if(IsSliding() && Movement->IsCrouching())
+    {
+        // Compress on contact, settle low, then rise into the crouch before standing.
+        const double T=SlideTime/SlideSeconds;
+        Drop+=11.f+5.f*(1.-FMath::SmoothStep(.16,.36,T))-11.f*FMath::SmoothStep(.75,1.,T);
+    }
     EyeDrop=FMath::FInterpTo(EyeDrop,Drop,Dt,17.f);
     if(EyeDrop<.01f) EyeDrop=0.f;
     Gait=FMath::FInterpTo(Gait,Target,Dt,13.f);
@@ -190,6 +233,10 @@ void AWalker::Tick(float Dt)
                                        77.f+Offset-EyeDrop-Dip-.82f*Gait*FMath::Cos(2*Phase)));
     if(Sidearm) Sidearm->Animate(Dt,Gait,Phase,Dip);
     if (!Wind) return;
+    // Keep the gait, ripples and ambient river independent of player noise.
+    // Clear both tails so standing up cannot replay a muted step.
+    const float Gain=FootstepGain();
+    if(Gain==0.f) Impact=Spray=0.f;
     // Filtered wind and short gravel/stone transients.
     if (Wind->GetAvailableAudioByteCount()>1920) return;
     const bool bStone = bStoneStep;
@@ -206,13 +253,13 @@ void AWalker::Tick(float Dt)
         Gust+=Ramp;
         float Air = (Low*.68f+High*.031f)*Gust;
         Air+=RainVolume*(High-Low+.18f*Noise)*(.88f+.12f*Gust);
-        float Foot = Impact>.0001f ? Impact*((bStone?.11f:.22f)*High+.14f*FMath::Sin(AudioTime*(bStone?679.:420.))*Impact) : 0.f;
+        const float Foot = Impact>.0001f ? Impact*((bStone?.11f:.22f)*High+.14f*FMath::Sin(AudioTime*(bStone?679.:420.))*Impact) : 0.f;
         // Turbulent air in the water gives a short bright splash followed
         // by a slower low gurgle. The river itself fades with bank distance.
         Rush+=.106f*(Noise-Rush);
         Bubble+=.049f*(Low-Bubble);
         Air+=Current*(.63f*(Rush-Bubble)+.17f*(High-Rush))*(.88f+.12f*Gust);
-        Air+=Spray*(.63f*(High-Bubble)+.48f*(Rush-Low)+.21f*Spray*Noise);
+        const float Splash=Spray*(.63f*(High-Bubble)+.48f*(Rush-Low)+.21f*Spray*Noise);
         Spray*=.99953f;
         if(Home)
         {
@@ -227,7 +274,7 @@ void AWalker::Tick(float Dt)
             Air=Air*.083f+.0028f*(FMath::Sin(AudioTime*274.)+FMath::Sin(AudioTime*275.1));
         }
         const float Hinge=GateSample<GateAudio.Num() ? GateAudio[GateSample++] : 0.f;
-        Sample = (int16)FMath::Clamp(25000.f*(Air+Foot)+Hinge,-32000.f,32000.f);
+        Sample = (int16)FMath::Clamp(25000.f*(Air+Gain*(Foot+Splash))+Hinge,-32000.f,32000.f);
         Impact*=bStone?.99892f:.99927f;
         AudioTime+=1./24000.;
     }
@@ -252,6 +299,15 @@ void ARoamController::BeginPlay()
     else if (!bInspect && !bSmoke) ControlsIni = GGameUserSettingsIni;
     LoadControls();
     SetOverlay(Roam::EOverlay::None);
+    if(FParse::Param(FCommandLine::Get(),TEXT("ValeVesper")))
+    {
+        JumpToLandmark(ELandmark::Town);
+        if(bInspect)
+        {
+            bMinimap=false;
+            SetLighting(FParse::Param(FCommandLine::Get(),TEXT("AuditNight")));
+        }
+    }
 }
 
 void ARoamController::LoadControls()
@@ -457,7 +513,7 @@ bool ARoamController::JumpToLandmark(ELandmark Destination)
         const bool Forest=Destination==ELandmark::Forest;
         const auto P=(Forest ? Survey::ForestPin() : Survey::TownPin())/Survey::WorldScale;
         if (!Travel(Survey::ToUV(P.X,P.Y))) return false;
-        SetControlRotation(Forest ? FRotator(2.,-139.,0.) : FRotator(14.,-11.,0.));
+        SetControlRotation(Forest ? FRotator(2.,-139.,0.) : FRotator(3.,51.,0.));
         return true;
     }
     if (Destination==ELandmark::Crown)
@@ -512,6 +568,8 @@ void ARoamController::PlayerTick(float Dt)
     if (bSmoke && CheckWalk(++InspectionFrame)) return;
     static const bool FigureReel=FParse::Param(FCommandLine::Get(),TEXT("ValeCastReel"));
     if(bInspect && FigureReel) { InspectFigures(); return; }
+    static const bool VesperCheck=FParse::Param(FCommandLine::Get(),TEXT("ValeVesperCheck"));
+    if(bInspect && VesperCheck) return; // The Close review drives the pawn and camera.
     if(Room()==EOrraRoom::Keep)
         GetWorld()->GetAuthGameMode<AGroundsMode>()->UpdateKeep(Walker->GetActorLocation()/Survey::WorldScale-BlackKeep::Hall());
     if(bKeepReview) InspectKeep();
@@ -622,12 +680,18 @@ void ARoamController::PlayerTick(float Dt)
         if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(0.f,1.f,.19f,FLinearColor::Black,false,true);
         return;
     }
-    const bool CrouchHeld=IsInputKeyDown(EKeys::C);
     const bool SprintHeld=IsInputKeyDown(EKeys::LeftShift);
-    if(OnFoot && SprintHeld && WasInputKeyJustPressed(EKeys::C))
+    const bool CrouchPressed=WasInputKeyJustPressed(EKeys::C);
+    const bool JumpPressed=WasInputKeyJustPressed(EKeys::SpaceBar);
+    // Only a fresh press during an existing slide can cancel it.
+    const bool CancelSlide=OnFoot && OnFoot->IsSliding() && (CrouchPressed || JumpPressed);
+    if(CrouchPressed) bCrouchCancel=CancelSlide;
+    // A second tap should not spend a few frames at crouch speed. Holding still crouches.
+    const bool CrouchHeld=IsInputKeyDown(EKeys::C) && (!bCrouchCancel || GetInputKeyTimeDown(EKeys::C)>=.15f);
+    if(OnFoot && SprintHeld && CrouchPressed && !CancelSlide)
         OnFoot->TryStartSlide();
     if (WasInputKeyJustReleased(EKeys::SpaceBar)) Walker->StopJumping();
-    if (WasInputKeyJustPressed(EKeys::SpaceBar) && Walker->GetCharacterMovement()->IsMovingOnGround() && Walker->CanJump())
+    if (JumpPressed && !(OnFoot && OnFoot->IsSliding()) && Walker->GetCharacterMovement()->IsMovingOnGround() && Walker->CanJump())
         Walker->Jump();
     if (WasInputKeyJustPressed(EKeys::H)) bMinimap=!bMinimap;
     // GetInputMouseDelta already applies UE's 0.07 axis scale. Read counts instead
@@ -639,35 +703,35 @@ void ARoamController::PlayerTick(float Dt)
     Look.Yaw += DX * Preferences.DegreesPerCount();
     Look.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Look.Pitch) + DY * Preferences.DegreesPerCount(), -82., 84.);
     SetControlRotation(Look);
-    if(OnFoot && OnFoot->HeldItem()) OnFoot->HeldItem()->Input(this);
+    auto* Item=OnFoot?OnFoot->HeldItem():nullptr;
+    if(Item) Item->Input(this);
     const auto Forward=FRotator(0,Look.Yaw,0).Vector();
     const float Pace=Preferences.Pace(SprintHeld);
     auto* Move=Walker->GetCharacterMovement();
-    Move->MaxWalkSpeed = Room()==EOrraRoom::Wynd ? FMath::Min(Pace,265.f) :
-        Pace*(OnFoot && OnFoot->InWater()?.59f:1.f);
-    Move->MaxWalkSpeedCrouched=FMath::Min(220.f,Preferences.Pace(false)*.5f)*(OnFoot && OnFoot->InWater()?.59f:1.f);
+    // Apply the carried weight after the indoor and crouch caps.
+    const float Carry=Item?Item->PaceScale():1.f;
+    const float Terrain=OnFoot && OnFoot->InWater()?.59f:1.f;
+    Move->MaxWalkSpeed=Carry*(Room()==EOrraRoom::Wynd?FMath::Min(Pace,265.f):Pace*Terrain);
+    Move->MaxWalkSpeedCrouched=Carry*FMath::Min(220.f,Preferences.Pace(false)*.5f)*Terrain;
     const int Ahead=int(IsInputKeyDown(EKeys::W))-int(IsInputKeyDown(EKeys::S));
     const int Right=int(IsInputKeyDown(EKeys::D))-int(IsInputKeyDown(EKeys::A));
-    if(OnFoot && OnFoot->IsSliding())
-    {
-        // A tap still carries through. Blend back into a held sprint before
-        // the slide slows to crouch speed, or coast to rest without input.
-        float ExitSpeed=0.f;
-        if(Ahead || Right)
-            ExitSpeed=CrouchHeld ? Move->MaxWalkSpeedCrouched : FMath::Min(Move->MaxWalkSpeed,OnFoot->SlideResumeSpeed());
-        if(Move->IsMovingOnGround() && Move->Velocity.Size2D()>ExitSpeed && !OnFoot->InWater())
-            return;
-        OnFoot->EndSlide();
-    }
+    if(OnFoot && OnFoot->ContinueSlide(Dt,CancelSlide)) return;
     if(!CrouchHeld && Move->bWantsToCrouch) Walker->UnCrouch();
     if(CrouchHeld && !Move->bWantsToCrouch && Move->IsMovingOnGround()) Walker->Crouch();
+    const FVector Side(-Forward.Y,Forward.X,0);
     if(Move->IsMovingOnGround())
     {
         if(!Ahead && !Right) Move->StopMovementImmediately();
-        else Move->Velocity=Move->Velocity.GetClampedToMaxSize2D(Move->bWantsToCrouch ? Move->MaxWalkSpeedCrouched : Move->MaxWalkSpeed);
+        else
+        {
+            const float MaxSpeed=Move->bWantsToCrouch ? Move->MaxWalkSpeedCrouched : Move->MaxWalkSpeed;
+            Move->Velocity=Move->Velocity.GetClampedToMaxSize2D(MaxSpeed);
+            if(CancelSlide)
+                Move->Velocity=(Forward*Ahead+Side*Right).GetSafeNormal()*Move->Velocity.Size2D();
+        }
     }
     Walker->AddMovementInput(Forward,Ahead);
-    Walker->AddMovementInput(FVector(-Forward.Y,Forward.X,0),Right);
+    Walker->AddMovementInput(Side,Right);
 }
 
 void ARoamController::Press(const FKey& Key,bool bDown)
@@ -888,7 +952,7 @@ void ARoamController::Inspect()
         {ELandmark::Grounds,ESky::Overcast,TEXT("MarketHaar")},
         {ELandmark::Crown,ESky::Overcast,TEXT("CrownHaar")},
         {ELandmark::Overlook,ESky::Overcast,TEXT("LedgeHaar")},
-        {ELandmark::Town,ESky::Sunrise,TEXT("Close")},
+        {ELandmark::Town,ESky::Sunrise,TEXT("Close"),{-82.,154.},{14.,-11.,0.}},
         {ELandmark::Forest,ESky::Sunrise,TEXT("Forest")},
         {ELandmark::Wynd,ESky::Sunrise,TEXT("Door"),{-56.,-189.6},{1.,-80.,0.}},
         {ELandmark::Arch,ESky::Night,TEXT("ArchNight")},

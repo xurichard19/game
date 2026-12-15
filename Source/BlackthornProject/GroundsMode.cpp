@@ -24,10 +24,12 @@ void AGroundsMode::StartPlay()
         FActorSpawnParameters Params;
         Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
         const bool Cast=FParse::Param(FCommandLine::Get(),TEXT("ValeCast"));
-        const FVector Start=Cast?FVector(-58.855,-190.99,41.05)*Survey::WorldScale:Survey::MarketSpawn();
+        const bool Steps=Cast && FParse::Param(FCommandLine::Get(),TEXT("WyndSteps"));
+        const FVector Start=Steps?FVector(-53.64,-190.18,41.11)*Survey::WorldScale:
+            Cast?FVector(-58.855,-190.99,41.05)*Survey::WorldScale:Survey::MarketSpawn();
         auto* Pawn=World->SpawnActor<AWalker>(Start,FRotator::ZeroRotator,Params);
         PC->Possess(Pawn);
-        PC->SetControlRotation(Cast?FRotator(-5.3,4.4,0.):Survey::MarketView());
+        PC->SetControlRotation(Steps?FRotator(-6.,3.6,0.):Cast?FRotator(-5.3,4.4,0.):Survey::MarketView());
         if(FParse::Param(FCommandLine::Get(),TEXT("ValeCrypt")))
         {
             SetRoom(EOrraRoom::Tomb);

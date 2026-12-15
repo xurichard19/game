@@ -15,7 +15,8 @@ echo Starting Blackthorn Project. The first launch may take some time to prepare
 set "MODE=-fullscreen"
 set "SIZE="
 set "CHECK="
-for %%M in (inspect study concepts film walk reverse bench turns roam audit homes armory sidearm threshold church keep castcheck castreel cryptcheck) do if /I "%~1"=="%%M" set "CHECK=%%M"
+if /I "%~1"=="primary" set "CHECK=primary"
+for %%M in (inspect study concepts film walk reverse bench turns roam audit homes armory sidearm threshold church keep castcheck castreel stairreel cryptcheck vespercheck) do if /I "%~1"=="%%M" set "CHECK=%%M"
 if defined CHECK set "MODE=-windowed"
 if /I "%~1"=="windowed" set "MODE=-windowed"
 if /I "%MODE%"=="-windowed" set "SIZE=-ResX=1600 -ResY=900"
@@ -27,7 +28,9 @@ if not defined SIZE for /f "tokens=1,2" %%X in ('powershell.exe -NoProfile -NonI
 rem Gameplay loads packages by path. Keep asset discovery and Python for the editor and import tools.
 set "OPTIONS=-game %MODE% %SIZE% -NoSplash -NoLiveCoding -NoScreenMessages -NoP4 -AssetGatherAll=false -DisablePython"
 if /I "%~1"=="cast" set "OPTIONS=%OPTIONS% -ValeCast"
+if /I "%~1"=="stairs" set "OPTIONS=%OPTIONS% -ValeCast -WyndSteps"
 if /I "%~1"=="crypt" set "OPTIONS=%OPTIONS% -ValeCrypt"
+if /I "%~1"=="vesper" set "OPTIONS=%OPTIONS% -ValeVesper"
 if defined CHECK goto :inspect
 start "" "%EDITOR%" "%CD%\BlackthornProject.uproject" %OPTIONS% "-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=%CD%\DerivedDataCache"
 popd
@@ -36,6 +39,8 @@ exit /b 0
 :inspect
 set "RUN=Vale%CHECK%"
 if /I "%CHECK%"=="castcheck" if /I "%~3"=="night" set "RUN=Valecastnight"
+if /I "%CHECK%"=="stairreel" if /I "%~3"=="night" set "RUN=Valestairnight"
+if /I "%CHECK%"=="vespercheck" if /I "%~3"=="night" set "RUN=Valevespernight"
 set "LOG=%CD%\Saved\Logs\%RUN%.log"
 set "TEST=-RenderOffscreen -DunInspect -Vale%CHECK%"
 set "AUDIO=-NoSound"
@@ -47,11 +52,23 @@ if /I "%CHECK%"=="castreel" (
     set "TEST=%TEST% -ValeCast"
     set "FPS=30"
 )
+if /I "%CHECK%"=="stairreel" (
+    set "TEST=%TEST% -ValeCast -ValeCastReel -WyndSteps"
+    set "FPS=30"
+)
+if /I "%CHECK%"=="stairreel" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight -FigureStills"
+if /I "%CHECK%"=="vespercheck" (
+    set "TEST=%TEST% -ValeVesper"
+    set "FPS=30"
+)
+if /I "%CHECK%"=="vespercheck" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight -FigureStills"
+for %%M in (stairreel castreel vespercheck) do if /I "%CHECK%"=="%%M" if /I "%~3"=="stills" set "TEST=%TEST% -FigureStills"
 if /I "%CHECK%"=="threshold" set "TEST=%TEST% -ValeHomes"
 if /I "%CHECK%"=="armory" set "TEST=%TEST% -ValeHomes"
 if /I "%CHECK%"=="threshold" set "AUDIO=-DeterministicAudio"
+if /I "%CHECK%"=="roam" set "AUDIO=-DeterministicAudio"
 if /I "%CHECK%"=="threshold" set "FPS=30"
-if /I "%CHECK%"=="sidearm" (
+for %%M in (sidearm primary) do if /I "%CHECK%"=="%%M" (
     set "TEST=%TEST% -ValeHomes"
     if /I "%~2"=="reel" set "TEST=%TEST% -ValeHomes -ValeReel"
     set "AUDIO=-DeterministicAudio"
@@ -68,10 +85,19 @@ if /I "%CHECK%"=="turns" set "TIMING="
 if errorlevel 1 goto :testfail
 findstr /I /C:"Failed to compile Material /Game/" /C:"missing usage flag Nanite" /C:"Ensure condition failed" /C:"Fatal error" /C:"BLACKTHORN_MISSING" /C:"VALE_LANDING" /C:"VALE_LEG FAIL" "%LOG%" >nul && goto :testfail
 findstr /C:"BLACKTHORN_KIT " "%LOG%" >nul || goto :testfail
+if /I "%CHECK%"=="vespercheck" (
+    findstr /C:"VESPER_REVIEW PASS" "%LOG%" || goto :testfail
+    goto :passed
+)
 if /I "%CHECK%"=="cryptcheck" (
     findstr /C:"CRYPT_CAST statues=12" "%LOG%" || goto :testfail
     findstr /C:"VALE_AUDIT blocked" /C:"VALE_AUDIT FAIL" /C:"FIGURE_JOINT_MISMATCH" "%LOG%" >nul && goto :testfail
     findstr /C:"VALE_AUDIT DONE stops=6" "%LOG%" || goto :testfail
+    goto :passed
+)
+if /I "%CHECK%"=="stairreel" (
+    findstr /C:"WYND_IK " /C:"WYND_STAIRS" "%LOG%"
+    findstr /C:"WYND_STAIR_REEL PASS" "%LOG%" || goto :testfail
     goto :passed
 )
 if /I "%CHECK%"=="castreel" (
@@ -102,6 +128,11 @@ if /I "%CHECK%"=="keep" (
 )
 if /I "%CHECK%"=="threshold" (
     findstr /C:"WYND_FILM PASS" "%LOG%" || goto :testfail
+    goto :passed
+)
+if /I "%CHECK%"=="primary" (
+    findstr /C:"WYND_PRIMARY PASS" "%LOG%" || goto :testfail
+    findstr /C:"WYND_PRIMARY_CHECK" /C:"WYND_LOAD " "%LOG%"
     goto :passed
 )
 if /I "%CHECK%"=="sidearm" (

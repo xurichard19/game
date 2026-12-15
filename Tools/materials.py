@@ -131,9 +131,9 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
     shader.set_editor_property("additional_outputs", outputs)
     for i, (label, node_type) in enumerate(inputs.items()):
         node = edit.create_material_expression(mat, node_type, -900, 190*i)
-        if name=="M_Figures" and label=="Sculpt":
-            # The robe shader needs the height above the soles, independent of
-            # the street grade. PreSkinnedPosition is a vertex-only expression.
+        if label=="Sculpt":
+            # Local position for robe hems and moving hand contact shadows.
+            # PreSkinnedPosition is a vertex-only expression.
             interpolator=edit.create_material_expression(mat,ue.MaterialExpressionVertexInterpolator,-680,190*i)
             assert edit.connect_material_expressions(node,"",interpolator,"")
             node=interpolator
@@ -153,6 +153,8 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
             default=ue.LinearColor(.959,.12,.256,0.) if label=="ToLight" else ue.LinearColor(0.,0.,0.,0.)
             node.set_editor_property("default_value", default)
             output = "RGBA"
+            if label=="Curl":
+                curl=node
         assert edit.connect_material_expressions(node, output, shader, label), label
     assert edit.connect_material_property(shader, "", mp.MP_EMISSIVE_COLOR if unlit else mp.MP_BASE_COLOR)
     for label, _, prop in extra:
@@ -163,26 +165,33 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         blend=edit.create_material_expression(mat,ue.MaterialExpressionCustom,-480,-460)
         blend.set_editor_property("description","Left hand poses")
         blend.set_editor_property("code","""
-            float3 delta = float3(AB, CD.x)*Weights.r + float3(CD.y, EF)*Weights.g;
+            // Retiming is confined to the open-to-cradle arc. The fully
+            // cupped wrist must remain identical for every glove vertex.
+            float reach = Weights.r;
+            float free = saturate(1. - Weights.g - reach);
+            reach += (Phase - .5) * Weights.b * reach * free;
+            float3 delta = float3(AB, CD.x)*reach + float3(CD.y, EF)*Weights.g;
             return TransformLocalVectorToWorld(Parameters,delta);
         """)
         blend.set_editor_property("output_type",kind.CMOT_FLOAT3)
         pins=[]
-        for label in ("AB","CD","EF","Weights"):
+        for label in ("AB","CD","EF","Weights","Phase"):
             pin=ue.CustomInput()
             pin.set_editor_property("input_name",label)
             pins.append(pin)
         blend.set_editor_property("inputs",pins)
+        phase=edit.create_material_expression(mat,ue.MaterialExpressionVertexColor,-900,-565)
+        assert edit.connect_material_expressions(phase,"A",blend,"Phase")
         for channel,label in enumerate(("AB","CD","EF"),2):
             tex=edit.create_material_expression(mat,ue.MaterialExpressionTextureCoordinate,-900,-1080+channel*130)
             tex.set_editor_property("coordinate_index",channel)
             assert edit.connect_material_expressions(tex,"",blend,label)
         history=edit.create_material_expression(mat,ue.MaterialExpressionPreviousFrameSwitch,-900,-350)
-        for i,(param,pin) in enumerate((("Curl","Current Frame"),("PreviousCurl","Previous Frame"))):
-            weights=edit.create_material_expression(mat,ue.MaterialExpressionVectorParameter,-1300,-560+220*i)
-            weights.set_editor_property("parameter_name",param)
-            weights.set_editor_property("default_value",ue.LinearColor(0.,0.,0.,0.))
-            assert edit.connect_material_expressions(weights,"",history,pin)
+        previous=edit.create_material_expression(mat,ue.MaterialExpressionVectorParameter,-1300,-340)
+        previous.set_editor_property("parameter_name","PreviousCurl")
+        previous.set_editor_property("default_value",ue.LinearColor(0.,0.,0.,0.))
+        assert edit.connect_material_expressions(curl,"",history,"Current Frame")
+        assert edit.connect_material_expressions(previous,"",history,"Previous Frame")
         assert edit.connect_material_expressions(history,"",blend,"Weights")
         assert edit.connect_material_property(blend,"",mp.MP_WORLD_POSITION_OFFSET)
     if name in ("M_Branch","M_Line"):
@@ -346,7 +355,9 @@ if not selection or {"M_Armory","M_Stores","M_Gauntlet"}.intersection(selection)
     if "Scores" not in images:
         source("Scores",FOREST.parent/"Workshop"/"PlateScores.png",True,"/Game/Surfaces")
     stores={**surfaces,"SteelColor":obj,"SteelNormalDX":obj,"SteelRoughness":obj,"Scores":obj,
+            "Curl":ue.MaterialExpressionVectorParameter,
             "ViewLighting":ue.MaterialExpressionScalarParameter,
+            "Sculpt":ue.MaterialExpressionPreSkinnedPosition,"HandShade":ue.MaterialExpressionVectorParameter,
             "Pos":ue.MaterialExpressionWorldPosition,"EyeVector":ue.MaterialExpressionCameraVectorWS,
             "Batch":ue.MaterialExpressionPerInstanceRandom}
     build("M_Stores",stores,finishes,tangent=True)

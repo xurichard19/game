@@ -6,6 +6,7 @@
 #include "Controls.h"
 #include "Orra.h"
 #include "WyndRooms.h"
+#include "WyndInventory.h"
 #include "GroundsMode.generated.h"
 
 class UMaterialInstanceDynamic;
@@ -30,10 +31,8 @@ public:
     const FWyndDoor* OccupiedHome() const { return HouseDoor; }
     bool OpenHouse(const FWyndDoor& Door);
     class UStaticMeshComponent* WyndLeaf() const;
-    static constexpr int32 PistolSlots=4;
-    static bool IsKnifeSlot(int32 Slot) { return Slot>=PistolSlots; }
     int32 RackItemAt(FVector Eye,FVector Look) const;
-    class UStaticMeshComponent* ClaimRackItem(int32 Slot);
+    class UStaticMeshComponent* ClaimRackItem(int32 Slot,TWeakObjectPtr<UStaticMeshComponent>& Returned);
     Roam::ESky GetSky() const { return CurrentSky; }
     UMaterialInstanceDynamic* RainMaterial() const { return RainStreaks; }
     const TArray<Survey::FTownPlot>& TownPlots() const { return Plots; }
@@ -58,7 +57,7 @@ private:
     const FWyndDoor* HouseDoor=nullptr;
     TWeakObjectPtr<class UStaticMeshComponent> HouseLeaf;
     TArray<TWeakObjectPtr<class UStaticMeshComponent>> DisplayItems;
-    int32 EmptyPistol=INDEX_NONE,EmptyKnife=INDEX_NONE;
+    TMap<Wynd::EItem,int32> EmptyBrackets;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HouseMaterial;
     void LightWynd();
     TArray<Survey::FTownPlot> Plots;

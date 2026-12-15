@@ -45,7 +45,8 @@ int id=(int)round(Finish.x);
 float2 uv=Coord;
 float3 tint=pow(max(.005,Paint.rgb),2.2);
 float3 p=Pos*.01;
-float2 q=p.xy+float2(.47,-.86)*p.z;
+const float2 washAxis=float2(.47,-.86);
+float2 q=p.xy+washAxis*p.z;
 float3 dx=ddx(p),dy=ddy(p);
 float2 ux=ddx(uv),uy=ddy(uv);
 float px=max(length(dx),length(dy));
@@ -99,12 +100,24 @@ Occlusion=ao;
 }
 float nearDetail=1.-smoothstep(.001,.0075,px);
 float high=1.-smoothstep(.004,.035,px);
+// On a round drum the wash plane can turn edge-on and stretch a single
+// texel across several courses. Crossfade to a perpendicular projection
+// there, keeping both fields anchored to the world across masonry joints.
+const float2 crossAxis=float2(.86,.47);
+float2 across=p.xy+crossAxis*p.z;
+float coverage=abs(dot(Parameters.TangentToWorld[2],float3(-washAxis,1.)));
+float crossFade=(id==32 || id==45) ? 1.-smoothstep(.12,.405,coverage) : 0.;
 float weather=f.noise(q*3.7);
 // Close grain vanishes below a pixel, so avoid evaluating its hashes there.
 float m=0.;
 float2 grit=0.;
 [branch] if (high>0.) m=(f.noise(q*34.)-.5)*high;
 [branch] if (nearDetail>0.) grit=(float2(f.noise(q*179.),f.noise(q.yx*257.))-.5)*nearDetail;
+[branch] if (crossFade>0.) {
+    weather=lerp(weather,f.noise(across*3.7),crossFade);
+    if (high>0.) m=lerp(m,(f.noise(across*34.)-.5)*high,crossFade);
+    if (nearDetail>0.) grit=lerp(grit,(float2(f.noise(across*179.),f.noise(across.yx*257.))-.5)*nearDetail,crossFade);
+}
 float n=grit.x;
 float3 col=tint;
 float2 slope=grit*.093;
@@ -118,8 +131,13 @@ Spec=.29;
     float rate=flags?.78:.63;
     float3 rock=RockColor.SampleGrad(RockColorSampler,uv*rate,ux*rate,uy*rate).rgb;
     float2 relief=RockNormal.SampleGrad(RockNormalSampler,uv*rate,ux*rate,uy*rate).rg*2.-1.;
-    float2 qx=dx.xy+float2(.47,-.86)*dx.z, qy=dy.xy+float2(.47,-.86)*dy.z;
+    float2 qx=dx.xy+washAxis*dx.z, qy=dy.xy+washAxis*dy.z;
     float3 growth=LichenColor.SampleGrad(LichenColorSampler,q*.42+float2(.23,.96),qx*.42,qy*.42).rgb;
+    [branch] if (crossFade>0.) {
+        float3 other=LichenColor.SampleGrad(LichenColorSampler,across*.42+float2(.23,.96),
+            (dx.xy+crossAxis*dx.z)*.42,(dy.xy+crossAxis*dy.z)*.42).rgb;
+        growth=lerp(growth,other,crossFade);
+    }
     float lightness=dot(rock,float3(.3,.59,.11));
     float cut=clamp(lightness*29.,.23,1.87);
     float pore=.25*(1.-cut)+.14*m+.055*n;

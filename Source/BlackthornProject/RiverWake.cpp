@@ -11,6 +11,24 @@ namespace Greywater
 {
     constexpr int32 MaxDrops = 136;
     constexpr int32 Sides=8, Rings=3, Stride=Sides*Rings+2;
+    // All droplets share these angles, even as their axes and lengths change.
+    struct FDropProfile
+    {
+        FVector2D Around[Sides],Arc[Rings];
+        FDropProfile()
+        {
+            for(int32 J=0;J<Sides;++J)
+            {
+                const double Angle=J*(UE_DOUBLE_TWO_PI/Sides);
+                Around[J]=FVector2D(FMath::Cos(Angle),FMath::Sin(Angle));
+            }
+            for(int32 K=0;K<Rings;++K)
+            {
+                const double Latitude=(K+1)*UE_DOUBLE_PI/(Rings+1);
+                Arc[K]=FVector2D(FMath::Cos(Latitude),FMath::Sin(Latitude));
+            }
+        }
+    };
     const FName WakeNames[] = {TEXT("Wake0"),TEXT("Wake1"),TEXT("Wake2"),
                                TEXT("Wake3"),TEXT("Wake4"),TEXT("Wake5")};
 
@@ -166,6 +184,7 @@ void FRiverWake::Draw(ACharacter& Walker, double Time)
         Colors.Init(FColor::White,MaxDrops*Stride);
     }
 
+    static const FDropProfile Profile;
     int32 Used = 0;
     auto Vertex = [this,&Used](FVector P, FVector Normal)
     {
@@ -196,15 +215,14 @@ void FRiverWake::Draw(ACharacter& Walker, double Time)
         Vertex(P-Axis*Length,-Axis);
         // A small prolate spheroid. The inverse scale on the polar normal
         // keeps its highlight continuous when the drop stretches in flight.
-        for(int32 J=0;J<Sides;++J)
+        const double Aspect=D.Radius/Length;
+        for(const auto& Side:Profile.Around)
         {
-            const double Angle=J*(UE_DOUBLE_TWO_PI/Sides);
-            const FVector Radial=U*FMath::Cos(Angle)+W*FMath::Sin(Angle);
-            for(int32 K=1;K<=Rings;++K)
+            const FVector Radial=U*Side.X+W*Side.Y;
+            for(const auto& Ring:Profile.Arc)
             {
-                const double Latitude=K*UE_DOUBLE_PI/(Rings+1);
-                const FVector Z=Axis*FMath::Cos(Latitude), R=Radial*FMath::Sin(Latitude);
-                Vertex(P+R*D.Radius+Z*Length,(R+Z*(D.Radius/Length)).GetSafeNormal());
+                const FVector Z=Axis*Ring.X, R=Radial*Ring.Y;
+                Vertex(P+R*D.Radius+Z*Length,(R+Z*Aspect).GetSafeNormal());
             }
         }
     }

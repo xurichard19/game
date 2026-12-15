@@ -138,10 +138,84 @@ void ASurveyHUD::CreateRelief()
     Relief->UpdateResource();
 }
 
+void ASurveyHUD::DrawShot(const UWyndSidearm& Item,float FocalLength)
+{
+    if(!ShotGlow)
+    {
+        // Warm a single feathered brush at pickup, shared by all the glints
+        // and streaks. No additional actors, lights or per-shot textures.
+        constexpr int Side=64;
+        TArray<FColor> Brush;
+        Brush.Reserve(Side*Side);
+        for(int Row=0;Row<Side;++Row)
+        for(int Col=0;Col<Side;++Col)
+        {
+            const float R2=FMath::Square((Col+.5f)*2/Side-1)+FMath::Square((Row+.5f)*2/Side-1);
+            const float Soft=FMath::Max(0.f,1.f-R2);
+            Brush.Emplace(255,255,255,FMath::RoundToInt(255.f*Soft*Soft*Soft));
+        }
+        ShotGlow=UTexture2D::CreateTransient(Side,Side,PF_B8G8R8A8,NAME_None,
+            TConstArrayView64<uint8>((const uint8*)Brush.GetData(),Brush.Num()*sizeof(FColor)));
+        ShotGlow->UpdateResource();
+    }
+    const auto& Shot=Item.LastShot();
+    const double Age=GetWorld()->GetTimeSeconds()-Shot.Time;
+    if(Age<0. || Age>=.046 || !Shot.Index) return;
+    const FVector Tip=Item.FlashAnchor();
+    if(Tip.X<=1.) return;
+    const FVector2D Centre(Canvas->SizeX*.5,Canvas->SizeY*.5);
+    const FVector2D Start=Centre+FVector2D(Tip.Y,-Tip.Z)*(FocalLength/Tip.X);
+    const FVector End=Project(Shot.End);
+    const FVector2D Line=Shot.Trail*FocalLength;
+    const double Span=Line.Size();
+    const double Unit=FocalLength*.001;
+    auto Glow=[&](FVector2D Pos,double W,double H,double Angle,FLinearColor Ink)
+    {
+        DrawTexture(ShotGlow,Pos.X-W*.5,Pos.Y-H*.5,W,H,0,0,1,1,Ink,BLEND_Translucent,
+                    1.f,false,Angle,FVector2D(.5,.5));
+    };
+    // Short head with a faint tapered wake. Leave a clean interval between
+    // successive impulses even during a continuous hold.
+    if(End.Z>0. && Span>12.*Unit && Span<.43*Canvas->SizeX)
+    {
+        const double Travel=1.-FMath::Square(1.-Age/.046);
+        const double Width=FMath::Min(94.*Unit,Span)*(.61-.45*Travel);
+        const FVector2D At=FVector2D(End)-Line*(.55-.46*Travel);
+        const FVector2D Axis=Line/Span;
+        const double Angle=FMath::RadiansToDegrees(FMath::Atan2(Line.Y,Line.X));
+        const float Fade=Shot.Brightness*(1.-FMath::SmoothStep(.004,.046,Age));
+        Glow(At,Width,5.6*Unit,Angle,{1.f,.57f,.28f,.11f*Fade});
+        Glow(At,Width,2.7*Unit,Angle,{1.f,.77f,.46f,.26f*Fade});
+        Glow(At+Axis*(.15*Width),.56*Width,2.2*Unit,Angle,{1.f,.91f,.71f,.26f*Fade});
+    }
+    if(Age>=.041) return;
+    const float Light=1.-FMath::SmoothStep(.004,.041,Age);
+    const double Size=Unit*(Item.Selected()==Wynd::EItem::Rifle?1.08:Item.Selected()==Wynd::EItem::Compact?.89:.82);
+    // Keep the bloom on the lip. Vary the two small tongues without
+    // drawing random numbers from the scatter or sound streams.
+    const FVector2D Forward=(Centre-Start).GetSafeNormal();
+    const double Tilt=FMath::RadiansToDegrees(FMath::Atan2(Forward.Y,Forward.X));
+    const double Flicker=FMath::Sin(Shot.Index*2.4);
+    Glow(Start,62*Size,49*Size,Tilt,{1.f,.33f,.059f,.23f*Light});
+    Glow(Start+Forward*(4.*Size),29*Size,16*Size,Tilt,{1.f,.53f,.15f,.76f*Light});
+    for(int I=0;I<2;++I)
+    {
+        const double A=Tilt+(I?-57.:43.)+Flicker*21.,Rad=FMath::DegreesToRadians(A);
+        const double Ray=(I?10.+3.*Flicker:13.-4.*Flicker)*Size;
+        Glow(Start+FVector2D(FMath::Cos(Rad),FMath::Sin(Rad))*(Ray*.54),Ray*2.,6.*Size,A,
+             {1.f,.51f,.13f,.52f*Light});
+    }
+    Glow(Start+Forward*(2.*Size),16*Size,10*Size,Tilt,{1.f,.93f,.74f,.96f*Light});
+}
+
 void ASurveyHUD::DrawSidearm(const UWyndSidearm& Item)
 {
     const float S=FMath::Clamp(Canvas->SizeY/900.f,.8f,2.f);
     const float X=Canvas->SizeX*.5f,Y=Canvas->SizeY*.5f;
+    const auto* Camera=GetOwningPlayerController()->PlayerCameraManager.Get();
+    const float Fov=Camera?Camera->GetFOVAngle():77.f;
+    const float FocalLength=X/FMath::Tan(FMath::DegreesToRadians(.5f*Fov));
+    if(!Item.IsKnife()) DrawShot(Item,FocalLength);
     const FLinearColor Ivory(.97f,.9f,.76f),Gold(.88f,.64f,.34f),Dark(.005f,.006f,.009f,.75f);
     if(Item.Ready() && (Item.Remaining() || Item.IsKnife()))
     {
@@ -151,9 +225,7 @@ void ASurveyHUD::DrawSidearm(const UWyndSidearm& Item)
         if(!Item.IsKnife())
         {
             // Project the same disc used by the shot, across resolutions.
-            auto* Camera=GetOwningPlayerController()->PlayerCameraManager.Get();
-            const float Fov=Camera?Camera->GetFOVAngle():77.f;
-            const float Gap=FMath::Max(5.f*S,X*Item.Spread()/FMath::Tan(FMath::DegreesToRadians(.5f*Fov)));
+            const float Gap=FMath::Max(5.f*S,FocalLength*Item.Spread());
             const float Length=7.f*S,Width=2.f*S;
             for(float Sign:{-1.f,1.f})
             {
@@ -192,12 +264,19 @@ void ASurveyHUD::DrawSidearm(const UWyndSidearm& Item)
             Last=P;
         }
     }
-    if(Item.HasBoth())
-        Label(TEXT("2   Pistol      3   Knife"),R,B-41*S,.94f,Ivory);
+    float Edge=R;
+    for(int I=Wynd::ItemCount-1;I>=0;--I)
+    {
+        const auto Type=Wynd::EItem(I);
+        if(!Item.Owns(Type)) continue;
+        Label(Wynd::Styles[I].Label,Edge,B-41*S,.94f,Item.Selected()==Type?Gold:Ivory);
+        Edge-=92*S;
+    }
     if(const float A=Item.Hint(); A>0.f)
     {
         DrawRect(FLinearColor(.005f,.006f,.009f,A*.6f),R-424*S,B-16*S,304*S,32*S);
-        Label(Item.IsKnife()?TEXT("LMB   Slash       Q   Stow"):TEXT("LMB   Fire       R   Reload       Q   Stow"),
+        Label(Item.IsKnife()?TEXT("LMB   Slash       Q   Stow"):Wynd::Primary(Item.Selected())?
+              TEXT("Hold LMB   Fire     R   Reload     Q   Stow"):TEXT("LMB   Fire       R   Reload       Q   Stow"),
               R-132*S,B,1.f,FLinearColor(.96f,.91f,.79f,A));
     }
 }
@@ -214,8 +293,10 @@ void ASurveyHUD::DrawHUD()
     const auto* Item=Walker?Walker->HeldItem():nullptr;
     if(Playing && Item && Item->Drawn()) DrawSidearm(*Item);
     const int32 Slot=Playing?PC->PickupSlot():INDEX_NONE;
-    const TCHAR* Prompt=Slot!=INDEX_NONE?(AGroundsMode::IsKnifeSlot(Slot)?TEXT("Take knife"):TEXT("Take suppressed pistol")):
+    const TCHAR* Prompt=Slot!=INDEX_NONE?Wynd::Styles[int32(Wynd::RackType(Slot))].Prompt:
         Playing?PC->DoorPrompt():nullptr;
+    if(Slot!=INDEX_NONE && Item && Wynd::Primary(Wynd::RackType(Slot)) && Item->Owns(Wynd::OtherPrimary(Wynd::RackType(Slot))))
+        Prompt=Wynd::RackType(Slot)==Wynd::EItem::Rifle?TEXT("Swap SMG for suppressed AR"):TEXT("Swap AR for suppressed SMG");
     if(Prompt)
     {
         const float Unit=FMath::Clamp(Canvas->SizeY/900.f,.8f,2.f);

@@ -25,9 +25,10 @@ public:
     bool InWater() const;
     void ClearWater();
     void TryStartSlide();
+    bool ContinueSlide(float Dt,bool CancelPressed);
     void EndSlide();
-    float SlideResumeSpeed() const { return SlideEntrySpeed*.65f; }
-    bool IsSliding() const { return bSliding; }
+    bool IsSliding() const { return SlideSpeedScale>0.; }
+    float FootstepGain() const;
     void StartGateSound();
     UCameraComponent* Eyes() const { return View; }
     UWyndSidearm* HeldItem() const { return Sidearm; }
@@ -42,8 +43,8 @@ private:
     FVector LastRoofProbe = FVector::ZeroVector;
     float LandingAge = 1.f, LandingDrop = 0.f;
     float Gait = 0.f, EyeDrop = 0.f;
-    bool bSliding = false;
-    float SlideEntrySpeed = 0.f, WalkBraking = 0.f, WalkFrictionFactor = 0.f;
+    double SlideTime = 0., SlideSpeedScale = 0.;
+    float WalkBraking = 0.f, WalkFrictionFactor = 0.f;
     bool bStoneStep = false;
     int32 LastRain = 0;
     float RainVolume = 0.f, Shelter = 0.f;
@@ -85,6 +86,7 @@ private:
     Roam::EItem Focused = Roam::EItem::Sensitivity;
     bool bMinimap = true;
     bool bDragging = false, bSkipLook = false;
+    bool bCrouchCancel = false;
     FVector2D LastPointer = FVector2D::ZeroVector;
     float Veil = 0.f, ReturnTime = 0.f;
     void UpdateBoundary(float Dt);
@@ -101,6 +103,7 @@ private:
     void InspectWynd();
     void FilmWynd(const struct FWyndDoor& Door,int Tick);
     void InspectSidearm(const struct FWyndDoor& Door,int Tick);
+    void InspectPrimary(const struct FWyndDoor& Door,int Tick);
     bool bWyndReview=false;
     float DoorFade=0.f;
     float WestOpening=0.f;
@@ -160,8 +163,10 @@ public:
 private:
     UPROPERTY() TObjectPtr<UTexture2D> Relief;
     UPROPERTY() TObjectPtr<UTexture2D> Cloud;
+    UPROPERTY() TObjectPtr<UTexture2D> ShotGlow;
     void DrawMist(float Weight, Roam::ESky Sky);
     void CreateRelief();
     void DrawSettings(const ARoamController& PC);
+    void DrawShot(const UWyndSidearm& Item,float FocalLength);
     void DrawSidearm(const UWyndSidearm& Item);
 };

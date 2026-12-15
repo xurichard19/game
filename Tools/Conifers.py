@@ -398,7 +398,10 @@ class Plantation:
         spray(top+Z*.38,Z*.5,1.57,.27,0.)
         limbs = mesh(name+"_limbs",wood,tubes,wooduv,material("FirBark"))
         foliage = mesh(name+"_needles",sprigs,strips,coords,material("Branch"))
-        objects = [trunk,stubs,limbs,foliage]
+        # UE drops the fine twigs before it drops the bole or needle cards.
+        # Keep that expendable material last so compacting a reduced LOD
+        # cannot bind opaque bark to every surviving needle spray.
+        objects = [trunk,foliage,stubs,limbs]
         zmax = max(v.co.z for ob in objects for v in ob.data.vertices)
         for ob in objects:
             for v in ob.data.vertices:

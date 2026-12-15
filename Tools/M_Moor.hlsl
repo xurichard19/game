@@ -252,7 +252,12 @@ if(id==0 || id==1 || id==6 || id==21) {
     float shade=saturate(-shelter);
     float canopy=smoothstep(.14,.78,shelter);
     float field=g.n(uv*.096)+.68*g.n(uv*.037)-.84+.33*broad;
-    float path=smoothstep(.095,.88,Style.y+(.41+.19*canopy)*large+.28*detail+.28*(turfMask.x-.81));
+    // Let turf and pockets of washed grit bite into the compacted verge.
+    // Preserve the worn centre and the full paving footprint in town.
+    float fringe=saturate(1.-abs(Style.y-.49)*1.93);
+    float cuts=(turfMask.x-.81)+.51*(turfMask.y-.61)+.48*field+.42*detail;
+    float path=smoothstep(.095,.88,Style.y+(.41+.19*canopy)*large+.28*detail+.28*(turfMask.x-.81)
+                           +fringe*.62*cuts);
     // The carter follows the hard shoulder round each bend. Repeated
     // journeys polish the ruts, leaving a broken grassy spine between them.
     float cart=terrain?saturate((Style.x-47.)/.375):0.;
@@ -278,6 +283,7 @@ if(id==0 || id==1 || id==6 || id==21) {
     // Friable soil and small fragments show through where the turf stops
     // binding the hillside. Keep undisturbed grass off the aggregate scan.
     float slip=terrain?smoothstep(.047,.169,aspect+.62*rind)*(1.-bedrock):0.;
+    slip=max(slip,fringe*.51*saturate(.55+.84*large-.5*cuts));
     float margin=smoothstep(.026,.83,shade*(1.18+.47*large+.61*detail));
     float scuff=max(slip,margin)*(1.-path);
     float3 soil=0.;
@@ -295,12 +301,19 @@ if(id==0 || id==1 || id==6 || id==21) {
     float drain=g.n(uv*.016+float2(p.z*.058,.61*broad))+.33*g.n(uv*.124);
     float bracken=smoothstep(.54,1.04,drain+.27*field+.19*detail);
     base*=lerp(float3(.93,1.,.91),float3(1.41,.91,.77),bracken*(1.-path));
-    base*=1.-.22*wheel;
+    // Dead tips bleach along the exposed folds. Dark peat stays in the
+    // same striations as the surviving roots. Reuse the turf scan's AO.
+    float straw=smoothstep(.22,.79,field+.48*large+.57*(1.-turfMask.x)-.33*canopy);
+    float tuft=saturate(.79+.65*(turfMask.x-.65)+.32*detail);
+    base*=lerp(1.,lerp(float3(.69,.76,.67),float3(1.56,1.19,.82),tuft)*(.79+.41*tuft),
+               (1.-path)*(1.-bedrock)*(.23+.77*straw));
+    base*=1.-.31*wheel;
     float pool=g.n(uv*float2(.56,1.4))+.45*g.n(uv*float2(.24,.86))-.28*large+wheel*.41;
     wet=path*smoothstep(.83,1.56,pool+.37*detail);
     Reflectance=lerp(.095,.29+.17*wet,path);
     float2 soilMask=lerp(turfMask,trackMask,path);
-    relief=lerp(.68*turfN,.94*trackN,path);
+    relief=lerp((.73+.24*fine)*turfN,1.04*trackN,path);
+    relief+=.17*fine*fringe*turfN;
     SurfaceRoughness=lerp(.49,.23+.13*detail+.17*large-wheel*.08,path)+.56*soilMask.y;
     h=.015*g.lum(base)+.004*detail-.034*wheel;
     Crevices=.28+.72*soilMask.x;

@@ -31,39 +31,84 @@ bool AWalker::CollectSidearm(int32 Slot)
     return true;
 }
 
+UStaticMesh* UWyndSidearm::GloveFor(Wynd::EItem Type) const
+{
+    if(Type==Wynd::EItem::Compact) return SupportHand.Get();
+    if(Type==Wynd::EItem::Rifle) return RifleHand.Get();
+    return LeftHand.Get();
+}
+
 bool UWyndSidearm::Equip(AWalker* Owner,int32 Slot)
 {
     auto* Mode=Owner->GetWorld()->GetAuthGameMode<AGroundsMode>();
     if(!Mode || (Walker && !CanCollect())) return false;
-    const bool Knife=Mode->IsKnifeSlot(Slot);
-    if(Walker)
-    {
-        auto* Display=Mode->ClaimRackItem(Slot);
-        if(!Display) return false;
-        (Knife?KnifeMesh:PistolMesh)=Display->GetStaticMesh();
-        Reserved=Display;
-        Bracket=Display->GetComponentTransform();
-        bPickup=true;
-        Select(Knife,true);
-        return true;
-    }
+    const auto Type=Wynd::RackType(Slot);
+    const int32 Index=int32(Type);
     auto Mesh=[](const TCHAR* Name)
     {
         return LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Workshop/Vale%s.Vale%s"),Name,Name));
     };
-    auto* Grip=Mesh(TEXT("HandRight"));
-    auto* Support=Mesh(TEXT("HandLeft"));
+    // Resolve the rig before reserving the wall prop. A failed load must
+    // leave the bracket selectable.
+    const bool Rifle=Type==Wynd::EItem::Rifle;
+    UStaticMesh* ViewBody=nullptr;
+    UStaticMesh* Piece=nullptr;
+    if(Wynd::Primary(Type))
+    {
+        ViewBody=Mesh(Rifle?TEXT("LongCaseView"):TEXT("CompactView"));
+        Piece=Mesh(Rifle?TEXT("LongCaseInsert"):TEXT("CompactInsert"));
+        if(!ViewBody || !Piece) return false;
+    }
+    else if(Type==Wynd::EItem::Pistol)
+    {
+        Piece=Mesh(TEXT("HandInsert"));
+        if(!Piece) return false;
+    }
+    auto Claim=[&]()
+    {
+        auto* Display=Mode->ClaimRackItem(Slot,Returned);
+        if(Display)
+        {
+            Models[Index]=ViewBody?ViewBody:Display->GetStaticMesh().Get();
+            Inserts[Index]=Piece;
+            if(Wynd::Primary(Type))
+            {
+                const int32 Other=int32(Wynd::OtherPrimary(Type));
+                Models[Other]=nullptr;
+                Inserts[Other]=nullptr;
+            }
+            Bracket=Display->GetComponentTransform();
+        }
+        return Display;
+    };
+    if(Walker)
+    {
+        auto* Display=Claim();
+        if(!Display) return false;
+        Reserved=Display;
+        bPickup=true;
+        Select(Type,true);
+        return true;
+    }
+    Models.SetNum(Wynd::ItemCount);
+    Inserts.SetNum(Wynd::ItemCount);
+    for(int32 I=0;I<Wynd::ItemCount;I++) Counts[I]=Wynd::Styles[I].Capacity;
+    PistolHand=Mesh(TEXT("HandRight"));
+    KnifeHand=Mesh(TEXT("HandKnife"));
+    LeftHand=Mesh(TEXT("HandLeft"));
+    SupportHand=Mesh(TEXT("HandSupport"));
+    RifleHand=Mesh(TEXT("HandRifle"));
+    auto* Support=GloveFor(Type);
     auto* VambraceL=Mesh(TEXT("VambraceLeft"));
     auto* VambraceR=Mesh(TEXT("VambraceRight"));
-    auto* Piece=Mesh(TEXT("HandInsert"));
-    if(!Grip || !Support || !VambraceL || !VambraceR || !Piece) return false;
-    auto* Display=Mode->ClaimRackItem(Slot);
+    if(!PistolHand || !KnifeHand || !LeftHand || !SupportHand || !RifleHand || !VambraceL || !VambraceR) return false;
+    auto* Display=Claim();
     if(!Display) return false;
-    UStaticMesh* Body=Display->GetStaticMesh();
-    (Knife?KnifeMesh:PistolMesh)=Body;
-    Bracket=Display->GetComponentTransform();
-    Display->DestroyComponent();
-    bWantKnife=bKnife=Knife;
+    UStaticMesh* Body=Models[Index];
+    if(Returned.IsValid()) Returned->SetVisibility(true);
+    Returned.Reset();
+    Display->SetVisibility(false);
+    Pending=Current=Type;
     Walker=Owner;
     auto* View=Walker->Eyes();
     // Scale the whole rig together about the eye, inside the walker's
@@ -72,14 +117,15 @@ bool UWyndSidearm::Equip(AWalker* Owner,int32 Slot)
     View->SetFirstPersonScale(.32f);
     Finish=UMaterialInstanceDynamic::Create(Body->GetMaterial(0),Owner);
     Palm=UMaterialInstanceDynamic::Create(Support->GetMaterial(0),Owner);
-    auto Attach=[&](UStaticMesh* Asset)
+    Grasp=UMaterialInstanceDynamic::Create(PistolHand->GetMaterial(0),Owner);
+    auto Attach=[&](UStaticMesh* Asset,UMaterialInstanceDynamic* Glove=nullptr)
     {
         auto* Item=NewObject<UStaticMeshComponent>(Owner);
         Item->SetupAttachment(View);
         Item->SetMobility(EComponentMobility::Movable);
         Item->SetStaticMesh(Asset);
-        Item->SetMaterial(0,Asset==Support?Palm:Finish);
-        if(Asset==Support) Item->SetBoundsScale(3.f); // include the open and cupped poses
+        Item->SetMaterial(0,Glove?Glove:Finish.Get());
+        if(Glove) Item->SetBoundsScale(3.f); // include the open and cupped poses
         Item->SetCanEverAffectNavigation(false);
         Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Item->SetGenerateOverlapEvents(false);
@@ -92,8 +138,8 @@ bool UWyndSidearm::Equip(AWalker* Owner,int32 Slot)
         return Item;
     };
     Model=Attach(Body);
-    Right=Attach(Grip);
-    Left=Attach(Support);
+    Right=Attach(IsKnife()?KnifeHand.Get():PistolHand.Get(),Grasp);
+    Left=Attach(Support,Palm);
     LeftArm=Attach(VambraceL);
     RightArm=Attach(VambraceR);
     Insert=Attach(Piece);
@@ -101,12 +147,14 @@ bool UWyndSidearm::Equip(AWalker* Owner,int32 Slot)
     {
         return LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Audio/Wynd%s.Wynd%s"),Name,Name));
     };
-    for(const TCHAR* Take:{TEXT("ShotA"),TEXT("ShotB"),TEXT("ShotC")}) Shots.Add(Sound(Take));
+    for(const TCHAR* Take:{TEXT("RifleA"),TEXT("RifleB"),TEXT("RifleC"),TEXT("RifleD"),
+                            TEXT("CompactA"),TEXT("CompactB"),TEXT("CompactC"),TEXT("CompactD"),
+                            TEXT("ShotA"),TEXT("ShotB"),TEXT("ShotC")}) Shots.Add(Sound(Take));
+    for(const TCHAR* Take:{TEXT("RifleReload"),TEXT("CompactReload"),TEXT("Reload")}) Reloads.Add(Sound(Take));
     for(const TCHAR* Take:{TEXT("SwishA"),TEXT("SwishB")}) Swishes.Add(Sound(Take));
     Contact=Sound(TEXT("Contact"));
     Pickup=Sound(TEXT("Pickup"));
-    Impact=Sound(TEXT("Impact"));
-    Reload=Sound(TEXT("Reload"));
+    for(const TCHAR* Take:Wynd::ImpactCues) Impacts.Add(Sound(Take));
     Harness=Sound(TEXT("Harness"));
     Clasp=Sound(TEXT("Clasp"));
     ImpactFalloff=NewObject<USoundAttenuation>(Owner);
@@ -114,18 +162,18 @@ bool UWyndSidearm::Equip(AWalker* Owner,int32 Slot)
     Falloff.bSpatialize=true;
     Falloff.bAttenuate=true;
     Falloff.DistanceAlgorithm=EAttenuationDistanceModel::NaturalSound;
-    Falloff.AttenuationShapeExtents=FVector(2.,0.,0.)*Survey::WorldScale;
-    Falloff.FalloffDistance=23.f*Survey::WorldScale;
+    Falloff.AttenuationShapeExtents=FVector(3.25,0.,0.)*Survey::WorldScale;
+    Falloff.FalloffDistance=42.f*Survey::WorldScale;
     Falloff.dBAttenuationAtMax=-36.f;
     PreviousLook=Walker->GetControlRotation();
     UGameplayStatics::PlaySound2D(Walker,Harness,.3f);
     return true;
 }
 
-void UWyndSidearm::Select(bool Knife,bool Draw)
+void UWyndSidearm::Select(Wynd::EItem Type,bool Draw)
 {
-    if(!(Knife?KnifeMesh:PistolMesh) || (bDrawn==Draw && bWantKnife==Knife)) return;
-    bWantKnife=Knife;
+    if(!Owns(Type) || (bDrawn==Draw && Pending==Type)) return;
+    Pending=Type;
     bDrawn=Draw;
     bRepeat=false;
     Buffer=0.f;
@@ -141,16 +189,30 @@ void UWyndSidearm::Select(bool Knife,bool Draw)
 
 void UWyndSidearm::Exchange()
 {
-    bKnife=bWantKnife;
-    Model->SetStaticMesh(bKnife?KnifeMesh.Get():PistolMesh.Get());
+    Current=Pending;
+    NextShot=0;
+    Accuracy.ResetBurst();
+    Model->SetStaticMesh(Models[int32(Current)]);
     Model->SetMaterial(0,Finish);
+    Insert->SetVisibility(false);
+    Insert->SetStaticMesh(Inserts[int32(Current)]);
+    Insert->SetMaterial(0,Finish);
+    Right->SetStaticMesh(IsKnife()?KnifeHand.Get():PistolHand.Get());
+    Right->SetMaterial(0,Grasp);
+    Left->SetStaticMesh(GloveFor(Current));
+    Left->SetMaterial(0,Palm);
+    LastCurl=FLinearColor::Black;
+    LastGrasp=FLinearColor::Black;
+    Finish->SetVectorParameterValue(TEXT("HandShade"),FLinearColor(0,0,0,0));
     Swing=-1.f;
     bInterrupted=false;
     HintAge=0.f;
     Impulse=ImpulseVelocity=FVector::ZeroVector;
     if(bPickup)
     {
-        if(Reserved.IsValid()) Reserved->DestroyComponent();
+        if(Reserved.IsValid()) Reserved->SetVisibility(false);
+        if(Returned.IsValid()) Returned->SetVisibility(true);
+        Returned.Reset();
         Reserved.Reset();
         bPickup=false;
         Age=0.f;
@@ -162,8 +224,39 @@ void UWyndSidearm::BeginReload()
     Buffer=0.f;
     ++ReloadIndex;
     Change=0.f;
-    ReloadVoice=UGameplayStatics::SpawnSound2D(Walker,Reload,.8f);
+    ReloadVoice=UGameplayStatics::SpawnSound2D(Walker,Reloads[int32(Current)],.8f);
     UGameplayStatics::PlaySound2D(Walker,Harness,.28f,.94f);
+}
+
+FVector UWyndSidearm::FlashAnchor() const
+{
+    // Local centres of the three front rings in the workshop art. Uniform
+    // first-person scaling about the eye leaves their projection unchanged.
+    const FVector Tip=Current==Wynd::EItem::Rifle?FVector(0.,.5915,.062):
+        Current==Wynd::EItem::Compact?FVector(0.,.39958,.080):FVector(0.,.208,.05849);
+    const FTransform& Rig=Model->GetRelativeTransform();
+    const FVector Centre=Rig.TransformPosition(Tip*Survey::WorldScale);
+    if(Centre.X<=1.) return Centre;
+    // The ring centre is hidden behind the curved side in first person.
+    // Move to its leading silhouette along the projected local axis.
+    const FVector Axis=Rig.GetUnitAxis(EAxis::Y);
+    const FVector Leading=(Axis-Centre*(Axis.X/Centre.X)).GetSafeNormal();
+    const double Rim=Current==Wynd::EItem::Pistol?.01685:.0195;
+    return Centre+Leading*(Rim*Survey::WorldScale);
+}
+
+void UWyndSidearm::UpdateAccuracy(float Dt,const ARoamController* PC)
+{
+    using EPace=FWyndAccuracy::EPace;
+    const auto* Move=Walker->GetCharacterMovement();
+    // Jump() has already been requested when input runs, but the movement
+    // component won't report falling until it integrates the next step.
+    const bool Jump=PC && PC->WasInputKeyJustPressed(EKeys::SpaceBar) &&
+                    Move->IsMovingOnGround() && Walker->CanJump();
+    const EPace Pace=Walker->IsSliding() || Move->IsFalling() || Jump ? EPace::Unsteady :
+        Walker->bIsCrouched ? EPace::Crouch :
+        PC && PC->IsInputKeyDown(EKeys::LeftShift) ? EPace::Sprint : EPace::Walk;
+    Accuracy.Advance(Dt,Walker->GetVelocity().Size2D()/Survey::WorldScale,Pace);
 }
 
 // Called only from the walking branch of PlayerTick. Map clicks, settings
@@ -171,23 +264,31 @@ void UWyndSidearm::BeginReload()
 void UWyndSidearm::Input(ARoamController* PC)
 {
     if(bPickup) return;
-    if(PC->WasInputKeyJustPressed(EKeys::Two) || PC->WasInputKeyJustPressed(EKeys::Three))
+    if(PC->WasInputKeyJustPressed(EKeys::One))
     {
-        Select(PC->WasInputKeyJustPressed(EKeys::Three),true);
+        Select(Owns(Wynd::EItem::Rifle)?Wynd::EItem::Rifle:Wynd::EItem::Compact,true);
         return;
     }
-    if(HasBoth() && (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown) || PC->WasInputKeyJustPressed(EKeys::MouseScrollUp)))
+    if(PC->WasInputKeyJustPressed(EKeys::Two)) { Select(Wynd::EItem::Pistol,true); return; }
+    if(PC->WasInputKeyJustPressed(EKeys::Three)) { Select(Wynd::EItem::Knife,true); return; }
+    // Start from the pending draw, skip empty slots and stop at either end.
+    const bool WheelDown=PC->WasInputKeyJustPressed(EKeys::MouseScrollDown);
+    const bool WheelUp=PC->WasInputKeyJustPressed(EKeys::MouseScrollUp);
+    if(WheelDown!=WheelUp)
     {
-        Select(!bWantKnife,true);
-        return;
+        const int32 Step=WheelDown?1:-1;
+        for(int32 I=int32(Pending)+Step;I>=0 && I<Wynd::ItemCount;I+=Step)
+            if(Owns(Wynd::EItem(I))) { Select(Wynd::EItem(I),true); return; }
     }
     if(PC->WasInputKeyJustPressed(EKeys::Q))
     {
-        Select(bWantKnife,!bDrawn);
+        Select(Pending,!bDrawn);
         return;
     }
+    const bool Held=PC->IsInputKeyDown(EKeys::LeftMouseButton);
+    if(!Held) bRepeat=false;
     if(!bDrawn || Switching() || Reloading() || Raise<.95f) return;
-    if(!bKnife && PC->WasInputKeyJustPressed(EKeys::R) && Count<Capacity)
+    if(!IsKnife() && PC->WasInputKeyJustPressed(EKeys::R) && Remaining()<Style().Capacity)
     {
         BeginReload();
         return;
@@ -195,35 +296,76 @@ void UWyndSidearm::Input(ARoamController* PC)
     // Accept a slightly early click near recovery, but never repeat a held
     // pistol click or carry input through a door, menu or weapon change.
     const bool Click=PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
-    if(Click) Buffer=bKnife?.095f:.058f;
-    if(bKnife)
+    if(IsKnife())
     {
-        bRepeat=Click || (bRepeat && PC->IsInputKeyDown(EKeys::LeftMouseButton));
-        if(!Swinging() && (Buffer>0.f || bRepeat))
-        {
-            Buffer=0.f;
-            Swing=0.f;
-            bReverse=!bReverse;
-            UGameplayStatics::PlaySound2D(Walker,Swishes[bReverse?1:0],.68f,Accent.FRandRange(.97f,1.03f));
-        }
+        if(Click) Buffer=Swing>=LinkTime()?Wynd::Swipe::Settle:.10f;
+        bRepeat=Click || bRepeat;
+        if(!Swinging() && (Buffer>0.f || bRepeat)) BeginSwing(false);
         return;
     }
-    if(Buffer<=0.f || SinceShot<.16f || !Count) return;
+    const bool Automatic=Wynd::Primary(Current);
+    if(Click) { Buffer=.058f; bRepeat=Automatic; }
+    const float Interval=Style().Interval;
+    if((Buffer<=0.f && !bRepeat) || SinceShot<Interval || !Remaining()) return;
     Buffer=0.f;
-    --Count;
-    SinceShot=0.f;
+    --Counts[int32(Current)];
+    // Retain the sub-frame remainder through a held burst, never a backlog
+    // after a hitch, a fresh press or a reload.
+    SinceShot=Automatic && !Click && SinceShot<2.f*Interval?SinceShot-Interval:0.f;
+    UpdateAccuracy(0.f,PC);
     const float Chain=Accuracy.Bloom();
-    const FVector2D Offset=Accuracy.Sample();
+    const FVector2D Offset=Accuracy.Sample(Current);
     LastScatter=Offset.Size();
     const FQuat View=PC->GetControlRotation().Quaternion();
     const FVector Direction=View.RotateVector(FVector(1.,Offset.X,Offset.Y).GetSafeNormal());
-    // Each impulse adds to any residual motion from the previous one.
-    ImpulseVelocity+=FVector(Accent.FRandRange(206,246)+64*Chain,Accent.FRandRange(-30,35)+190.*Offset.X,Accent.FRandRange(22,56));
-    UGameplayStatics::PlaySound2D(Walker,Shots[NextShot],.93f,Accent.FRandRange(.978f,1.022f));
-    NextShot=(NextShot+1)%Shots.Num();
-    FVector Point;
-    if(Wynd::PlaceImpact(Walker,Walker->Eyes()->GetComponentLocation(),Direction,&Point))
-        UGameplayStatics::PlaySoundAtLocation(Walker,Impact,Point,.19f,1.f+.027f*(NextShot-1),0.f,ImpactFalloff);
+    // Keep the kick in the viewmodel. The same curve that steers the shot
+    // gives the wrists a small sideways twist, independent of movement noise.
+    if(Automatic)
+    {
+        const bool Heavy=Current==Wynd::EItem::Rifle;
+        const double Lean=Accuracy.Lean;
+        ImpulseVelocity+=FVector((Heavy?319.:291.)+24.*Chain,26.+92.*Lean,103.-74.*Lean);
+    }
+    else
+        ImpulseVelocity+=FVector(Accent.FRandRange(206,246)+64*Chain,Accent.FRandRange(-30,35)+190.*Offset.X,Accent.FRandRange(22,56));
+    // Give the darker AR samples 4 dB more presence without raising the rest of the mix.
+    const float ShotGain=Current==Wynd::EItem::Rifle?1.27f:Automatic?.80f:.93f;
+    UGameplayStatics::PlaySound2D(Walker,Shots[int32(Current)*4+NextShot],ShotGain,Accent.FRandRange(.978f,1.022f));
+    NextShot=(NextShot+(Automatic && Accent.RandRange(0,3)==0?2:1))%(Automatic?4:3);
+    // Preserve one world endpoint through camera movement. Use a separate
+    // clock because the automatic cadence carries a fractional frame.
+    const FVector Eye=Walker->Eyes()->GetComponentLocation();
+    Cue.End=Eye+Direction*(Survey::Edge*Survey::WorldScale);
+    Cue.Time=Walker->GetWorld()->GetTimeSeconds();
+    Cue.Brightness=1.f-.35f*Chain;
+    ShotOffset=Offset;
+    bLaunch=true;
+    ++Cue.Index;
+    Cue.Surface=Wynd::PlaceImpact(Walker,Eye,Direction,Cue.End);
+    if(Cue.Surface!=Wynd::EHitSurface::Miss) PlayImpact();
+}
+
+void UWyndSidearm::PlayImpact()
+{
+    // Each mono cue has a slightly different quiet lead so the material
+    // response cuts through the main sound without scheduling a timer.
+    const int32 Bank=int32(Cue.Surface);
+    int32& Take=LastTake[Bank];
+    Take=(Take+ContactMix.RandRange(1,Wynd::Variations-1))%Wynd::Variations;
+    const int32 Slot=Bank*Wynd::Variations+Take;
+    const float Gain=(Current==Wynd::EItem::Compact?.44f:.59f)+(Cue.Surface==Wynd::EHitSurface::Wood?.04f:0.f);
+    UGameplayStatics::PlaySoundAtLocation(Walker,Impacts[Slot],Cue.End,Gain,ContactMix.FRandRange(.983f,1.017f),0.f,ImpactFalloff);
+}
+
+void UWyndSidearm::BeginSwing(bool Linked)
+{
+    bLinked=Linked;
+    bReverse=Linked && !bReverse;
+    Swing=0.f;
+    ContactAge=-1.f;
+    Buffer=0.f;
+    // Trim the quiet lead so the crest lands on the fast centre crossing.
+    UGameplayStatics::PlaySound2D(Walker,Swishes[bReverse?1:0],.72f,Accent.FRandRange(1.26f,1.30f),.055f);
 }
 
 void UWyndSidearm::Strike()
@@ -231,6 +373,7 @@ void UWyndSidearm::Strike()
     FVector Point;
     if(Wynd::PlaceSlash(Walker,Walker->Eyes()->GetComponentLocation(),Walker->GetControlRotation().Vector(),bReverse,&Point))
     {
+        ContactAge=0.f;
         UGameplayStatics::PlaySoundAtLocation(Walker,Contact,Point,.55f,Accent.FRandRange(.96f,1.04f),0.f,ImpactFalloff);
         UGameplayStatics::PlaySound2D(Walker,Clasp,.19f,.89f);
     }
@@ -252,38 +395,62 @@ void UWyndSidearm::Animate(float Dt,float Gait,float Phase,float Dip)
     const auto* PC=Cast<ARoamController>(Walker->GetController());
     const bool Playing=PC && !PC->UsingDoor() && !PC->IsMapOpen() && !PC->IsSettingsOpen();
     const bool Show=((bDrawn && !Switching()) || Age<.535f) && Playing;
-    if(Age<.17f && Age+Dt>=.17f && Show) UGameplayStatics::PlaySound2D(Walker,bKnife?Clasp:Pickup,bKnife?.5f:.76f);
+    if(Age<.17f && Age+Dt>=.17f && Show) UGameplayStatics::PlaySound2D(Walker,IsKnife()?Clasp:Pickup,IsKnife()?.5f:.76f);
     Age+=Dt;
     HintAge+=Dt;
     SinceShot+=Dt;
-    Buffer=Playing?FMath::Max(0.f,Buffer-Dt):0.f;
-    if(!Playing) bRepeat=false;
+    if(!Playing) { bRepeat=false; Buffer=0.f; }
     const auto* Move=Walker->GetCharacterMovement();
-    Accuracy.Advance(Dt,Walker->GetVelocity().Size2D()/Survey::WorldScale,Move->IsFalling(),Walker->bIsCrouched);
+    UpdateAccuracy(Dt,PC);
     if(Swinging())
     {
         bInterrupted|=!Playing;
-        if(Show && !bInterrupted && Swing<.20f && Swing+Dt>=.20f) Strike();
+        const float Link=LinkTime();
+        const float Before=Swing;
         Swing+=Dt;
-        if(Swing>=SwingDuration) { Swing=-1.f; bInterrupted=false; }
+        // Test the interval crossed by this frame, including hitches. Only
+        // the first contact in the arc can produce a mark or a recoil.
+        if(ContactAge>=0.f) ContactAge+=Dt;
+        else if(Show && !bInterrupted && Before<Wynd::Swipe::ContactEnd && Swing>=Wynd::Swipe::ContactStart)
+        {
+            Strike();
+            if(ContactAge>=0.f && Before<Wynd::Swipe::ContactStart) ContactAge=Swing-Wynd::Swipe::ContactStart;
+        }
+        if(Show && !bInterrupted && Before<Link && Swing>=Link && (bRepeat || Buffer>0.f))
+        {
+            const float Remainder=Swing-Link;
+            BeginSwing(true);
+            Swing=Remainder;
+        }
+        else if(Swing>=Link+Wynd::Swipe::Settle) { Swing=-1.f; bInterrupted=false; }
     }
+    Buffer=FMath::Max(0.f,Buffer-Dt);
     if(Reloading())
     {
         const float Previous=Change;
         Change+=Dt;
-        if(Show && !bInterrupted && Previous<.53f && Change>=.53f)
+        const float Duration=Style().ReloadSeconds;
+        const float Leave=Duration*(.53f/1.55f),Join=Duration*(1.17f/1.55f);
+        if(Show && !bInterrupted && Previous<Leave && Change>=Leave)
             UGameplayStatics::PlaySound2D(Walker,Harness,.22f,1.07f);
-        if(Show && !bInterrupted && Previous<1.17f && Change>=1.17f)
+        if(Show && !bInterrupted && Previous<Join && Change>=Join)
             UGameplayStatics::PlaySound2D(Walker,Clasp,.29f,.97f);
-        if(Change>=1.55f)
+        if(Change>=Duration)
         {
-            if(!bInterrupted) Count=Capacity;
+            if(!bInterrupted) Counts[int32(Current)]=Style().Capacity;
             Change=-1.f;
             ReloadVoice=nullptr;
             bInterrupted=false;
         }
     }
-    else if(Show && !bKnife && Raise>=.95f && !Count && SinceShot>=.28f) BeginReload();
+    else if(Show && !IsKnife() && Raise>=.95f && !Remaining() && SinceShot>=.28f) BeginReload();
+
+    // Ease out of the running pose even if a press arrives mid-stride.
+    // Cutting the pose on the first shot would jump both elbows in one frame.
+    const bool Running=Playing && PC->IsInputKeyDown(EKeys::LeftShift) && !Walker->bIsCrouched &&
+                       !Walker->IsSliding() && !Move->IsFalling() && SinceShot>.22f && Accuracy.Bloom()<.1f;
+    const float Run=Running?FMath::SmoothStep(.15f,.87f,Gait):0.f;
+    RunBlend=FMath::FInterpConstantTo(RunBlend,Run,Dt,Run>RunBlend?3.9f:SinceShot<.18f?7.5f:5.6f);
 
     const float Before=Raise;
     Raise=FMath::Clamp(Raise+Dt*(Show?(Age<.7f?1.72f:2.85f):Switching()?-5.6f:bDrawn?-6.f:-3.4f),0.f,1.f);
@@ -302,7 +469,18 @@ void UWyndSidearm::Animate(float Dt,float Gait,float Phase,float Dip)
     const FVector Rate=FVector(Turn.Pitch,Turn.Yaw,0.)/FMath::Max(.001f,Dt);
     const FVector Target=Show?Rate.GetClampedToMaxSize(270.)*.0095:FVector::ZeroVector;
     Spring(Lag,LagVelocity,Target,16.,11.,Dt);
-    Spring(Impulse,ImpulseVelocity,FVector::ZeroVector,15.,19.,Dt);
+    // Let each automatic stroke pass through neutral before the next one.
+    // A slower shoulder response in PoseHands carries the sustained load.
+    const bool Heavy=Current==Wynd::EItem::Rifle,Compact=Current==Wynd::EItem::Compact;
+    Spring(Impulse,ImpulseVelocity,FVector::ZeroVector,Heavy?21.:Compact?26.:15.,Heavy?35.:Compact?45.:19.,Dt);
+    // Two filtered velocities give a bounded start/stop response. Both
+    // settle to the same value during steady travel, even at low frame rates.
+    // Use movement velocity so a map jump cannot throw the arms off screen.
+    const FQuat Heading=FRotator(0.,Look.Yaw,0.).Quaternion();
+    const FVector Travel=Playing?Heading.UnrotateVector(Walker->GetVelocity()).GetClampedToMaxSize(1100.)*.001:FVector::ZeroVector;
+    const double Tempo=Current==Wynd::EItem::Rifle?.84:IsKnife()?1.14:1.;
+    Spring(Stride,StrideVelocity,Travel,23.,17.,Dt);
+    Spring(Shoulders,ShoulderVelocity,Travel,10.*Tempo,8.*Tempo,Dt);
     const bool Visible=Raise>0.f || (Playing && Age==0.f && bDrawn);
     if(Model->IsVisible()!=Visible)
     {
@@ -322,6 +500,16 @@ void UWyndSidearm::Animate(float Dt,float Gait,float Phase,float Dip)
         ViewLighting=Lighting;
         Finish->SetScalarParameterValue(TEXT("ViewLighting"),Lighting);
         Palm->SetScalarParameterValue(TEXT("ViewLighting"),Lighting);
+        Grasp->SetScalarParameterValue(TEXT("ViewLighting"),Lighting);
     }
     PoseHands(Gait,Phase,Dip);
+    if(bLaunch)
+    {
+        // Freeze the projected stroke at launch. The endpoint can move in
+        // the view as the camera pans, but the returning wrist can't bend it.
+        const FVector Tip=FlashAnchor();
+        Cue.Trail=Tip.X>1. ? FVector2D(ShotOffset.X-Tip.Y/Tip.X,Tip.Z/Tip.X-ShotOffset.Y)
+                           : FVector2D::ZeroVector;
+        bLaunch=false;
+    }
 }

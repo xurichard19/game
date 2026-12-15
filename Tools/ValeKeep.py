@@ -684,6 +684,30 @@ def gate(m,rng,leaves):
 
 def watch(m,rng):
     drum(m,rng,0.,0.,3.4,-22.,9.,12.,True)
+    # Tie the battered base into the first row of windows. Individual
+    # wedge stones interrupt the long diagonal stain on the thin drum.
+    # The old core stays just behind them as mortar at the open joints.
+    dress=Random(7921)
+    for row in range(8):
+        count=26 if row%3==0 else 24
+        z=-20.012+.362*row
+        step=2*pi/count
+        phase=(row*.47+.056)*step
+        joints=[phase+step*(i+dress.uniform(-.134,.134)) for i in range(count)]
+        joints.append(joints[0]+2*pi)
+        for a,b in zip(joints,joints[1:]):
+            r=dress.uniform(3.45,3.485)
+            h=dress.uniform(.342,.358)
+            cut=dress.uniform(.012,.03)
+            rings=[]
+            for theta,loss in ((a+.001,.019),(a+.007,0),((a+b)/2,0),
+                               (b-.007,0),(b-.001,.018)):
+                rings.append([(s*cos(theta),s*sin(theta),z+t) for s,t in
+                              ((3.37,.004),(r-.03,.004),(r-loss,cut),
+                               (r-loss,h-cut),(r-.028,h),(3.37,h))])
+            m.loft(rings,dress.choice(STONE))
+    m.turn(0,0,-17.164,[(0,3.39),(.039,3.503),(.072,3.55),(.135,3.55),
+                         (.182,3.39)],ASH,72)
 
 
 def crown_flight(m, rng):
