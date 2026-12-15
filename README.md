@@ -28,6 +28,8 @@ Run `Play.cmd` for fullscreen or `.\Play.cmd windowed` for windowed mode. The fi
 
 Click a location on the map to fast travel. At [High Wynd](docs/architecture.md#high-wynd-homes), walk up to one of the ten street doors and face it until the prompt appears. Press **E** to enter. The door behind you leads back to the same spot on the steps.
 
+[Walk through the Moon Inn with sound](docs/views/WyndWalk.mp4). The inn, cooper’s house, weaver’s house and net loft have stairs on the right leading to furnished upper rooms.
+
 <details>
 <summary>Build from source</summary>
 

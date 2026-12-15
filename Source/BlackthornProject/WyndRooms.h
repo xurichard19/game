@@ -16,6 +16,11 @@ struct FWyndDoor
     EWyndHome Home;
     const TCHAR* Prompt() const;
     double Jamb() const;
+    bool HasGarret() const
+    {
+        return Home==EWyndHome::Inn || Home==EWyndHome::Cooper ||
+               Home==EWyndHome::Weaver || Home==EWyndHome::NetLoft;
+    }
     FVector Inside(double X,double Y,double Z) const
     {
         return FVector(Sill.X,Sill.Y,730.)-X*Out+(FVector::UpVector^Out)*(Jamb()-Y)+Z*FVector::UpVector;

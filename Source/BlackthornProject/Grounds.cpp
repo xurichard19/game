@@ -94,6 +94,7 @@ void AGroundsMode::BuildWorld()
         LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Inn.M_Inn")),Estate);
     check(StoneMaterial);
     Kit.Submit(Estate,StoneMaterial);
+    BuildWestDoor(Estate);
     UE_LOG(LogTemp,Display,TEXT("VALE_LOAD %.3f seconds including asset loads"),FPlatformTime::Seconds()-Began);
     // Sculpted banks occupy the hollows below the skyline. Back faces give
     // each pixel one ray exit, including when walking inside the cloud.

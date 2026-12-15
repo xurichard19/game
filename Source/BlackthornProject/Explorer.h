@@ -20,8 +20,10 @@ public:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void Landed(const FHitResult& Hit) override;
+    virtual void CalcCamera(float Dt, FMinimalViewInfo& ViewInfo) override;
     bool InWater() const;
     void ClearWater();
+    void StartGateSound();
     int32 WetFootfalls = 0;
 private:
     UPROPERTY() TObjectPtr<UCameraComponent> View;
@@ -37,7 +39,8 @@ private:
     bool bUnderCover = false;
     void UpdateRain(int32 Rain);
     FRandomStream Breeze{941};
-    float Cinder=0.f;
+    TArray<int16> GateAudio;
+    int32 GateSample=0;
     double AudioTime = 0, StepFraction = 0;
     TSharedPtr<struct FRiverWake> Wave;
     void UpdateRiver(float Dt,int32 Rain);
@@ -58,6 +61,8 @@ public:
     bool IsMinimapVisible() const { return bMinimap; }
     EOrraRoom Room() const;
     const TCHAR* DoorPrompt() const;
+    bool UsingDoor() const { return HouseStep.IsValid() || WestOpening>0.f || DoorFade>0.f; }
+    void ThresholdCamera(FMinimalViewInfo& View) const;
     const Roam::FControls& Controls() const { return Preferences; }
     Roam::EItem Selection() const { return Focused; }
     double RejectedUntil = -1;
@@ -77,10 +82,17 @@ private:
     bool TakeDoor();
     const struct FWyndDoor* FacingHome() const;
     bool CrossThreshold(const struct FWyndDoor& Door);
+    TSharedPtr<struct FWyndStep> HouseStep;
+    void StartWyndDoor(const struct FWyndDoor& Door);
+    void MoveWyndDoor(float Dt);
     FVector PorchReturn=FVector::ZeroVector;
     void InspectWynd();
+    void FilmWynd(const struct FWyndDoor& Door,int Tick);
     bool bWyndReview=false;
     float DoorFade=0.f;
+    float WestOpening=0.f;
+    bool FacingWestDoor() const;
+    void MoveWestDoor(float Dt);
     void InspectChurch();
     bool bChurchReview=false;
     enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town, Wynd, Arch, Ford };

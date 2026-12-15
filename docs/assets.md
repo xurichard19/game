@@ -9,7 +9,7 @@ Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) genera
 | Module | Exports | Details |
 | --- | --- | --- |
 | [ValeKeep.py](../Tools/ValeKeep.py) | `ValeKeep`, `ValeKeepGate`, `ValeKeepWard`, `ValeTurret`, `ValeCrownA` through `C` | The first three share the gate threshold. The separate round tower repeats down the cliff. Three worn stair sections share the same grade and rail sockets. |
-| [ValeCathedral.py](../Tools/ValeCathedral.py) | `ValeOrra` with suffixes `West`, `Nave`, `Aisles`, `Bell`, `Spires`, `Cross`, plus `ValeFaceOrra` | All seven parts share the west door origin. The spires and lantern galleries stay visible across the gorge. The fine glazing, door bosses and leaf capitals cull separately. |
+| [ValeCathedral.py](../Tools/ValeCathedral.py) | `ValeOrra` with suffixes `West`, `Nave`, `Aisles`, `Bell`, `Spires`, `Cross`, `PortalL`, `PortalR`, plus `ValeFaceOrra` | The two portal leaves pivot on the west jambs at (0.13, ±2.69, 1.35) m. The remaining seven parts share the west door origin. The spires and lantern galleries stay visible across the gorge. |
 | [ValeYard.py](../Tools/ValeYard.py) | `ValeYard` | Churchyard enclosure and weathered markers. Reuses cathedral and street carving routines. |
 | [ValeHouses.py](../Tools/ValeHouses.py) | `ValeHouseA` through `G`, `ValeFaceA` through `G`, `ValeGallery`, `ValeDraper` | Each house and its fittings share a street datum. A and C have lit sconces. F is a drying loft and G is a two-storey croft. Keep the doorway positions in `Burgh.cpp` and chimney mouths in `Grounds.cpp` aligned when changing the plots. |
 | [ValeStreet.py](../Tools/ValeStreet.py) | `ValePaveA`, `ValePaveB`, `ValeTreadA`, `ValeTreadB`, `ValeWall`, `ValeWallHigh`, `ValeGutterA`, `ValeGutterB`, `ValeWyndSteps` | Cambered paving with shallow ruts, kerb debris, coping stones and a seven-step course for the steepest climb. |
@@ -32,25 +32,32 @@ Finish 50 uses [M_Line](../Tools/M_Line.hlsl) and the existing inn twill. [LineW
 
 ### St Orra’s interior
 
-The 25 original meshes use [M_Orra](../Tools/M_Orra.hlsl) with the existing rock, strata, beam and twill textures. BTK3 finishes 51–57 select flame, luminous inlay, wax, stone, paving, woven cloth and stained glass. Each room has its own origin. The nave runs along +X from the west door. The tomb starts at the foot of the stairs.
+The interior meshes use [M_Orra](../Tools/M_Orra.hlsl) with the existing rock, strata, lichen, beam and twill textures. BTK3 finishes 51–59 select flame, luminous inlay, wax, stone, paving, woven cloth, stained glass, marble and aged bronze. The nave runs 80 m along +X from the west door. The 20 m crossing replaces two barrel vaults. The tomb starts at the foot of the stairs.
 
 | Module | `ValeOrra` suffixes |
 | --- | --- |
-| [ValeSanctuary.py](../Tools/ValeSanctuary.py) | Pier, Arcade, Aisle, Vault, East, Narthex, CryptDoor |
-| [ValeRites.py](../Tools/ValeRites.py) | Altar, Reredos, Reliquary, Pew, BannerA, BannerB, Pricket, Votive, Censer, Swag |
-| [ValeProcession.py](../Tools/ValeProcession.py) | Flags, Compass, Runner, Border |
+| [ValeSanctuary.py](../Tools/ValeSanctuary.py) | Pier, Arcade, Aisle, Vault, Dome, East, Narthex, CryptDoor |
+| [ValeRites.py](../Tools/ValeRites.py) | Altar, Reredos, Baldachin, Pew, Missal, Pricket, Votive |
+| [ValeProcession.py](../Tools/ValeProcession.py) | Marble, Intarsia, Opus, Spalls, Flags, Compass, Runner, Border |
 | [ValeSepulchre.py](../Tools/ValeSepulchre.py) | Crypt, CryptStair, Shrine, Votives |
 
 ### High Wynd homes
 
-These four original Blender modules produce 31 meshes. [M_Bothy.hlsl](../Tools/M_Bothy.hlsl) uses the project's existing CC0 rock, rubble, plaster and timber scans and its woven twill. The exporter bakes local visibility into BTK3 and follows the long axis of each timber. Finish 51 lights the coals and wicks, 52 models thin horn panes and 53 adds the worn pattern on the mat.
+Seven Blender modules produce 46 meshes, including four objects from Poly Haven. [M_Bothy.hlsl](../Tools/M_Bothy.hlsl) uses the project's rock, rubble, plaster, timber and twill alongside Amal Kumar's [Wood Planks](https://polyhaven.com/a/wood_planks) scan. The exporter bakes local visibility into BTK3 and follows the long axis of each timber. Finish 51 lights the coals and wicks, 52 models thin horn panes, 53 adds the worn pattern on the mat and 60 retains imported UVs.
 
 | Module | Exports | Origin |
 | --- | --- | --- |
-| [ValeRooms.py](../Tools/ValeRooms.py) | `ValeRoom` with suffixes `Flags`, `Oak`, `Joists`, `Stone`, `Lime`, `Boards`, `Left`, `Mid`, `Right`, `Pantry`, `Screen`, `Rug`, `Rushes`, `Ale`, `Dips`, `Ward` | The street wall faces +X. Side and rear panels face −X. |
+| [ValeRooms.py](../Tools/ValeRooms.py) | `ValeRoom` with suffixes `Flags`, `Oak`, `Joists`, `Stone`, `Lime`, `Boards`, `Left`, `Mid`, `Right`, `Leaf`, `Pantry`, `Screen`, `Rug`, `Rushes`, `Ale`, `Dips`, `Ward` | The street wall faces +X. Side and rear panels face −X. The door turns about its iron pin. |
 | [ValeHearth.py](../Tools/ValeHearth.py) | `ValeHearth`, `ValeHearthDress` | Both meet the wall at X = 0, facing −X. |
 | [ValeHousehold.py](../Tools/ValeHousehold.py) | `ValeBoxBed`, `ValePallet`, `ValePegRail`, `ValeKist` | Floor centre, with the head of each bed at +X and the pegs against the wall. |
 | [ValeTrades.py](../Tools/ValeTrades.py) | `ValeTrestle`, `ValeStool`, `ValeBench`, `ValeMeal`, `ValeMending`, `ValeDraughts`, `ValeLoom`, `ValeCoopery`, `ValeFishery` | The three table settings share the trestle centre at 0.78 m. The work racks face −X. |
+| [ValeGarret.py](../Tools/ValeGarret.py) | `ValeGarretStair`, `ValeGarretDeck`, `ValeGarretFront` | The stair and deck share the ground floor origin. The window wall starts 3.16 m above it. |
+| [ValeRemnants.py](../Tools/ValeRemnants.py) | `ValeWashTub`, `ValeHideFrame`, `ValeDryHerbs`, `ValeDryFish`, `ValeFlaxWheel`, `ValeGrainWeights`, `ValeNightLight` | The two lines hang from the underside of a joist. The tallow light mounts on a wall. |
+| [ValeGoods.py](../Tools/ValeGoods.py) | `ValePail`, `ValeHamper`, `ValeSeaChest`, `ValeOnion` | Recentered on the base with the source scale and mapped surfaces intact. |
+
+The [wooden bucket](https://polyhaven.com/a/wooden_bucket_01), [wicker basket](https://polyhaven.com/a/wicker_basket_01), [wooden crate](https://polyhaven.com/a/wooden_crate_02), [yellow onion](https://polyhaven.com/a/yellow_onion) and plank maps are [CC0 from Poly Haven](https://polyhaven.com/license). The bucket and crate retain the original open edges at the ends of fittings and inset panels. Materials use the 1K glTF diffuse, OpenGL normal and packed occlusion, roughness and metal maps. The separate plank scan uses 2K and DirectX normals.
+
+PagDev released [Fireplace Sound loop](https://opengameart.org/content/fireplace-sound-loop) under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). [WyndSources.py](../Tools/WyndSources.py) verifies the downloads and converts the stereo recording to a mono emitter. [WyndSound.py](../Tools/WyndSound.py) imports the looping sound. The latch, hinge and closing sounds are generated in [WyndFire.cpp](../Source/BlackthornProject/WyndFire.cpp).
 
 ## Landscape textures
 
@@ -126,3 +133,15 @@ To edit these assets in Blender, run the [forest download script](../Tools/Downl
 The script restores 48 source files to `Saved/Dev/ForestSources`. It skips existing files and verifies each new file against Poly Haven's MD5 checksum. It leaves Unreal assets unchanged.
 
 Each model folder contains a `.gltf` scene, a `.bin` mesh buffer and a `textures` folder. Keep those together when importing the scene into Blender. The fir shader converts OpenGL normals. Ferns and rocks use the supplied DirectX versions. The five standalone materials in the top-level folder use 2K color, DirectX normal and ARM maps.
+
+## Greywater character studies
+
+[Figures.blend](design/characters/Figures.blend) contains two marble angel poses and two Watchman poses. The fourth collection, the doorway pose, sits to the right of the main camera. Select its root in the Outliner and frame the selection to find it. The Watchman uses a packed copy of [the concept sheet](design/characters/Watchman.png) for facial colour. The poses are static studies with separate mesh and curve parts.
+
+Run Blender 5.3 from the project root to regenerate the scene and five PNGs. This replaces the generated studies, so save hand edits under a different name first.
+
+~~~powershell
+& "$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup --python-exit-code 1 -P Tools/Figures/Characters.py
+~~~
+
+The anatomy in Tools/Figures comes from MakeHuman's [HM08 base](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) and [macro targets](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/targets/macrodetails) caucasian-female-young, caucasian-male-young and caucasian-male-old. All four files carry the September 2020 [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). Original notices are retained. The generator blends shapes, extracts parts, poses them and modifies facial geometry. The clothing, hair, wings and fittings are generated locally.

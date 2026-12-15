@@ -1,4 +1,4 @@
-"""St Orra's. The west door faces +X. The structure and fittings share its ground origin."""
+"""St Orra's faces +X. Only the swinging leaves use a hinge-local origin."""
 from contextlib import contextmanager
 from math import atan2, cos, pi, sin, sqrt
 from random import Random
@@ -470,28 +470,29 @@ def linenfold(m,side):
         m.tablet(.382,y,.17,.089,.057,4.658,OAK,.016)
 
 
-def entry(m):
-    """An oak door in a succession of receding archivolts."""
-    rng=Random(731)
-    outline=[(2.91,-.13)]+[(w,4.91+rise) for w,rise in
-                          (pointed(2.91,4.72,i/18) for i in range(19))]
-    relief(m,outline+[(-y,z) for y,z in outline[-2::-1]],(-.45,.211),BASE)
-    # The central leaf division is deep enough to stay visible at street level.
-    m.tablet(.206,0,-.051,.15,5.82,5.05,"33_42_34_28")
-    for s in (-1,1):
+def portal_leaf(m,s):
+    """As seen from the court L is +Y. Hinges sit .13 m out and 1.35 m up."""
+    rng=Random(731+s)
+    with place(m,-.13,-2.69*s):
+        # Stop short of the sill, meeting stile and lintel throughout the swing.
+        m.tablet(.242,s*1.365,.021,.062,2.71,4.877,"33_42_34_28",.009)
         for i in range(11):
-            y=s*(.033+(i+.5)*.251)
-            m.tablet(.269,y,0,.167,.244,4.94,
+            y=s*(.033+(i+.5)*.244)
+            m.tablet(.288,y,.024,.129,.238,4.864,
                      rng.choice((OAK,"33_79_57_39","33_74_55_43")),rng.uniform(.009,.018))
-        for y in (.142,2.627):
-            m.tablet(.381,y*s,.026,.102,.182,4.91,OAK,.018)
-        linenfold(m.fittings,s)
-        for z in (.303,1.402,3.533,4.709):
+        for y in (.142,2.622):
+            m.tablet(.381,y*s,.026,.102,.182,4.851,OAK,.018)
+        linenfold(m,s)
+        for z in (.303,1.402,3.533,4.625):
+            # Fold the straps around the hanging edge to the forged pintle.
             m.tablet(.423,1.415*s,z-.064,.078,2.668,.128,IRON,.014)
+            m.tablet(.279,2.718*s,z-.06,.337,.059,.12,IRON,.009)
+            m.turn(.13,2.69*s,z-.121,[(0,.047),(.024,.066),(.21,.066),(.239,.046)],IRON,10)
+            m.tablet(.17,s*1.424,z-.053,.104,2.52,.106,IRON,.012)
             for i in range(10):
                 y=(.177+i*.269)*s
-                m.fittings.loft([[(x,y+r*cos(a),z+r*sin(a)) for a in circle(8)] for x,r in
-                                 ((.443,.046),(.472,.047),(.499,.026))],IRON)
+                m.loft([[(x,y+r*cos(a),z+r*sin(a)) for a in circle(8)] for x,r in
+                        ((.443,.046),(.472,.047),(.499,.026))],IRON)
             for t in (-1,1):
                 m.tube([(.434,s*(.611+.14*sin(a)),z+t*(.115-.119*cos(a)))
                         for a in (0.,.51,1.11,1.7,2.34,3.,3.72,4.43,5.32)],.026,IRON,6)
@@ -499,7 +500,20 @@ def entry(m):
         m.tube([(.401,.454*s,2.067),(.489,.454*s,2.077),(.551,.454*s,2.066)],
                [.078,.052,.066],IRON,8,axis=(0,0,1))
         m.rosette(.491,.454*s,1.887,.185,0,COPPER,.135,23)
+
+
+def entry(m):
+    """Stone tympanum and receding archivolts above the clear opening."""
+    rng=Random(731)
+    outline=[(w,4.91+rise) for w,rise in (pointed(2.91,4.72,i/18) for i in range(19))]
+    relief(m,outline+[(-y,z) for y,z in outline[-2::-1]],(-.45,.211),BASE)
     m.tablet(.513,0,4.914,.79,5.83,.23,TRIM,.04)
+    m.tablet(-.305,0,4.921,.921,6.96,1.912,BASE,.036)
+    for s in (-1,1):
+        m.tablet(-.203,s*3.101,-.164,.754,.666,5.164,BASE,.026)
+        for z in (.303,1.402,3.533,4.625):
+            m.tablet(.113,2.834*s,z-.191,.094,.341,.064,IRON,.008)
+            m.turn(.13,2.69*s,z-.202,[(0,.055),(.025,.074),(.078,.074)],IRON,10)
     with place(m,.215,0,6.883):
         rose(m,1.26,9,"23_88_32_26")
     for i in range(5):
@@ -508,15 +522,17 @@ def entry(m):
         hood(m,x,d,4.875+.427*i,4.964,.198,GREY if i%2 else BASE,19)
         hood(m,x+.177,d+.071,4.97+.426*i,4.964,.074,TRIM,19)
         for s in (-1,1):
-            y=s*d
-            m.turn(x,y,-.071,[(0,.411),(.427,.404),(.515,.32),(.631,.334),
-                               (.831,.206),(.915,.172),(4.491,.169),(4.55,.241),
-                               (4.65,.243),(4.889,.336),(5.037,.332)],GREY,14,.081)
+            # The innermost shaft is slimmer to clear the strap ends.
+            y=s*(d if i else 3.043)
+            profile=[(0,.411),(.427,.404),(.515,.32),(.631,.334),
+                     (.831,.206),(.915,.172),(4.491,.169),(4.55,.241),
+                     (4.65,.243),(4.889,.336),(5.037,.332)]
+            m.turn(x,y,-.071,[(h,r if i else .69*r) for h,r in profile],GREY,14,.081)
             for h in (.721,2.867,4.733):
                 m.turn(x,y,h,[(0,.218),(.061,.254),(.105,.231)],TRIM,10)
             for a in (-1.1,-.55,0.,.55,1.1):
                 # Curled waterleaf capitals face the light at the jamb.
-                m.fittings.tube([(x+r*cos(a),y+r*sin(a),z) for r,z in
+                m.fittings.tube([(x+r*cos(a),y+r*sin(a)*(1. if i else .64),z) for r,z in
                                 ((.165,4.534),(.232,4.663),(.336,4.728),(.36,4.813),(.311,4.848))],
                                [.062,.047,.078,.073,.031],STONE,7,axis=(0,0,1))
     # Each voussoir spans two successive radii so mortar lines follow the arch.
@@ -535,7 +551,7 @@ def entry(m):
         for i in range(5):
             r=.317+.26*i
             m.tablet(r*.5-.239,s*(3.114+i*.378),-1.39,r+.368,.405,6.221,WALL,.029)
-        m.tablet(.847,s*3.994,4.728,1.922,2.549,.298,TRIM,.065)
+        m.tablet(.847,s*4.026,4.728,1.922,2.485,.298,TRIM,.065)
     hood(m,1.435,5.199,7.664,4.962,.172,GREY,21)
     # A thin outer string of carved petals breaks the flash of the upper roll.
     for s in (-1,1):
@@ -580,13 +596,85 @@ def sconce(m):
                           (.392,.034),(.451,.068),(.576,.013)],COPPER,8)
 
 
+def vestibule(m):
+    """The west tower is hollow up to the first nave wall, 8 m behind the door."""
+    ash="32_61_61_59"
+    dark="32_29_29_28"
+    # The flags meet the rear edge of the stair landing. One wide, worn sill
+    # extends beneath both doors, just proud of the interior paving.
+    m.tablet(-.217,0,-.216,.554,5.594,.219,TREAD,.019)
+    m.tablet(-3.84,0,-.359,7.91,6.85,.321,dark)
+    for i in range(9):
+        x=-.914-i*.84
+        for j in range(6):
+            m.tablet(x,1.116*(j-2.5),-.192,.834,1.109,.174,
+                     "32_67_66_61" if (i+j)%3 else ash,.013)
+    m.tablet(-7.77,0,-.205,.312,6.984,6.941,"33_12_13_15",.026)
+    m.tablet(-4.1,0,6.281,7.96,6.89,.51,dark)
+    for s in (-1,1):
+        m.tablet(-4.02,s*3.372,-.112,7.988,.221,6.68,ash)
+        m.tablet(-4.12,s*3.246,-.098,7.663,.242,.518,BASE,.049)
+        m.tablet(-4.12,s*3.228,2.841,7.672,.231,.163,ash,.037)
+    for x in (-3.135,-6.324):
+        hood(m,x,3.18,3.334,2.974,.163,ash,16)
+        hood(m,x+.122,3.135,3.268,2.974,.079,BASE,16)
+        for s in (-1,1):
+            m.turn(x,s*3.137,-.099,[(0,.34),(.469,.32),(.513,.236),(.617,.258),
+                   (.729,.177),(2.809,.181),(2.853,.226),(2.94,.256),(3.083,.317)],ash,12)
+    # A pierced oak screen leaves the centre aisle in near-black silhouette.
+    oak="33_37_29_22"
+    hood(m,-5.804,1.433,2.175,2.049,.129,oak,14,-.07)
+    hood(m,-5.743,1.355,2.094,2.049,.062,IRON,14,-.07)
+    m.tablet(-5.859,0,5.476,.269,6.438,.147,oak)
+    m.rosette(-5.842,0,4.911,.593,0,oak,.148,30)
+    m.rosette(-5.762,0,4.911,.497,6,COPPER,.087,48)
+    for s in (-1,1):
+        m.tablet(-5.898,s*2.368,-.124,.212,1.789,1.108,oak)
+        for z in (.927,3.548):
+            m.tablet(-5.859,s*2.313,z,.278,1.967,.153,oak)
+        # Carry each mullion down to the curved head of the doorway or rail.
+        radius=(1.433**2+2.175**2)/(2*1.433)
+        for j in range(8):
+            y=.5835+j*.367
+            z=2.049+sqrt(radius**2-(y+radius-1.433)**2) if y<1.433 else 3.627
+            m.tablet(-5.842,s*y,z,.123,.074,5.527-z,oak,.009)
+            if j<7:
+                with place(m,-5.818,s*(y+.1835)):
+                    hood(m,0,.1835,.357,5.129,.037,oak,7)
+        for j in range(5):
+            m.tablet(-5.786,s*(1.637+j*.346),.061,.097,.277,.812,oak,.029)
+        for j in range(4):
+            y=s*(1.71+j*.423)
+            with place(m,-5.838,y):
+                hood(m,0,.201,.423,3.179,.046,oak,7,.966)
+                m.rosette(.041,0,3.104,.147,3,COPPER,.139,16)
+        # Keep the middle of the passage clear behind the oak screen.
+        for x,y,z in ((-3.579,1.786,1.569),(-6.817,1.214,1.276)):
+            m.turn(x,y*s,-.079,[(0,.249),(.187,.201),(.233,.111),(.316,.149),
+                   (.454,.061),(z-.162,.062),(z-.096,.144),(z,.083)],IRON,9)
+            m.tablet(x,s*y,z-.108,.191,.663,.082,COPPER)
+            for j in (-1,0,1):
+                w=s*(y+j*.238)
+                h=z+(.389 if not j else .191+j*s*.074)
+                m.turn(x,w,z-.067,[(0,.051),(.068,.104),(.099,.092)],COPPER,8)
+                m.turn(x,w,z,[(0,.048),(h-z,.041)],"32_196_156_102",8)
+                m.turn(x,w,h,[(0,.017),(.057,.041),(.103,.031),(.184,.005)],
+                       "23_255_184_87",7)
+
+
 def west(m):
-    m.tablet(-5.224,0,-8.,10.448,18.22,41.3,WALL,.14)
-    for z in (1.125,15.945,30.86,33.):
+    # Split the old solid ashlar mass and the string course at the opening.
+    m.tablet(-5.224,0,7.943,10.448,18.22,25.357,WALL,.063)
+    m.tablet(-5.224,0,-8.,10.448,18.22,9.28,WALL,.049)
+    for s in (-1,1):
+        m.tablet(-5.224,s*6.235,1.236,10.448,5.75,6.768,WALL,.033)
+        m.tablet(.114,s*6.092,1.125,.741,6.516,.354,TRIM,.093)
+    for z in (15.945,30.86,33.):
         m.tablet(.114,0,z,.741,18.7,.354,TRIM,.093)
     stair(m)
     with place(m,0,0,1.35):
         entry(m)
+        vestibule(m)
     with place(m,0,0,23.419):
         rose(m,6.62,16,"23_44_42_46")
         # Individual voussoirs separate the wheel from the ashlar wall.
@@ -815,4 +903,9 @@ def build():
         carve(model)
         pieces[name]=[model.finish(name)]
     pieces["ValeFaceOrra"]=[fittings.finish("ValeFaceOrra")]
+    for label,side in (("L",1),("R",-1)):
+        name="ValeOrraPortal"+label
+        leaf=Carving()
+        portal_leaf(leaf,side)
+        pieces[name]=[leaf.finish(name)]
     return pieces

@@ -35,7 +35,7 @@ All C++ files below live in [Source/BlackthornProject](../Source/BlackthornProje
 | `Waterfront.cpp`, `RiverWake.cpp` | Measure foot contact, update the water material and integrate the trajectory of each droplet |
 | `Staircase.cpp` | Place paving, discrete stone treads, parapets and continuous walking surfaces along graded routes |
 | `Citadel.cpp` | Both crossings, mill, castle, Crown Stair, cathedral, churchyard and their collision shapes |
-| `Orra.cpp`, `OrraCheck.cpp` | The west door, nave, stair and tomb at St Orra’s. One interior is built on entry and released on departure. |
+| `Orra.cpp`, `OrraDoor.cpp`, `OrraCheck.cpp` | St Orra’s west door, hinge sound, nave, stair and tomb. The game builds one interior on entry and releases it on departure. |
 | `Burgh.cpp` | Fixed High Wynd bays, inn, enclosed gallery and seeded plots on the waterfront, in side streets and among the crofts |
 | `WyndRooms.cpp`, `WyndCheck.cpp` | High Wynd thresholds, household layouts, light and collision, and the ten return trips |
 | `Landscape.cpp` | Tree cover, fern and grass placement, rocks, field walls and plot clearance |
@@ -65,17 +65,23 @@ For other clicks, the controller checks the map bounds, excludes the main buildi
 
 ### High Wynd homes
 
-Walk up to a street door and face it. Press **E** when its name appears. Turn back to the inside latch to return to the same spot on the steps. The chart remains available and the minimap resumes on departure. Each of the ten named doorways opens into a single furnished room. The separate cellar under the retaining wall stays shut.
+Walk up to a street door and face it. Press **E** when its name appears. Turn back to the inside latch to return to the same spot on the steps. The chart remains available and the minimap resumes on departure. Four of the ten houses have stairs on the right as you enter. Look upstairs in the Moon Inn, the cooper’s house, the weaver’s house and the net loft. The separate cellar under the retaining wall stays shut.
 
-| ![An abandoned board game beside the fire](views/greywater/moon-inn.jpg) | ![A pallet and a box bed share the floor beside the loom](views/greywater/weavers-house.jpg) |
+| ![An abandoned board game beside the fire](views/greywater/moon-inn.jpg) | ![A loom beside the stair](views/greywater/weavers-house.jpg) |
 | :---: | :---: |
 | Moon Inn at night | Weaver’s house at sunrise |
-| ![Cold light falls across the mending basket](views/greywater/widows-house.jpg) | ![Blue wool on the loom and a curtain at the bed](views/greywater/tailors-house.jpg) |
-| Widow’s house under cloud | Tailor’s house at sunrise |
+| ![Pallet below a rowan charm](views/greywater/widows-house.jpg) | ![A stretched hide and a wash tub beside the bed](views/greywater/tailors-house.jpg) |
+| Widow’s house at sunrise | Tailor’s house at sunrise |
+| ![Bedrolls near the horn light](views/greywater/inn-garret.jpg) | ![Spinning wheel, basket and a pallet](views/greywater/spinners-house.jpg) |
+| Moon Inn upstairs | Spinner’s house |
 
 `Burgh.cpp` registers a home at the same scaled jamb used to build its approach. Keep the active room above that jamb at 730 m, beyond the chart trace. Its local +X points inside. The entrance plane is X = 0 and the chimney wall is usually X = 6.6. Match the three door and casement positions in `ValeRooms.py` to `FWyndDoor::Jamb` and the window light in `WyndRooms.cpp`. The capsule walks on a continuous floor. The lights, furniture and simple collision boxes belong to the occupied room and are released together. House walking speed is capped at 2.65 m/s.
 
-Rebuild `M_Bothy` with the material command below. Run the Blender exporter with `-- --vale ValeRooms ValeHearth ValeHousehold ValeTrades`, then filter the importer to the corresponding [31 meshes](assets.md#high-wynd-homes). The window, cooking fire and candle each cast shadows. The horn panes and reflected light change with **N**.
+The plans range from 4.98 × 5.34 m to 8.15 × 6.60 m. The garret has a continuous landing at 3.16 m. The ramp beneath 16 timber treads runs from X = 1.05 m to X = 5.05 m along Y = 2.475 m. Keep the lower approach clear of solid furniture. In `WyndDoor.cpp` the camera meets the oak before changing landings, follows the hinge opening and steps over the sill. The room and street remain separate. `WyndFire.cpp` animates the fire and sparks, moves the light with the flames and places a looping mono emitter at the coals.
+
+Run `python Tools/WyndSources.py` to restore the [CC0 assets](assets.md#high-wynd-homes). Rebuild `M_Bothy,M_WyndFlame,M_ValePail,M_ValeHamper,M_ValeSeaChest,M_ValeOnion` with the material command below. Run the same Python commandlet with `Tools/WyndSound.py` for the sound. Use `-- --vale ValeRooms ValeHearth ValeHousehold ValeTrades ValeGarret ValeRemnants ValeGoods` for Blender and filter the importer to the corresponding 46 meshes. The horn panes and reflected light change with **N**.
+
+Run `.\Play.cmd threshold` and then run Blender in background mode with `--python Tools/WyndReel.py` to encode the [Moon Inn walk](views/WyndWalk.mp4). This review uses the offline audio mixer. It records entry, a walk to the fire and a separate shot climbing the stair. Look for `WYND_AUDIO PASS` and `WYND_FILM PASS`. The homes check also records all four ascents and descents as `WYND_CHECK PASS up` and `WYND_CHECK PASS down`.
 
 ### The drifting boundary
 
@@ -212,6 +218,8 @@ Run each command from the repository root. [Play.cmd](../Play.cmd) gives each ch
 ```
 
 **St Orra’s** opens from the west steps. Face the doors and press **E**. At the compass in the nave, turn right for the tomb. The same key opens the return doors. The church check climbs the porch, uses each door, walks the 90 steps both ways and times a full turn in each room. Look for `ORRA_CHECK PASS`, both `ORRA_STAIR PASS` lines and the `ORRA_PAN` timings. The second run replaces the first set of captures.
+
+The map pin stops short of the steps. Only the west door admits the player. Check `Porch`, `Latch`, `Opening` and `Open` against `WestDoor.wav` in the check's Saved folder. The leaves swing inwards 84° before the fade. Rebuild `ValeCathedral` for the vestibule, both portal leaves and the attached stonework.
 
 Rebuild the interior with `M_Orra` and the Blender modules `ValeSanctuary`, `ValeRites`, `ValeProcession` and `ValeSepulchre`. The stair treads and their shader use a 1/3 m run. Match the 15 m drop and both landings to `Orra::Stair` and the collision ramp in `Orra.cpp`.
 

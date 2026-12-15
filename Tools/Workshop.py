@@ -154,7 +154,7 @@ def charts(mesh):
                 for loop in f.loops:
                     p=loop.vert.co
                     loop[uv].uv=(p.y+.16*p.x,-p.z)
-            elif kinds[f.material_index]!=49:
+            elif kinds[f.material_index] not in (49,60):
                 project(f,uv)
     bm.to_mesh(mesh)
     bm.free()
@@ -205,7 +205,7 @@ def export(name,objects,finish="Inn"):
                 if name=="WyndLantern" and code==37:
                     slot="Glass"
                 if inn:
-                    slot="Line" if code==50 else finish
+                    slot="Line" if code==50 else name if code==60 else finish
                 elif light:
                     slot="Supper"
                     r,g,b=code,r,255
@@ -235,7 +235,7 @@ def export(name,objects,finish="Inn"):
 if "--vale" in sys.argv:
     from importlib import import_module
     church=["ValeSanctuary","ValeRites","ValeSepulchre","ValeProcession"]
-    wynd=["ValeRooms","ValeHearth","ValeHousehold","ValeTrades"]
+    wynd=["ValeRooms","ValeHearth","ValeHousehold","ValeTrades","ValeGarret","ValeRemnants","ValeGoods"]
     selection=sys.argv[sys.argv.index("--vale")+1:]
     for module in selection or ["ValeKeep","ValeCathedral","ValeHouses","ValeStreet","ValeBridges","ValeCrags","ValeYard","ValeIron","ValeTrade","ValeBanks",
                                 "ValeLanding","ValeWynd","ValeUnderwood",*church,*wynd]:

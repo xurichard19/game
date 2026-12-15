@@ -142,7 +142,7 @@ void ASurveyHUD::DrawHUD()
     if (!PC || !PC->GetPawn() || !Canvas) return;
     const bool Full=PC->IsMapOpen();
     const bool Indoors=PC->Room()!=EOrraRoom::Outside;
-    if(!Full && !PC->IsSettingsOpen())
+    if(!Full && !PC->IsSettingsOpen() && !PC->UsingDoor())
     if(const TCHAR* Door=PC->DoorPrompt())
     {
         const float Unit=FMath::Clamp(Canvas->SizeY/900.f,.8f,2.f);

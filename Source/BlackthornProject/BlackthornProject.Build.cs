@@ -8,6 +8,7 @@ public class BlackthornProject : ModuleRules
         PublicDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent"
         });
+        PrivateDependencyModuleNames.Add("AudioMixer");
         if (target.bBuildEditor)
             PrivateDependencyModuleNames.AddRange(new[] { "MeshDescription", "StaticMeshDescription", "AssetRegistry" });
     }

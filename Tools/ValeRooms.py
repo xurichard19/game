@@ -1,12 +1,13 @@
-"""High Wynd single-room tenements, in metres.
+"""High Wynd ground floors and door fittings, in metres.
 
-The street wall looks into +X and the back wall meets X=6.6. Side walls
+The street wall looks into +X. The unscaled shell is 6.6 m deep. Side walls
 and the rear share an origin halfway along the wall and face local -X.
 The door and horn light use the same offsets as WyndRooms.cpp.
 """
 from math import cos, sin, pi, tau
 from random import Random
 
+import InnDoor
 from Keep import Carving, circle
 from ValeStreet import dressed, bond, whinstone
 from ValeTrade import OAK, TAR, SCALE, IRON, CORD, WILLOW
@@ -89,33 +90,89 @@ def sidewall(m,rng,style):
                         for y,z in ((3.16,1.41),(2.23,2.93))],OAK[2])
 
 
-def latch(m,rng,y):
-    m.tablet(-.154,y,.007,.141,1.34,2.17,TAR)
-    for a,b in bond(rng,y-.652,y+.652,7,.10):
-        m.tablet(-.066,(a+b)/2,.032,.071,b-a-.005,rng.uniform(2.118,2.14),rng.choice(OAK),.007)
-    for s in (-1,1):
-        m.tablet(.003,y+.749*s,0,.266,.17,2.29,OAK[2])
-        m.tablet(.02,y+.759*s,0,.313,.248,.27,"32_123_122_113")
-    m.tablet(.005,y,2.159,.303,1.83,.207,OAK[0])
-    m.tablet(.059,y,-.056,.493,1.361,.106,"43_117_110_94")
-    for z in (.28,1.73):
-        m.tablet(.004,y,z,.074,1.28,.165,rng.choice(OAK),.009)
-        m.tablet(.045,y-.212,z+.049,.019,.94,.07,IRON,.006)
-        m.turn(.06,y-.661,z+.012,[(0,.025),(.141,.025)],SCALE)
+PINTLE = (.06,-.661)
+
+
+def leaf(m,rng,boards,battens):
+    # Draw in the closed door plane, then put the axis through the eyes
+    # of both straps. The moving leaf clears the sill and swings into +X.
+    m.tablet(-.086,-.005,.058,.071,1.282,2.091,TAR,.005)
+    for a,b,h,oak in boards:
+        mid=(a+b)/2
+        m.tablet(-.066,mid,.061,.071,b-a-.005,h-.048,oak,.007)
+        # A second skin of weathered split oak. Short end checks start
+        # at the wet foot, beneath the rows of hand-headed nails.
+        depth=rng.uniform(.132,.138)
+        foot=rng.uniform(.058,.067)
+        m.tablet(-depth+.022,mid,foot,.044,b-a-.004,2.15-foot,
+                 rng.choice(("33_115_87_63","33_106_82_63","33_99_77_60","33_111_89_69")),.006)
+        for i in range(rng.randint(1,3)):
+            v=rng.uniform(a+.025,b-.025)
+            length=rng.uniform(.065,.22)
+            m.tube([(.001-depth,v+rng.uniform(-.003,.003),foot+length*t)
+                    for t in (.057,.26,.48,.84,1.)],[.004,.003,.0025,.002,.0014],InnDoor.DEEP,5)
+        for z in (.653,1.516,1.969):
+            start=len(m.p)
+            InnDoor._stud(m,rng,depth,-mid+rng.uniform(-.009,.009),z+rng.uniform(-.005,.005))
+            m.p[start:]=[(-x,-y,t) for x,y,t in m.p[start:]]
+    for z,oak in zip((.28,1.73),battens):
+        m.tablet(.004,-.004,z,.074,1.274,.165,oak,.009)
+        m.tablet(.045,-.056,z+.049,.019,1.165,.07,IRON,.006)
+        # Roll a hollow eye around the fixed iron pin.
+        m.loft([[(PINTLE[0]+r*cos(a),PINTLE[1]+r*sin(a),z+t) for t,r in
+                 ((.012,.017),(.012,.023),(.021,.029),(.031,.025),(.133,.025),
+                  (.143,.029),(.153,.023),(.153,.017))] for a in circle(20)],SCALE,True)
         for j in range(7):
-            nail(m,.056,y-.568+j*.176,z+.081)
-    # Z-brace, black latch, keeper and thumb ring.
+            nail(m,.056,-.568+j*.176,z+.081)
+        # A narrow return around the board edge connects each tapered
+        # street strap to the same eye as the inside crossbar.
+        m.tablet(-.056,-.645,z+.046,.203,.017,.074,SCALE,.005)
+        edge=((-.653,.041),(-.477,.046),(-.062,.031),(.231,.019),(.282,.041),(.343,0.))
+        outline=edge+tuple((u,-v) for u,v in reversed(edge[:-1]))
+        m.loft([[(-x,y,z+.082+r*s) for y,r in outline]
+                for x,s in ((.124,.94),(.148,1.),(.154,.87))],SCALE)
+        start=len(m.p)
+        for v in (.564,.368,.172,-.024,-.181,-.282):
+            InnDoor._stud(m,rng,.154,v,z+.082+rng.uniform(-.003,.003),.016)
+        m.p[start:]=[(-x,-y,t) for x,y,t in m.p[start:]]
+    # Reuse the porch's forged ring, striking stud and drawbolt, facing
+    # the street. The bolt is drawn clear of the latch-side jamb.
+    start=len(m.p)
+    InnDoor._hardware(m,rng)
+    m.p[start:]=[(-.024-x,.18-y,z) for x,y,z in m.p[start:]]
+    # Z-brace, black latch and thumb ring on the room side.
     m.loft([[(-.033,v-.085,z),(.037,v-.085,z),(.037,v+.085,z),(-.033,v+.085,z)]
-            for v,z in ((y-.514,.442),(y+.514,1.73))],OAK[2])
+            for v,z in ((-.514,.442),(.514,1.73))],OAK[2])
     for a in (-.43,.35,.47):
-        m.tablet(-.009,y+a,1.015,.068,.058,.22,IRON,.006)
+        m.tablet(-.009,a,1.015,.068,.058,.22,IRON,.006)
         for z in (1.041,1.206):
-            nail(m,.026,y+a,z)
-    m.tablet(.048,y+.194,1.084,.044,1.181,.075,SCALE,.005)
-    for a in (.35,.47,.728):
-        m.tube([(.004,y+a,1.052),(.097,y+a,1.052),(.097,y+a,1.184),(.004,y+a,1.184)],.011,IRON,7,axis=(0,1,0))
-    m.tube([(.126,y+.35+.067*sin(t),1.004+.067*cos(t)) for t in circle(28)],.009,IRON,8,True)
-    m.tube([(.085,y+.35,1.07),(.151,y+.35,1.07)],.014,SCALE,8,axis=(0,1,0))
+            nail(m,.026,a,z)
+    m.tablet(.048,.072,1.084,.044,1.093,.075,SCALE,.005)
+    for a in (.35,.47):
+        m.tube([(.004,a,1.052),(.097,a,1.052),(.097,a,1.184),(.004,a,1.184)],.011,IRON,7,axis=(0,1,0))
+    m.tube([(.126,.35+.067*sin(t),1.004+.067*cos(t)) for t in circle(28)],.009,IRON,8,True)
+    m.tube([(.085,.35,1.07),(.151,.35,1.07)],.014,SCALE,8,axis=(0,1,0))
+    m.p[:]=[(x-PINTLE[0],y-PINTLE[1],z) for x,y,z in m.p]
+
+
+def latch(m,y,boards,battens):
+    for s,oak in zip((-1,1),battens):
+        m.tablet(.003,y+.776*s,0,.266,.152,2.29,oak)
+        m.tablet(.02,y+.783*s,0,.313,.17,.27,"32_123_122_113")
+        # The stops are outside the swept leaf. They seal the reveals
+        # from the sill up to the underside of the lintel.
+        m.tablet(-.213,y+.67*s,.008,.071,.123,2.208,OAK[2],.009)
+    m.tablet(.005,y,2.159,.303,1.83,.207,OAK[0])
+    for a,b,h,oak in boards:
+        m.tablet(-.213,y+(a+b)/2,h-.015,.071,b-a+.001,.157,oak,.006)
+    m.tablet(.059,y,-.056,.493,1.361,.106,"43_117_110_94")
+    m.tablet(-.218,y,-.031,.083,1.364,.116,"43_117_110_94",.009)
+    for z in (.28,1.73):
+        m.turn(.06,y-.661,z-.021,[(0,.024),(.009,.031),(.026,.027),(.031,.013),
+                                  (.178,.013),(.19,.023),(.201,.015)],IRON,16)
+        m.tablet(.061,y-.74,z-.018,.048,.163,.027,SCALE,.005)
+    m.tube([(.101,y+.741,1.052),(.17,y+.741,1.052),(.17,y+.741,1.184),
+            (.101,y+.741,1.184)],.011,IRON,7,axis=(0,1,0))
     # A rowan cross tied above the door with a piece of red thread.
     for s in (-1,1):
         m.tube([(.182,y+s*.146,2.342),(.186,y,2.451),(.173,y-s*.15,2.573)],.014,OAK[4],7)
@@ -155,7 +212,7 @@ def casement(m,rng,y):
            .009,CLAY[2],8)
 
 
-def front(m,rng,door,window):
+def front(m,rng,door,window,boards,battens):
     # Make real reveals. No coincident backing faces behind the pane.
     gaps=sorted(((door-.662,door+.662,0,2.24),(window-.611,window+.611,.975,2.354)))
     def panel(a,b,z,t):
@@ -168,7 +225,7 @@ def front(m,rng,door,window):
         panel(a,b,t,3.21)
         edge=b
     panel(edge,3.39,-.11,3.21)
-    latch(m,rng,door)
+    latch(m,door,boards,battens)
     casement(m,rng,window)
     for s in (-1,1):
         m.tablet(.042,s*3.198,0,.203,.172,3.05,TAR)
@@ -318,9 +375,9 @@ def ward(m,rng):
 def build():
     rng=Random(7849)
     models={}
-    def model(name,draw,*args):
+    def model(name,draw,*args,stream=rng):
         m=Carving()
-        draw(m,rng,*args)
+        draw(m,stream,*args)
         key="Vale"+name
         models[key]=[m.finish(key)]
     model("RoomFlags",flags,False)
@@ -328,9 +385,15 @@ def build():
     model("RoomJoists",ceiling)
     for i,wall in enumerate(("RoomStone","RoomLime","RoomBoards")):
         model(wall,sidewall,i)
-    model("RoomLeft",front,-1.36,1.39)
-    model("RoomRight",front,1.36,-1.39)
-    model("RoomMid",front,0.,-1.94)
+    # Retain the original board and batten draws for each casing so
+    # separating the shared leaf leaves the rest of the house unchanged.
+    for name,y,window in (("RoomLeft",-1.36,1.39),("RoomRight",1.36,-1.39),("RoomMid",0.,-1.94)):
+        boards=[(a,b,rng.uniform(2.118,2.14),rng.choice(OAK))
+                for a,b in bond(rng,-.649,.638,7,.10)]
+        battens=[rng.choice(OAK) for _ in range(2)]
+        model(name,front,y,window,boards,battens)
+        if name=="RoomLeft":
+            model("RoomLeaf",leaf,boards,battens,stream=Random(9557))
     model("RoomPantry",pantry)
     model("RoomScreen",divider)
     model("RoomRug",matting)

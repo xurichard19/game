@@ -1,6 +1,6 @@
 """St Orra's nave in metres. The west sill is (0, 0, 0), east is +X.
 
-One quadripartite vault spans the nave per eight metre bay. The arcade and
+One barrel spans each 10 m bay except at the crossing (40–60 m). The arcade and
 aisle share the bay origin and occupy +Y. Turn a second copy through 180°
 at the far end of each bay. The pier has its own ground origin. The three
 end and door pieces use the west sill as their common reference.
@@ -12,29 +12,30 @@ from Keep import Carving, circle, pointed
 from ValeCathedral import place, relief, hood
 
 
-JOINT = "54_57_56_59"
-RECESS = "54_42_43_49"
-BASALT = "54_78_81_84"
-SHAFT = "54_84_88_92"
-STONE = "54_109_111_112"
-TRIM = "54_131_129_123"
-PEARL = "54_153_147_132"
-QUARRY = (STONE, "54_103_104_103", "54_118_114_105", "54_96_101_104",
-          "54_105_101_96", "54_126_124_120")
-GILT = "25_189_136_61"
-BRONZE = "38_109_84_51"
+JOINT = "54_114_100_82"
+RECESS = "54_80_73_65"
+BASALT = "58_129_109_89"
+SHAFT = "58_161_147_129"
+VEIN = "58_192_175_152"
+STONE = "54_202_192_173"
+TRIM = "54_218_207_184"
+PEARL = "54_237_227_201"
+QUARRY = (STONE, "54_193_183_161", "54_218_204_182", "54_184_172_158",
+          "54_211_198_181", "54_202_191_165")
+GILT = "59_186_139_68"
+BRONZE = "59_114_88_57"
 IRON = "34_55_52_51"
 LEAD = "34_37_38_46"
 OAK = ("33_90_57_35", "33_98_63_40", "33_78_49_31", "33_86_58_39")
-AZURE = "57_37_103_202"
-COBALT = "57_35_62_159"
-INK = "57_22_35_92"
-SKY = "57_112_185_230"
-WINE = "57_125_25_46"
-RUBY = "57_191_44_53"
-HONEY = "57_243_166_57"
-IVORY = "57_240_221_164"
-TEAL = "57_37_147_157"
+AZURE = "57_54_87_129"
+COBALT = "57_48_66_103"
+INK = "57_31_41_67"
+SKY = "57_116_142_161"
+WINE = "57_99_47_39"
+RUBY = "57_140_69_46"
+HONEY = "57_182_141_77"
+IVORY = "57_199_185_148"
+TEAL = "57_51_107_108"
 
 
 def ashlar(m, face, centre, width, bottom, top, seed):
@@ -77,33 +78,46 @@ def leaf(m, x, y, z, a, h, width, mat):
 
 
 def pier(m):
-    # A broad octagonal foot splits into a cluster of dark detached shafts.
-    # The long shafts on the nave side continue into the upper vault ribs.
-    m.turn(0, 0, -.06, [(0, 1.01), (.25, 1.01), (.31, .96), (.34, .91),
-                         (.42, .91), (.51, .82)], BASALT, 8)
-    m.turn(0, 0, .431, [(0, .82), (.056, .925), (.113, .942), (.186, .91),
-                         (.215, .805), (.268, .783), (.32, .856), (.382, .84),
-                         (.423, .733)], TRIM, 16, .07)
-    m.turn(0, 0, .67, [(0, .59), (.21, .585), (6.89, .562), (7.14, .78)], JOINT, 16)
-    for i, a in enumerate(circle(12)):
-        major = i % 3 == 0
-        d = .593 if major else .554
-        x, y = d*cos(a), d*sin(a)
-        r = .196 if major else .133
-        m.turn(x, y, .715, [(0, r*1.31), (.16, r*1.29), (.23, r*1.51),
-                             (.294, r*1.38), (.32, r*1.08), (.414, r)], STONE, 10)
-        m.turn(x, y, 1.11, [(0, r), (6.22, .97*r)], SHAFT if major else STONE, 12)
-        for level in (1.14, 3.75, 6.86, 7.206):
-            m.turn(x, y, level, [(0, r), (.034, r*1.133), (.097, r*1.13), (.127, r)], TRIM, 10)
-        m.turn(x, y, 7.30, [(0, r), (.245, r*1.22), (.43, r*1.61), (.49, r*1.58)], STONE, 10)
-        for j in (-1, 0, 1):
-            b = a+j*.79
-            leaf(m, x+r*.84*cos(b), y+r*.84*sin(b), 7.36,
-                 b, .395 if not j else .321, .099 if major else .077, TRIM if j else PEARL)
-    m.turn(0, 0, 7.77, [(0, .96), (.077, .97), (.134, .892),
-                         (.198, .99), (.319, 1.03), (.391, .97)], TRIM, 12, .047)
-    for a in circle(24):
-        m.turn(.94*cos(a), .94*sin(a), 7.94, [(0, .028), (.067, .074), (.166, .029)], STONE, 4)
+    """A cruciform marble-faced pier behind the giant order of pilasters."""
+    m.tablet(0., 0., -.07, 2.86, 2.86, .486, PEARL, .079)
+    m.tablet(0., 0., .392, 2.738, 2.77, .347, VEIN, .064)
+    m.tablet(0., 0., .701, 2.834, 2.844, .186, TRIM, .043)
+    m.tablet(0., 0., .85, 2.422, 2.42, 8.762, STONE, .049)
+    for i in range(4):
+        with place(m, 0., 0., angle=i*pi/2):
+            m.tablet(1.206, 0., 1.177, .108, 1.779, 7.634, VEIN, .041)
+            m.tablet(1.271, 0., 1.425, .059, 1.448, 7.115, SHAFT)
+            for s in (-1, 1):
+                m.tablet(1.308, .68*s, 1.498, .05, .054, 6.98, GILT)
+                m.turn(1.186, .962*s, .827,
+                       [(0, .221), (.213, .229), (.289, .249), (.361, .18),
+                        (.409, .169), (7.87, .165), (7.912, .194),
+                        (8.05, .228), (8.153, .247)], TRIM, 12)
+            for h in (1.489, 8.452):
+                m.tablet(1.307, 0., h, .05, 1.384, .063, GILT)
+    for z, r, h, mat in ((8.96, 1.382, .243, TRIM), (9.19, 1.342, .262, VEIN),
+                         (9.433, 1.492, .182, PEARL), (9.596, 1.53, .127, TRIM)):
+        m.tablet(0., 0., z, 2*r, 2*r, h, mat, .043)
+
+
+def pilaster(m, x, y):
+    """Half of a paired fluted order, from the marble plinth to the entablature."""
+    m.tablet(x-.147, y, .033, .732, 1.206, 22.724, VEIN, .051)
+    for h, w, d, t, mat in ((0., 1.348, .861, .331, TRIM), (.314, 1.213, .751, 1.431, VEIN),
+                             (1.711, 1.306, .843, .194, PEARL), (1.889, 1.05, .73, .207, TRIM),
+                             (2.061, 1.145, .796, .167, TRIM), (2.209, 1., .673, 19.19, STONE),
+                             (21.33, 1.055, .773, .153, TRIM), (21.47, 1.102, .738, .935, VEIN),
+                             (22.387, 1.26, .877, .287, PEARL)):
+        m.tablet(x, y, h, d, w, t, mat, .04)
+    for i in range(-3, 4):
+        m.turn(x+.349, y+i*.133, 2.295,
+               [(0., .033), (.134, .049), (18.791, .049), (18.969, .026)], TRIM, 8)
+    for s in (-1, 1):
+        m.rosette(x+.493, y+s*.454, 22.249, .192, 0, TRIM, .37, 16)
+        m.rosette(x+.549, y+s*.454, 22.249, .095, 0, GILT, .335, 12)
+    for j in range(-3, 4):
+        leaf(m, x+.319, y+j*.172, 21.507, j*.219,
+             .75 if j%2 else .563, .126, PEARL if j%2 else TRIM)
 
 
 def archivolt(m, x, spring, radius, rise, w, count, seed=71):
@@ -191,8 +205,8 @@ def lancet(m, y, sill, r, vertical, rise, variant):
     rows = panels*3
     step = vertical/rows
     rng = Random(variant*71+round(sill*100))
-    glass = (COBALT, AZURE, "57_36_94_124", "57_18_68_138", TEAL, COBALT,
-             "57_29_50_129", INK, "57_40_106_160", "57_29_93_102")
+    glass = ("57_171_176_169", "57_169_162_147", "57_166_173_176", "57_159_169_174",
+             "57_179_179_158", "57_155_163_164", "57_144_156_164", "57_172_179_171")
 
     def piece(outline, colour):
         start, n = len(m.p), len(outline)
@@ -210,8 +224,8 @@ def lancet(m, y, sill, r, vertical, rise, variant):
                    (u, z+step-.026), (u*.068, z+.5*step)], rng.choice(glass))
             if k:
                 piece([(1.973*u, z-.431*step), (1.104*u, z), (1.973*u, z+.431*step)],
-                      WINE if (k+variant)%5 == 2 else rng.choice(glass))
-            jewel = (HONEY, TEAL, WINE, SKY, COBALT, RUBY, IVORY, AZURE)
+                      HONEY if (k+variant)%8 == 2 else rng.choice(glass))
+            jewel = (HONEY, SKY, IVORY, SKY, HONEY, SKY, IVORY, AZURE)
             piece([(u*2.27, z+.011), (u*2.47, z+.5*step),
                    (u*2.27, z+step-.011), (u*2.075, z+.5*step)], jewel[(k+variant)%8])
         if k:
@@ -219,11 +233,11 @@ def lancet(m, y, sill, r, vertical, rise, variant):
             piece([(-d*.934, z), (0, z-w), (d*.934, z), (0, z+w)], rng.choice(glass))
         if k%3 == 0:
             m.tube([(.16, y+u, z) for u in (-r, r)], .026, LEAD, 4)
-            glass_flower(m, y, z+1.5*step, min(.652*r, 1.162*step), k//3+variant*3)
+            glass_flower(m, y, z+1.5*step, min(.365*r, .726*step), k//3+variant*3)
     for s in (-1, 1):
         piece([(s*u*r, spring+h*rise) for u, h in
                ((.038, .018), (.73, .018), (.61, .39), (.035, .83))],
-              (AZURE, TEAL, INK, COBALT)[(variant+s)%4])
+              rng.choice(glass))
     glass_flower(m, y, spring+rise*.307, r*.461, variant+4)
 
 
@@ -254,151 +268,262 @@ def lights(m, sill, spring, rise, r, n, variant=0):
     for y, h, radius in ((0., .74, .141), (-.51, .42, .089), (.51, .42, .089)):
         v, z = y*r, spring+rise*h
         a = radius*rise
-        relief(m, [(v+a*cos(t), z+a*sin(t)) for t in circle(24)], (.122, .151),
-               (TEAL if variant%2 else WINE) if y else SKY)
+        relief(m, [(v+a*cos(t), z+a*sin(t)) for t in circle(24)], (.122, .151), HONEY if y else IVORY)
         roundel(m, .226, v, z, a, STONE, 4)
     m.tablet(.16, 0., sill-.18, .87, 2*r+.71, .204, TRIM, .045)
     m.tablet(.12, 0., sill-.312, .69, 2*r+.48, .139, STONE, .033)
 
 
+def cornice(m, z, width, face):
+    for h, d, t, mat in ((0.,.236,.249,TRIM),(.216,.429,.218,PEARL),
+                         (.396,.254,.632,VEIN),(.452,.276,.054,GILT),
+                         (.932,.276,.043,GILT),(1.006,.421,.159,TRIM),
+                         (1.129,.602,.233,STONE),(1.339,.774,.212,PEARL),
+                         (1.522,.659,.158,TRIM)):
+        m.tablet(face+d*.5-.081, 0., z+h, d+.18, width, t, mat, .036)
+    n = round(width/.379)
+    for i in range(n):
+        m.tablet(face+.397, width*((i+.5)/n-.5), z+1.004,
+                 .389, .197, .278, TRIM, .03)
+
+
 def arcade(m):
-    with place(m, 4., 7., angle=-pi/2):
-        # Solid spandrels above a true opening, with rolls on both faces.
-        for side in (-1, 1):
-            for i in range(18):
+    with place(m, 5., 9.5, angle=-pi/2):
+        for s in (-1, 1):
+            for i in range(16):
                 rings = []
-                for t in (i/18, (i+1)/18):
-                    y, h = pointed(3.44, 5.36, t)
-                    rings.append([(d, side*y, v) for d, v in
-                                  ((-.413, 8.06+h), (.413, 8.06+h), (.413, 14.54), (-.413, 14.54))])
+                for t in (i/16, (i+1)/16):
+                    y, h = pointed(3.692, 3.692, t)
+                    rings.append([(d, s*y, v) for d, v in
+                                  ((-.822, 9.7+h), (.822, 9.7+h),
+                                   (.822, 14.61), (-.822, 14.61))])
                 m.loft(rings, STONE)
-            m.tablet(0., side*3.715, 8., .85, .57, 6.54, STONE)
-            with place(m, 0., 0., angle=0. if side==1 else pi):
-                archivolt(m, .474, 8.07, 3.313, 5.22, .56, 18)
-                hood(m, .361, 3.245, 5.14, 8.07, .117, SHAFT, 22)
-                hood(m, .219, 3.19, 5.085, 8.07, .069, PEARL, 22)
-        hood(m, 0., 3.23, 5.117, 8.07, .19, STONE, 22)
-        # The triforium sits in shadow behind a projecting sill. Jointed
-        # colonnettes and a continuous gallery rail catch the light below.
-        m.tablet(-.179, 0., 14.48, .75, 8., 17.88, STONE)
-        m.tablet(.239, 0., 14.52, .169, 7.1, 3.46, RECESS)
-        for z in (14.30, 17.895):
-            m.tablet(.454, 0., z, .64, 8., .205, TRIM, .042)
-            m.tablet(.39, 0., z-.237, .531, 8., .24, SHAFT)
-            m.tube([(.672, y, z-.085) for y in (-4., 4.)], .088, STONE)
-        for i in range(6):
-            y = (i-2.5)*1.079
-            with place(m, .47, y):
-                hood(m, .035, .533, .935, 16.49, .096, TRIM, 8)
-                for s in (-1, 1):
-                    with place(m, 0., s*.237):
-                        hood(m, -.041, .221, .412, 16.375, .048, STONE, 7, 14.44)
-                m.rosette(.019, 0., 16.962, .163, 3, TRIM, .18, 21)
-            m.tablet(.494, y, 14.57, .19, .987, .46, BASALT)
-            for a in (-.227, .227):
-                m.rosette(.608, y+a, 14.8, .187, 4, TRIM, .176, 16)
-        for i in range(7):
-            m.turn(.536, (i-3)*1.079, 14.47, [(0, .161), (.112, .161), (.201, .089),
-                                            (1.792, .089), (1.93, .15), (2.02, .158)], STONE, 8)
-        m.tablet(.56, 0., 15., .34, 6.69, .1, TRIM)
-        with place(m, .196, 0.):
-            lights(m, 18.59, 23.77, 3.69, 2.85, 4, 3)
-        # A shaft bundle on the nave side carries each rib to the pier.
-        for y in (-3.81, 3.81):
-            m.turn(.666, y, 8., [(0, .192), (12.63, .192), (12.81, .251),
-                                (13.21, .327), (13.42, .321)], SHAFT, 10)
-            m.turn(.754, y*.928, 8., [(0, .113), (12.841, .113), (13.28, .19)], TRIM, 8)
-            for h in (14.44, 17.86, 20.56, 21.22):
-                m.turn(.666, y, h, [(0, .232), (.066, .268), (.159, .243)], STONE, 8)
-            roundel(m, .486, y*.67, 12.79, .632, TRIM)
+            m.tablet(0., s*4.334, 9.68, 1.82, 1.333, 4.95, STONE)
+            with place(m, 0., 0., angle=0. if s==1 else pi):
+                archivolt(m, .845, 9.709, 3.515, 3.515, .672, 16)
+                hood(m, .689, 3.431, 3.431, 9.71, .143, TRIM, 19)
+                hood(m, .432, 3.372, 3.372, 9.71, .077, GILT, 19)
+        hood(m, 0., 3.428, 3.428, 9.71, .238, VEIN, 20)
+        m.tablet(-.189, 0., 14.523, 1.015, 10., 20.55, STONE)
+        m.tablet(.302, 0., 14.341, .836, 10., 2.072, VEIN)
+        for h, d in ((14.169, .78), (14.414, .638), (16.129, .589)):
+            m.tablet(.669, 0., h, d, 10., .251, TRIM, .027)
+        for i in range(-2, 3):
+            with place(m, .81, i*1.322):
+                hood(m, 0., .564, .622, 15.272, .085, TRIM, 10, 14.726)
+                roundel(m, -.025, 0., 15.325, .312, TRIM, 4)
+        with place(m, .329, 0.):
+            lights(m, 16.79, 20.037, 2.425, 3.146, 4, 3)
+        for s in (-1, 1):
+            pilaster(m, 1.182, 4.291*s)
+        cornice(m, 22.631, 10., .881)
+        m.tablet(.624, 0., 24.167, 1.278, 10., .389, VEIN)
 
 
-def vault(m, b, spring, rise, main):
-    """Eight curved masonry webs meet at the diagonal ribs of a single bay.
-
-    Each half-web rises from a corner. Its cross section spans from the
-    diagonal to the wall rib, so the four crowns make a continuous ridge.
-    """
-    r = .235 if main else .163
-    count = 16 if main else 12
-    a = 4.
-    top = spring+rise
-
+def side_vault(m):
+    """Four groins spring from the responds to meet the nave arcade."""
     def profile(t):
-        d, h = pointed(1., 1.36, t)
-        return d, spring+rise*h/1.36
+        d, h = pointed(1., 1., t)
+        return d, 9.7+4.75*h
 
     for sx in (-1, 1):
         for sy in (-1, 1):
             def point(t, u, v):
                 d, z = profile(t)
-                return (4.+sx*a*(1.-u*(1.-d)), sy*b*(1.-v*(1.-d)), z)
+                return (5.+sx*5.*(1.-u*(1.-d)), sy*4.75*(1.-v*(1.-d)), z)
 
             for u, v in ((1., 0.), (0., 1.)):
                 rings = []
-                for i in range(count+1):
-                    t = max(.0007, i/count)
+                for i in range(15):
+                    t = max(.001, i/14)
                     outer = point(t, u, v)
                     inner = point(t, 1., 1.)
                     rings.append([(x, y, z+dz) for (x, y, z), dz in
                                   ((outer, 0.), (inner, 0.), (inner, .39), (outer, .39))])
                 m.loft(rings, QUARRY[(2*sy+sx+int(u)) % len(QUARRY)])
-            # Roll and fillet on each diagonal. A secondary pair of ribs
-            # fans out to meet the bosses along the ridge of the high vault.
             for u, v in ((1., 1.), (0., 1.), (1., 0.)):
                 if u == 0. and sx > 0:
-                    continue  # the adjacent bay has the shared transverse rib
-                axis = (a*sx*u, b*sy*v, 0.)
-                across = (-axis[1], axis[0], 0.)
-                path = [point(i/count, u, v) for i in range(count+1)]
-                m.tube(path, r*1.28, STONE, 8, axis=across)
-                m.tube([(x, y, z-r*1.07) for x, y, z in path],
-                       r*.61, TRIM, 7, axis=across)
-            if main:
-                for u, v in ((1., .54), (.46, 1.)):
-                    path = [point(i/count, u, v) for i in range(count+1)]
-                    m.tube(path, r*.49, TRIM, 6, axis=(-b*sy*v, a*sx*u, 0.))
-    m.tube([(x, 0., top) for x in (0., 8.)], r*.86, STONE, 8, axis=(0, 1, 0))
-    m.tube([(4., y, top) for y in (-b, b)], r*.86, STONE, 8)
-
-    def boss(x, y, size):
-        m.turn(x, y, top-.62*size, [(0, .178*size), (.145*size, .319*size),
-                                    (.339*size, .433*size), (.77*size, .421*size)], BASALT, 12)
-        m.turn(x, y, top-.661*size, [(0, .093*size), (.076*size, .164*size),
-                                    (.152*size, .112*size)], GILT, 8)
-        for t in circle(8):
-            m.turn(x+.34*size*cos(t), y+.34*size*sin(t), top-.591*size,
-                   [(0., .057*size), (.21*size, .151*size), (.47*size, .094*size)], TRIM, 6)
-
-    boss(4., 0., 1.04 if main else .74)
-    if main:
-        for s in (-1, 1):
-            boss(4.+s*2.16, 0., .592)
-            boss(4., s*b*.46, .583)
-        m.tube([(4.+a*2.16, d*b*.46, top-.12) for a,d in
-                ((1,0),(0,1),(-1,0),(0,-1))], .114, TRIM, 6, True, (0,0,1))
+                    continue
+                across = (-4.75*sy*v, 5.*sx*u, 0.)
+                path = [point(i/14, u, v) for i in range(15)]
+                m.tube(path, .211, STONE, 8, axis=across)
+                m.tube([(x, y, z-.208) for x, y, z in path], .087, TRIM, 7, axis=across)
+    m.turn(5., 0., 13.929, [(0., .178), (.089, .244), (.264, .381), (.583, .559)], GILT, 16, .25)
 
 
-def nave(m):
-    vault(m, 7., 21.15, 10.44, True)
+def dado(m, centre, width):
+    ashlar(m, .052, centre, width, .04, 4.137, 2471)
+    n = max(1, round(width/2.))
+    for i in range(n):
+        y = centre+width*((i+.5)/n-.5)
+        m.tablet(.143, y, .621, .101, width/n-.124, 3.082, VEIN, .031)
+        m.tablet(.204, y, .743, .062, width/n-.33, 2.841, SHAFT)
+    for z, depth in ((.03, .524), (.27, .476), (3.83, .49)):
+        m.tablet(.156, centre, z, depth, width, .214, STONE, .04)
 
 
 def aisle(m):
-    with place(m, 4., 15., angle=-pi/2):
-        m.tablet(-.185, 0., -.17, .385, 8., 14.25, BASALT)
-        ashlar(m, .052, 0., 8., .04, 4.13, 2471)
-        lights(m, 4.23, 8.21, 3.77, 2.92, 3)
-        for z, depth in ((.03, .524), (.27, .476), (3.83, .49)):
-            m.tablet(.156, 0., z, depth, 8., .214, STONE, .04)
+    with place(m, 5., 19., angle=-pi/2):
+        m.tablet(-.185, 0., -.17, .385, 10., 15.27, STONE)
+        dado(m, 0., 10.)
+        lights(m, 4.39, 9.28, 3.815, 3.63, 4)
         for s in (-1, 1):
-            y = s*3.714
-            m.tablet(.28, y, 0., .829, .57, 8.074, STONE)
-            m.turn(.58, y, 0., [(0, .31), (.4, .31), (.54, .287), (.719, .16),
-                                 (7.391, .16), (7.812, .301), (8.069, .31)], TRIM, 10)
-            for h in (.38, .67, 3.79, 7.39, 7.889):
-                m.turn(.58, y, h, [(0., .206), (.066, .256), (.133, .235)], BASALT, 8)
-    with place(m, 0., 11.):
-        vault(m, 4., 8.065, 5.6, False)
+            y = s*4.583
+            m.tablet(.28, y, 0., .829, .818, 9.704, VEIN)
+            m.turn(.58, y, 0., [(0, .387), (.436, .383), (.568, .399), (.739, .228),
+                                 (8.941, .228), (9.23, .366), (9.72, .381)], TRIM, 12)
+            for h in (.38, .67, 3.79, 8.921, 9.487):
+                m.turn(.58, y, h, [(0., .284), (.066, .318), (.185, .312)], VEIN, 12)
+    with place(m, 0., 14.25):
+        side_vault(m)
+
+
+def coffer(m, project, size, ornament):
+    """Deep recessed panels. Project each nested edge onto its own vault."""
+    for start, end, mat in ((0., .098, PEARL), (.092, .169, GILT),
+                            (.155, .264, TRIM), (.247, .313, VEIN)):
+        rings = []
+        for u, v in ((-1,-1), (1,-1), (1,1), (-1,1)):
+            rings.append([project(u*(1.-d), v*(1.-d), h*size)
+                          for d,h in ((start,-.07), (start,.105-start*.22),
+                                      (end,.075-end*.324), (end,-.078))])
+        m.loft(rings, mat, True)
+    if ornament:
+        petals = 8 if ornament == 2 else 6
+        rings = []
+        for depth, radius, fold in ((-.049,.236,.11), (.046,.374,.5),
+                                    (.123,.311,.54), (.174,.087,.06)):
+            rings.append([project(radius*cos(t)*(1.-fold*(i%2)),
+                                  radius*sin(t)*(1.-fold*(i%2)), depth*size)
+                          for i,t in enumerate(circle(petals*2))])
+        m.loft(rings, GILT)
+
+
+def nave(m):
+    def shell(x, t, drop):
+        return (x, (9.5-drop)*cos(t), 24.5+(9.5-drop)*sin(t))
+
+    def band(x, width, top, bottom, mat):
+        rings = []
+        for i in range(55):
+            rings.append([shell(x+du*width, i*pi/54, v)
+                          for du,v in ((-.5,top),(.5,top),(.5,bottom),
+                                       (.414,bottom+.048),(-.414,bottom+.048),(-.5,bottom))])
+        m.loft(rings, mat)
+    band(5., 10., -.576, -.136, STONE)
+    for x in (0., 10.):
+        # Half arches on both ends preserve the junction with the crossing.
+        s = 1 if not x else -1
+        band(x+.184*s, .368, -.247, .489, TRIM)
+        band(x+.231*s, .093, .454, .572, GILT)
+        band(x+.414*s, .147, -.201, .281, PEARL)
+    for i in range(3):
+        centre = 2.+i*3.
+        for j in range(9):
+            angle = (j+.5)*pi/9
+
+            def tile(u, v, d):
+                return shell(centre+1.513*u, angle+pi/18*v, d+.019)
+
+            coffer(m, tile, 2.882, 2 if i==1 else 1)
+
+
+def dome(m):
+    """Spherical pendentives rise from a 20 by 19 metre crossing to a drum."""
+    from math import acos, atan2
+
+    diagonal = sqrt(10.**2+9.5**2)
+    bottom = 24.5+sqrt(diagonal**2-9.15**2)
+
+    def polar(t, r, z):
+        return (10.+r*cos(t), r*sin(t), z)
+
+    def mould(profile, mat, count=80):
+        m.loft([[polar(t, r, z) for r,z in profile] for t in circle(count)], mat, True)
+
+    def belt(r, z, h, mat):
+        mould([(r+.77,z), (r+.066,z), (r,z+h*.289),
+               (r,z+h*.791), (r+.046,z+h), (r+.77,z+h)], mat)
+
+    for sx in (-1,1):
+        for sy in (-1,1):
+            corner = atan2(9.5, 10.)
+            for lo, hi in ((0., corner), (corner, pi/2)):
+                for i in range(10):
+                    rings = []
+                    for j in range(13):
+                        edge = []
+                        for k in (i, i+1):
+                            a = lo+(hi-lo)*k/10
+                            t = atan2(sy*sin(a), sx*cos(a))
+                            limit = min(10./max(.001,cos(a)),9.5/max(.001,sin(a)))
+                            start = acos(min(limit/diagonal, 1.))
+                            phi = start+(acos(9.15/diagonal)-start)*j/12
+                            edge.append(polar(t, diagonal*cos(phi), 24.5+diagonal*sin(phi)))
+                        rings.append(edge+[(x,y,z+.373) for x,y,z in reversed(edge)])
+                    m.loft(rings, STONE)
+            # Incised vault ribs sweep from each spring to the base of the drum.
+            for offset in (0., -.064, .064):
+                t = atan2(sy*9.5, sx*10.)+offset
+                limit = min(10./abs(cos(t)), 9.5/abs(sin(t)))
+                a = acos(min(limit/diagonal, 1.))
+                path = [polar(t, diagonal*cos(p), 24.5+diagonal*sin(p))
+                        for p in (a+(acos(9.15/diagonal)-a)*j/15 for j in range(16))]
+                m.tube(path, .107 if offset else .217, GILT if offset else TRIM,
+                       8, axis=(-sin(t),cos(t),0.))
+
+    for s in (-1,1):
+        with place(m, 10.+s*10., 0., 24.5):
+            hood(m, -s*.171, 9.41, 9.41, 0., .318, TRIM, 28)
+            hood(m, -s*.48, 9.41, 9.41, 0., .072, GILT, 28)
+        with place(m, 10., s*9.5, 24.5, angle=pi/2):
+            hood(m, -s*.32, 9.893, 9.893, 0., .336, TRIM, 28)
+    belt(8.703, bottom-.481, .426, TRIM)
+    belt(8.628, bottom-.204, .117, GILT)
+    belt(8.552, bottom-.141, .384, PEARL)
+
+    # A solid spandrel separates the spring of the cap from the glazed drum.
+    # The panes sit between radial masonry piers rather than in front of a wall.
+    for i,t in enumerate(circle(16)):
+        x, y, z = polar(t, 8.806, bottom+.012)
+        with place(m, x, y, z, t+pi):
+            m.tablet(-.278, 1.671, -.115, 1.11, 1.216, 3.997, STONE, .077)
+            m.tablet(-.522, 0., 2.792, .943, 3.647, 1.326, STONE)
+            m.tablet(-.475, 0., 1.977, .854, 2.681, 1.148, STONE)
+            for s in (-1,1):
+                m.turn(.193, s*1.352, .127, [(0,.273),(.22,.252),(.316,.168),
+                                              (3.152,.168),(3.38,.297),(3.67,.318)], TRIM, 10)
+            relief(m, [(1.111,.114)]+[(1.111*cos(p),2.07+1.111*sin(p))
+                   for p in (pi*j/14 for j in range(15))]+[(-1.111,.114)],
+                   (-.411,.053), "57_223_214_187" if i%2 else "57_195_210_214")
+            hood(m, .244, 1.107, 1.107, 2.07, .138, TRIM, 14, .128)
+            for u in (-.721, -.357, 0., .357, .721):
+                m.tube([(.111,u,v) for v in (.11, 2.07+sqrt(1.216-u*u))], .028, LEAD, 4)
+            for h in (.721,1.378,2.037,2.662):
+                m.tube([(.111,u,h) for u in (-1.089,1.089)], .027, LEAD, 4)
+    belt(8.369, 38.267, .352, TRIM)
+    belt(8.286, 38.378, .093, GILT)
+
+    def cap(t, p, drop):
+        return polar(t, (8.529-drop)*cos(p),38.495+(8.625-drop)*sin(p))
+
+    angle = 1.396
+    m.loft([[cap(t, p, d) for d in (-.012,-.51) for p in
+             ([(angle*j/24) for j in range(25)] if d==-.012 else
+              [(angle*j/24) for j in range(24,-1,-1)])] for t in circle(80)], STONE, True)
+    for i,t in enumerate(circle(16)):
+        m.tube([cap(t+pi/16, angle*j/24, .059) for j in range(25)], .168,
+               PEARL, 8, axis=(-sin(t+pi/16),cos(t+pi/16),0.))
+        for j in range(5):
+            def cell(u, v, d):
+                return cap(t+.959*u*pi/16, angle*(j+.5+.499*v)/5, d)
+            coffer(m, cell, 2.11-.193*j, 1 if j<4 else 0)
+    belt(1.283, 46.681, .531, TRIM)
+    belt(1.199, 46.709, .191, GILT)
+    m.turn(10., 0., 47.137, [(0.,1.467),(.511,1.07)], "57_246_224_167", 32)
+    for t in circle(16):
+        m.tube([polar(t,r,47.12) for r in (.167,1.251)], .036, GILT, 5, axis=(0,0,1))
+    m.turn(10., 0., 46.938, [(0.,.154),(.217,.287)], GILT, 12)
 
 
 def wheel(m):
@@ -563,27 +688,20 @@ def portal(m, r, height, timber, crypt=False):
 
 
 def crypt(m):
-    with place(m, 44., 15., angle=-pi/2):
+    with place(m, 55., 19., angle=-pi/2):
         portal(m, 1.12, 3.65, .502, True)
 
 
 def end_wall(m):
-    # Thick end walls close off the apsidal chapels at the side of the nave.
-    m.tablet(.071, 0., -.148, .591, 30., 33., BASALT)
+    m.tablet(.071, 0., -.148, .591, 38., 35.297, STONE)
     for s in (-1, 1):
-        with place(m, .38, s*11.):
-            ashlar(m, 0., 0., 8., 0., 3.279, 2813)
-            lights(m, 3.336, 8.1, 3.631, 2.791, 3, 2)
-        # Responds collect the terminal vault ribs against the end wall.
-        for j in (-1, 0, 1):
-            y = s*(6.97+j*.267)
-            m.turn(.576, y, 7.997, [(0., .191), (12.68, .185), (12.91, .28),
-                                   (13.116, .292), (13.397, .27)], STONE, 10)
-    hood(m, .577, 6.68, 10.127, 21.18, .215, STONE, 28)
-    hood(m, .681, 6.44, 9.856, 21.18, .102, TRIM, 28)
-    for y in (-11., 11.):
-        with place(m, .573, y, 8.065):
-            hood(m, 0., 3.944, 5.571, 0., .201, STONE, 20)
+        with place(m, .38, s*14.25):
+            dado(m, 0., 9.49)
+            lights(m, 4.39, 9.28, 3.815, 3.63, 4, 2)
+            hood(m, .4, 4.664, 4.664, 9.7, .25, TRIM, 20)
+        pilaster(m, 1.087, s*8.829)
+    hood(m, .618, 9.15, 9.15, 24.5, .371, TRIM, 32)
+    hood(m, .927, 8.994, 8.994, 24.5, .106, GILT, 32)
 
 
 def blind(m, y, base, span, stem, rise):
@@ -599,37 +717,36 @@ def blind(m, y, base, span, stem, rise):
 
 
 def east(m):
-    with place(m, 64., 0., angle=pi):
+    with place(m, 80., 0., angle=pi):
         end_wall(m)
-        ashlar(m, .378, 0., 13.93, 0., 5.527, 598)
+        ashlar(m, .378, 0., 17.5, 0., 5.527, 598)
         for i in range(-2, 3):
-            blind(m, i*2.51, 5.68, 2.39, 4.425, 1.953)
-        for z, extent in ((.182,.659), (5.323,.849), (12.174,.902), (12.426,.687)):
-            m.tablet(.41, 0., z, extent, 14.1, .229, TRIM)
-        with place(m, .464, 0., 19.7):
+            blind(m, i*3.123, 5.68, 2.885, 3.91, 1.934)
+        cornice(m, 11.381, 17.524, .353)
+        with place(m, .464, 0., 20.7, scale=1.092):
             wheel(m)
-        roundel(m, .477, 0., 28.121, 1.136, STONE, 6)
+        roundel(m, .477, 0., 30.111, 1.216, GILT, 6)
 
 
 def narthex(m):
     end_wall(m)
     for s in (-1, 1):
-        ashlar(m, .374, s*4.65, 4.473, 0., 5.634, 637)
-        blind(m, s*4.659, 1.624, 2.335, 3.652, 1.882)
+        ashlar(m, .374, s*5.411, 6.026, 0., 5.634, 637)
+        blind(m, s*5.28, 1.624, 3.693, 3.652, 1.882)
     for z in (7.431, 7.814, 18.15):
-        m.tablet(.452, 0., z, .869, 13.91, .253, TRIM)
+        m.tablet(.452, 0., z, .869, 17.51, .253, TRIM)
     portal(m, 1.77, 5.95, .466)
     for i in (-1, 0, 1):
-        with place(m, .374, i*4.075):
-            lights(m, 8.61, 13.915, 2.87, 1.616, 2, 4+i)
+        with place(m, .374, i*5.156):
+            lights(m, 8.61, 13.915, 2.87, 2.106, 2, 4+i)
     with place(m, .374, 0.):
-        lights(m, 18.71, 23.363, 5.673, 4.69, 6, 1)
+        lights(m, 18.71, 24.357, 6.019, 5.97, 6, 1)
 
 
 def build():
     models = {}
     for suffix, sculpt in (("Pier", pier), ("Arcade", arcade), ("Aisle", aisle),
-                           ("Vault", nave), ("East", east), ("Narthex", narthex),
+                           ("Vault", nave), ("Dome", dome), ("East", east), ("Narthex", narthex),
                            ("CryptDoor", crypt)):
         m = Carving()
         sculpt(m)

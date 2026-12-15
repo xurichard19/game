@@ -1,4 +1,7 @@
 #include "Explorer.h"
+#include "Audio.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "GroundsMode.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
@@ -11,32 +14,38 @@ void ARoamController::InspectChurch()
 {
     static const bool Walk=FParse::Param(FCommandLine::Get(),TEXT("OrraWalk"));
     static const bool Night=FParse::Param(FCommandLine::Get(),TEXT("AuditNight"));
-    struct FStop { const TCHAR* Name; double X,Y,Pitch,Yaw; };
+    enum Visit { Still, Porch, Enter, Pan, Down, Up, Return, Leave };
+    struct FStop { const TCHAR* Name; double X,Y,Pitch,Yaw; Visit Action=Still; };
     static const FStop Stops[]={
-        {TEXT("Porch"),123.,136.68,14.,90.},
-        {TEXT("Nave"),2.55,0.,10.,0.},
-        {TEXT("Procession"),15.8,-2.27,9.,4.},
-        {TEXT("Arcade"),18.3,10.15,13.,-34.},
-        {TEXT("Vault"),26.8,.11,54.,0.},
-        {TEXT("Crossing"),38.,1.6,14.,-5.},
-        {TEXT("Choir"),46.,-3.35,10.,20.},
-        {TEXT("Rose"),49.8,0.,49.,0.},
-        {TEXT("WestDoor"),23.,0.,12.,180.},
-        {TEXT("Threshold"),44.,9.31,5.,90.},
-        {TEXT("CryptDoor"),44.,12.1,5.,90.},
-        {TEXT("Descent"),-34.2,0.,-27.,0.},
+        {TEXT("Porch"),123.,135.25,9.,90.,Porch},
+        {TEXT("Nave"),2.55,0.,10.,0.,Enter},
+        {TEXT("Procession"),18.35,-2.47,12.,4.,Pan},
+        {TEXT("Arcade"),23.7,13.25,15.,-33.},
+        {TEXT("Vault"),19.8,.11,57.,0.},
+        {TEXT("Crossing"),40.,1.6,16.,-4.},
+        {TEXT("Dome"),47.,-.6,82.,0.},
+        {TEXT("Choir"),56.,-3.5,13.,15.},
+        {TEXT("Rose"),70.,-1.34,62.,8.},
+        {TEXT("Altar"),64.9,-1.07,5.,14.},
+        {TEXT("WestDoor"),32.,0.,12.,180.},
+        {TEXT("Threshold"),55.,12.9,5.,90.},
+        {TEXT("CryptDoor"),55.,16.1,5.,90.},
+        {TEXT("Descent"),-34.2,0.,-27.,0.,Down},
         {TEXT("Steps"),-17.,-.78,-24.,3.},
+        {TEXT("Damp"),-17.9,-.3,-4.,-41.},
         {TEXT("Arrival"),-3.5,0.,5.,0.},
-        {TEXT("Tomb"),2.,0.,9.,0.},
+        {TEXT("Tomb"),2.,0.,9.,0.,Pan},
         {TEXT("Monument"),12.5,-3.6,13.,15.},
         {TEXT("Vigil"),25.,-3.5,-3.,74.},
         {TEXT("Recess"),17.8,9.2,7.,-46.},
+        {TEXT("Wall"),17.45,9.46,5.,62.},
+        {TEXT("Burials"),8.51,-9.84,2.,-19.},
         {TEXT("Return"),11.,0.,8.,180.},
-        {TEXT("Climb"),-2.8,0.,24.,180.},
+        {TEXT("Climb"),-2.8,0.,24.,180.,Up},
         {TEXT("Landing"),-34.,0.,6.,180.},
-        {TEXT("Aisle"),44.,12.3,9.,-90.},
+        {TEXT("Aisle"),55.,16.7,9.,-90.,Return},
         {TEXT("Exit"),2.52,0.,16.,180.},
-        {TEXT("Outside"),123.,136.6,-6.,-90.}
+        {TEXT("Outside"),123.,136.6,-6.,-90.,Leave}
     };
     static int Index=0,T=0;
     static bool Failed=false;
@@ -56,9 +65,15 @@ void ARoamController::InspectChurch()
         SetLighting(Night);
         Preferences.Rain=2;
         if(!FinishTravel(Orra::Pin()*Survey::WorldScale,{3.,90.,0.})) Fail(TEXT("map"));
+        const auto Samples=Orra::GateSound();
+        TArray<uint8> Wave;
+        SerializeWaveFile(Wave,reinterpret_cast<const uint8*>(Samples.GetData()),Samples.Num()*sizeof(int16),1,Orra::SampleRate);
+        if(!FFileHelper::SaveArrayToFile(Wave,*(FPaths::ProjectSavedDir()/TEXT("WestDoor.wav"))))
+            Fail(TEXT("hinge sound"));
     }
     if(Frame<15) return;
-    if(Index==0 && Walk && GetPawn()->GetActorLocation().Y<13650.)
+    if(Frame==15 && FacingWestDoor()) { Fail(TEXT("pin admits entry")); return; }
+    if(Index==0 && Walk && GetPawn()->GetActorLocation().Y<13521.)
     {
         if(Frame>240) { Fail(TEXT("approach")); return; }
         GetCharacter()->AddMovementInput(FVector::RightVector);
@@ -76,12 +91,12 @@ void ARoamController::InspectChurch()
     }
     const auto& Stop=Stops[Index];
     const FRotator View(Stop.Pitch,Stop.Yaw,0.);
-    const bool Pan=Walk && (Index==2 || Index==14);
-    const bool Flight=Walk && (Index==11 || Index==19);
+    const bool Turning=Walk && Stop.Action==Pan;
+    const bool Flight=Walk && (Stop.Action==Down || Stop.Action==Up);
     auto Local=[this](){return GetPawn()->GetActorLocation()/Survey::WorldScale-Orra::Origin(Room());};
     if(T==0)
     {
-        if(Index==1 || Index==11 || Index==21 || Index==23)
+        if(Stop.Action==Enter || Stop.Action==Down || Stop.Action==Return || Stop.Action==Leave)
         {
             // Exercise the same input, fade and teleport as manual play.
             static int DoorTime=0;
@@ -91,14 +106,25 @@ void ARoamController::InspectChurch()
                 Press(EKeys::E,true);
             }
             if(DoorTime==2) Press(EKeys::E,false);
-            if(++DoorTime<55) return;
+            if(Stop.Action==Enter)
+            {
+                if(DoorTime==47 || DoorTime==98 || DoorTime==177)
+                {
+                    if(Room()!=EOrraRoom::Outside || WestOpening<=0.f) { Fail(TEXT("hinges")); return; }
+                    const TCHAR* FrameName=DoorTime==47?TEXT("Latch.png"):DoorTime==98?TEXT("Opening.png"):TEXT("Open.png");
+                    FScreenshotRequest::RequestScreenshot(FrameName,false,false);
+                }
+                if(FParse::Param(FCommandLine::Get(),TEXT("OrraFilm")) && DoorTime%2==0)
+                    FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Swing%03d.png"),DoorTime/2),false,false);
+            }
+            if(++DoorTime<(Stop.Action==Enter?276:55)) return;
             DoorTime=0;
-            const EOrraRoom Expected=Index==23?EOrraRoom::Outside:
-                                     Index==11?EOrraRoom::Tomb:EOrraRoom::Nave;
+            const EOrraRoom Expected=Stop.Action==Leave?EOrraRoom::Outside:
+                                     Stop.Action==Down?EOrraRoom::Tomb:EOrraRoom::Nave;
             if(Room()!=Expected) { Fail(TEXT("door")); return; }
             SetControlRotation(View);
         }
-        else if(Index==0 && Walk) SetControlRotation(View);
+        else if(Stop.Action==Porch && Walk) SetControlRotation(View);
         else
         {
             double Z=Room()==EOrraRoom::Outside?Orra::Porch().Z:
@@ -110,25 +136,32 @@ void ARoamController::InspectChurch()
     if(T==34)
     {
         const FVector P=Local();
+        if(Stop.Action==Porch)
+        {
+            SetControlRotation(FRotator(0.,-90.,0.));
+            const bool Away=DoorPrompt()!=nullptr;
+            SetControlRotation(View);
+            if(Away || !FacingWestDoor()) { Fail(TEXT("west door approach")); return; }
+        }
         UE_LOG(LogTemp,Display,TEXT("ORRA_POSE %s %s"),Stop.Name,*P.ToString());
         if(FVector::Dist2D(P,{Stop.X,Stop.Y,0.})>.52 ||
            !GetCharacter()->GetCharacterMovement()->IsMovingOnGround())
         { Fail(TEXT("floor")); return; }
         FScreenshotRequest::RequestScreenshot(FString(Stop.Name)+TEXT(".png"),false,false);
     }
-    if(T>=40 && Walk && Index==1)
+    if(T>=40 && Walk && Stop.Action==Enter)
     {
         // Walk the full aisle and turn right at the compass. Door checks
         // alone would miss an obstruction between the pews and the crypt.
         const FVector P=Local();
-        if(T>850 || FMath::Abs(P.Z-.90)>.12) { Fail(TEXT("aisle")); return; }
-        if(P.X<43.95)
+        if(T>1040 || FMath::Abs(P.Z-.90)>.12) { Fail(TEXT("aisle")); return; }
+        if(P.X<54.95)
         {
             GetCharacter()->AddMovementInput(FVector::ForwardVector);
             ++T;
             return;
         }
-        if(P.Y<12.15)
+        if(P.Y<16.2)
         {
             if(GetControlRotation().Vector().Y<.9)
             {
@@ -144,7 +177,7 @@ void ARoamController::InspectChurch()
     }
     if(T>=40 && Flight)
     {
-        const double Dir=Index==11?1.:-1.;
+        const double Dir=Stop.Action==Down?1.:-1.;
         const auto P=Local();
         if(T>660 || FMath::Abs(P.Z-Orra::Stair(P.X)-.9)>.26)
         { Fail(TEXT("stairs")); return; }
@@ -156,7 +189,7 @@ void ARoamController::InspectChurch()
         }
         UE_LOG(LogTemp,Display,TEXT("ORRA_STAIR PASS dir=%.0f frames=%d"),Dir,T-40);
     }
-    if(T>=40 && Pan)
+    if(T>=40 && Turning)
     {
         const double Now=FPlatformTime::Seconds();
         if(T==40) Times.Reset();

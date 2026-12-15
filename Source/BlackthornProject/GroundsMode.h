@@ -22,10 +22,13 @@ public:
     void Footfall(FVector Foot,bool Right);
     void SetBoundaryMist(float Amount);
     void SetRoom(EOrraRoom Room);
+    void SwingWestDoor(float Seconds);
     EOrraRoom GetRoom() const { return Room; }
     const TArray<FWyndDoor>& WyndHomes() const { return WyndDoors; }
     const FWyndDoor* OccupiedHome() const { return HouseDoor; }
     bool OpenHouse(const FWyndDoor& Door);
+    void PrepareWynd(FVector Where);
+    class UStaticMeshComponent* WyndLeaf() const;
     Roam::ESky GetSky() const { return CurrentSky; }
     UMaterialInstanceDynamic* RainMaterial() const { return RainStreaks; }
     const TArray<Survey::FTownPlot>& TownPlots() const { return Plots; }
@@ -34,8 +37,13 @@ private:
     UPROPERTY() TObjectPtr<AActor> Interior;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> ChurchMaterial;
     void LightChurch();
+    void BuildWestDoor(AActor* Estate);
+    UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> WestDoor;
+    UPROPERTY() TObjectPtr<class UPointLightComponent> Vestibule;
     TArray<FWyndDoor> WyndDoors;
+    TSharedPtr<struct FStreamableHandle> WyndAssets;
     const FWyndDoor* HouseDoor=nullptr;
+    TWeakObjectPtr<class UStaticMeshComponent> HouseLeaf;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HouseMaterial;
     void LightWynd();
     TArray<Survey::FTownPlot> Plots;

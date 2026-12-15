@@ -8,6 +8,10 @@ enum class EOrraRoom : uint8 { Outside, Nave, Tomb, Wynd };
 
 namespace Orra
 {
+    inline constexpr float OpenSeconds=3.18f;
+    inline constexpr int SampleRate=24000;
+    TArray<int16> GateSound();
+    inline FVector West() { return FVector(123.,139.,82.); }
     inline FVector Origin(EOrraRoom Room)
     {
         if(Room==EOrraRoom::Outside) return FVector::ZeroVector;

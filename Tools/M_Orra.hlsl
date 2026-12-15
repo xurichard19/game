@@ -21,6 +21,13 @@ float2 ux=ddx(uv),uy=ddy(uv);
 float px=max(length(ddx(p)),length(ddy(p)));
 float ao=clamp(Finish.y,.04,1.);
 float3 normal=Parameters.TangentToWorld[2];
+// Follow gravity on walls. Project into XY across the horizontal ledges,
+// flagstones and treads so neither lichen nor moisture smears along them.
+float flat=smoothstep(.48,.87,abs(normal.z));
+float2 wallUV=lerp(float2(p.x+.87*p.y,p.z),p.xy,flat);
+float2 wallDx=ddx(wallUV),wallDy=ddy(wallUV);
+bool tomb=Origin.w>.5;
+float height=p.z-(tomb?clamp((-p.x-2.)*.5,0.,15.):0.);
 float2 q=p.xy+float2(.63,-.82)*p.z;
 float age=f.n(q*.69);
 float bloom=f.n(q*4.27+.26*age);
@@ -40,9 +47,10 @@ Glow=0.;
     float seed=f.n(uv*78.);
     float clear=.69+.32*stria+.37*bloom+.52*fine-.53*smoothstep(.83,.99,seed)*detail;
     float3 blue=lerp(float3(.38,.66,1.06),float3(1.09,.98,.91),Daylight);
-    float3 enamel=lerp(tint,dot(tint,float3(.24,.65,.11)).xxx,.065);
+    float3 enamel=lerp(tint,dot(tint,float3(.24,.65,.11)).xxx,.135);
     float wave=f.n(uv*float2(37.,23.)+.6*bloom);
-    Glow=(.004+enamel)*blue*clear*(.47+Daylight*1.13)*(.43+.57*ao)*(.51+.76*wave);
+    Glow=(.004+enamel)*blue*clear*(.31+Daylight*1.17)*(.43+.57*ao)*(.51+.76*wave);
+    Spec=.12;
     Rough=.24;
     slope=.055*(float2(stria,bloom)-.5);
     col*=.24;
@@ -68,13 +76,19 @@ Glow=0.;
     Occlusion*=.18+.82*arm.x;
     Rough=.18+.52*arm.y+.13*fine;
     slope.y+=grain*.077;
-} else if(id==25 || id==34 || id==38 || id==35) {
+} else if(id==25 || id==34 || id==38 || id==35 || id==59) {
     float oxide=smoothstep(.51,.92,bloom+.37*fine+.68*(1.-ao));
     col=lerp(tint*(.75+.44*age+.58*fine),float3(.048,.041,.034),oxide*.64);
     Metal=.81-.44*oxide;
     Rough=.26+.26*oxide+.063*fine;
     Spec=.45;
     slope=float2(fine,bloom-.5)*.078;
+    if(id==59) {
+        float patina=smoothstep(.64,.96,.56*bloom+.25*age+.75*(1.-ao)+.35*fine);
+        col=lerp(col,float3(.038,.078,.066),patina*.84);
+        Rough+=patina*.15;
+        Metal=lerp(.7,.18,patina);
+    }
 } else if(id==56 || id==36 || id==44) {
     float2 atlas=uv*1.38;
     float linen=Twill.SampleGrad(TwillSampler,atlas,ux*1.38,uy*1.38).r;
@@ -87,7 +101,8 @@ Glow=0.;
     slope=(float2(linen,bloom)-.5)*.17;
 } else {
     // Dressed stone, polished along the procession and pitted high in the vault.
-    bool floorStone=id==55 || id==43;
+    bool marble=id==58;
+    bool floorStone=id==55 || id==43 || (marble && p.z<.1);
     float2 st=uv*(floorStone?.53:.69);
     float2 a=ux*(floorStone?.53:.69),b=uy*(floorStone?.53:.69);
     float3 rock=RockColor.SampleGrad(RockColorSampler,st,a,b).rgb;
@@ -101,34 +116,78 @@ Glow=0.;
     col*=lerp(grain,body,.38)*(.83+.36*bloom+.43*fine)*(1.-.47*soot);
     Rough=floorStone?.48-.22*polish+.09*fine:.68+.14*bloom+.08*fine;
     slope=(relief*.69+striation*.49)*(1.-.7*polish);
-    if(Origin.w>.5) {
-        float damp=(1.-smoothstep(.17,1.4,p.z))*smoothstep(.26,.94,age+.24*bloom);
-        col*=1.-.4*damp;
-        Rough=lerp(Rough,.26,damp);
+    // Processional routes polish the marble. Hairline veins run beneath
+    // its surface, while dirty joints and the unworn edges stay matte.
+    if(marble) {
+        float2 veinUV=uv*float2(1.72,2.9)+float2(17.51,11.72)*tint.r;
+        float cloud=f.n(veinUV+.43*age+.29*striation);
+        float fissure=abs(cloud+.24*(bloom-.5)+.075*fine+.056*(body-.65)-.48);
+        float veins=(1.-smoothstep(.002,.041,fissure))*.13+(1.-smoothstep(.015,.14,fissure))*.076;
+        col=tint*(.58+.142*cloud+.16*age+.129*grain+.10*body+.14*fine-veins);
+        slope=(relief*.34+striation*.19)*(.94-.36*polish);
+        float walkers=1.-smoothstep(.95,3.85,abs(p.y)+.52*bloom);
+        Rough=floorStone?.42-.13*walkers+.09*(grain-.8)+.068*fine:.42+.165*bloom;
+    }
+    float base=1.-smoothstep(.08,1.21+.72*age,height);
+    float vertical=1.-abs(normal.z);
+    float tide=f.n(wallUV*float2(1.36,.48)+.26*bloom);
+    float drip=lerp(f.n(wallUV*float2(11.8,.57)+.08*age),bloom,flat);
+    float ledge=saturate(.5*(1.-ao)+.47*base+.5*vertical);
+    float dirt=smoothstep(.6,1.02,.36*age+.34*bloom+.27*drip+.17*fine+.35*ledge+.56*(1.-ao));
+    col*=lerp(1.,float3(.47,.392,.315),dirt);
+    Rough+=.13*dirt;
+    [branch] if(tomb) {
+        // Tide marks run along the foot of the wall, where the damp
+        // penetrates the mortar. Vertical seepage joins them from above.
+        float2 axis=wallUV*.284+float2(.082,.3);
+        float3 lichen=LichenColor.SampleGrad(RockColorSampler,axis,wallDx*.284,wallDy*.284).rgb;
+        float2 crust=LichenNormal.SampleGrad(RockNormalSampler,axis,wallDx*.284,wallDy*.284).rg*2.-1.;
+        float spot=f.n(q*17.9+.47*bloom);
+        float stain=.32*tide+.19*age+.17*bloom+.20*drip+.19*spot+.09*fine;
+        float damp=saturate(.31*base+.35*vertical+.43*(1.-ao)+.38*stain);
+        float deposit=stain+.31*damp+.12*base+.15*(1.-ao);
+        // Avoid staining the burial cloth and keep the centre of the
+        // path clear. Away from the monument, growth creeps up the piers.
+        float shrine=1.-smoothstep(2.,3.9,length((p.xy-float2(26,0))*float2(.78,1.)));
+        float edge=p.x<0.?smoothstep(1.28,2.36,abs(p.y)):smoothstep(4.4,9.8,abs(p.y));
+        float porous=lerp(.26+.63*edge,1.,smoothstep(.1,.62,vertical))*(1.-.82*shrine);
+        float mould=smoothstep(.636,.895,deposit)*porous;
+        float black=smoothstep(.79,1.,deposit);
+        float salt=(1.-smoothstep(.004,.043,abs(deposit-.699)))*porous*spot;
+        float3 colonies=clamp(lichen*float3(.43,.88,.26),.007,.18);
+        colonies=lerp(colonies,float3(.042,.067,.013)*(.31+1.45*spot),.51);
+        col=lerp(col,colonies*(1.-.68*black),mould*.91);
+        col+=float3(.07,.062,.042)*salt;
+        slope+=crust*(.38*mould+.28*salt);
+        slope.y+=mould*fine*.26;
+        float film=smoothstep(.35,.9,drip+.35*age)*damp;
+        Rough=lerp(Rough,.29,film*(1.-.58*mould));
+        col*=1.-.34*film;
+        Glow+=col*float3(.048,.066,.039)*porous*ao;
     }
 }
 Bump=normalize(float3(slope,1.));
 // A soft fall of light under the south clerestory. The lead shadows and
 // the fine colour breakup cross the carpet, flags, pillars and stalls.
-[branch] if(Origin.w<.5 && p.z<13. && id!=57 && id!=51) {
+[branch] if(!tomb && p.z<14. && id!=57 && id!=51) {
     float2 screen=float2(p.x-.28*p.y-.17*p.z,p.y+.68*p.z);
-    float x=frac((screen.x-4.)/16.)*16.-8.;
+    float x=frac((screen.x-5.)/20.)*20.-10.;
     float y=screen.y;
     float t=x-1.48*round(x/1.48);
     float border=max(abs(x)-2.16,abs(t)-.63);
     border=max(border,max(-y-9.,y-5.1+2.4*t*t+.16*x*x));
     float pool=1.-smoothstep(-.19,.19,border);
     float lead=length(frac(float2(t*.7+y*.28,t*.7-y*.28))-.5);
-    float3 jewel=lerp(float3(.14,.43,.93),float3(.68,.83,1.),smoothstep(.19,.35,lead));
-    jewel=lerp(jewel,float3(.82,.29,.17),smoothstep(.44,.61,lead)*.62);
+    float3 jewel=lerp(float3(.5,.55,.61),float3(1.,.91,.77),smoothstep(.19,.35,lead));
+    jewel=lerp(jewel,float3(.38,.29,.18),smoothstep(.44,.61,lead)*.62);
     float incidence=saturate(dot(normal,float3(-.15,-.65,.74)));
-    Glow+=col*jewel*pool*(.14+.84*incidence)*(.15+.61*Daylight)*ao;
+    Glow+=col*jewel*pool*(.14+.84*incidence)*(.028+.32*Daylight)*ao;
 }
 // Soft, cool return from the vaults. No exterior weather response.
-Glow+=col*float3(.019,.023,.027)*ao*(Origin.w>.5?.62:1.1+.23*Daylight);
+Glow+=col*float3(.022,.024,.026)*ao*(tomb?.82:1.07+.39*Daylight);
 // Worn leading edges take more of the bounce from the crypt. Use the
 // actual 1/3 metre tread pitch so the highlights are stable on the move.
-if(Origin.w>.5 && p.x<0.) {
+if(tomb && p.x<0.) {
     float lip=smoothstep(.74,.99,frac((p.x+32.)*3.));
     float wear=(1.-smoothstep(1.,2.3,abs(p.y)))*(.58+.42*bloom);
     float tread=(p.x>=-32. && p.x< -2. && id==55)?lip*wear:0.;

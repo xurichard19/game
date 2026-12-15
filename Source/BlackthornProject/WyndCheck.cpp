@@ -1,19 +1,79 @@
 #include "Explorer.h"
 #include "GroundsMode.h"
+#include "Components/StaticMeshComponent.h"
+#include "AudioMixerBlueprintLibrary.h"
+#include "Components/AudioComponent.h"
+#include "Misc/CommandLine.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UnrealClient.h"
 
-// Exercise the player's actual key path, including the black frame, both
-// landings, a short walk and the return trip in driving rain.
+// Match the offline mixer's 30 Hz clock. Record one frame per tick and
+// cut to the stair after the hearth.
+void ARoamController::FilmWynd(const FWyndDoor& Door,int Tick)
+{
+    constexpr int Start=33,Length=345;
+    const int Frame=Tick-Start;
+    static bool Passed;
+    if(!Tick)
+    {
+        bMinimap=false;
+        SetLighting(false);
+        Passed=FinishTravel((Door.Sill+Door.Out*1.92+FVector::UpVector*.99)*Survey::WorldScale,
+                            Door.View(-7.,0.));
+    }
+    if(Frame==0) UAudioMixerBlueprintLibrary::StartRecordingOutput(this,12.f);
+    if(Frame==16) Press(EKeys::E,true);
+    if(Frame==18) Press(EKeys::E,false);
+    if(Frame==75)
+    {
+        auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
+        auto* Leaf=Mode->WyndLeaf();
+        auto* Fire=Leaf?Leaf->GetOwner()->FindComponentByClass<UAudioComponent>():nullptr;
+        Passed &= Mode->OccupiedHome()==&Door && Fire && Fire->IsPlaying();
+        UE_LOG(LogTemp,Display,TEXT("WYND_AUDIO %s"),Fire && Fire->IsPlaying()?TEXT("PASS"):TEXT("FAIL"));
+        Press(EKeys::W,true);
+    }
+    if(Frame==112) Press(EKeys::W,false);
+    if(Frame>=75 && Frame<174)
+    {
+        const float T=FMath::SmoothStep(77.f,150.f,float(Frame));
+        SetControlRotation(Door.View(-9.-18.*T,Door.Jamb()*(-11.+6.*T)));
+    }
+    if(Frame==174)
+        Passed &= FinishTravel(Door.Inside(.66,2.475,.935)*Survey::WorldScale,Door.View(22.,0.));
+    if(Frame==184) Press(EKeys::W,true);
+    if(Frame==244) Press(EKeys::W,false);
+    if(Frame>=222)
+    {
+        const float Pan=FMath::SmoothStep(242.f,316.f,float(Frame));
+        SetControlRotation(Door.View(22.-36.*FMath::SmoothStep(222.f,285.f,float(Frame)),-131.*Pan));
+    }
+    if(Frame>=0 && Frame<Length)
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Threshold%03d.png"),Frame),false,false);
+    if(Frame==Length)
+        UAudioMixerBlueprintLibrary::StopRecordingOutput(this,EAudioRecordingExportType::WavFile,
+                                                         TEXT("Threshold"),TEXT(""));
+    if(Frame>=Length+65)
+    {
+        Passed &= GetPawn()->GetActorLocation().Z>733.99*Survey::WorldScale;
+        UE_LOG(LogTemp,Display,TEXT("WYND_FILM %s"),Passed?TEXT("PASS"):TEXT("FAIL"));
+        FPlatformMisc::RequestExit(false);
+    }
+}
+
+// Exercise E in both directions, the hinge motion, a short walk and the
+// two ends of every stair in driving rain.
 void ARoamController::InspectWynd()
 {
     const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
     const auto& Row=Mode->WyndHomes();
-    constexpr int Duration=307;
+    constexpr int Duration=435,Stairs=378;
     // Time a continuous turn in the inn after the first camera has settled.
     // Keep screenshots and shader warm-up out of the sampled intervals.
-    constexpr int PanStart=163,PanEnd=PanStart+401;
+    constexpr int PanStart=227,PanEnd=PanStart+401;
     const int Tick=InspectionFrame++;
+    static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("ValeThreshold"));
+    if(Film && !Row.IsEmpty()) { FilmWynd(Row[0],Tick); return; }
     if(Tick>=PanStart && Tick<PanEnd && !Row.IsEmpty())
     {
         static TArray<double> Times;
@@ -33,11 +93,19 @@ void ARoamController::InspectWynd()
         }
         return;
     }
-    const int Frame=Tick>=PanEnd?Tick-(PanEnd-PanStart):Tick;
-    const int Index=Frame/Duration,T=Frame%Duration;
+    int Frame=Tick>=PanEnd?Tick-(PanEnd-PanStart):Tick;
+    int Index=0;
+    while(Index<Row.Num())
+    {
+        const int Visit=Duration+(Row[Index].HasGarret()?Stairs:0);
+        if(Frame<Visit) break;
+        Frame-=Visit;
+        ++Index;
+    }
+    int T=Frame;
     static bool Passed;
     static FVector From;
-    if(!Frame)
+    if(!Tick)
     {
         Passed=Row.Num()==10;
         bMinimap=false;
@@ -93,6 +161,55 @@ void ARoamController::InspectWynd()
     {
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Home%02d%s"),int(Door.Home),Name),false,false);
     };
+    if(Door.HasGarret() && T>=Duration)
+    {
+        // Re-enter, stand at the first tread, and use walking input for the
+        // complete climb and descent, including both changes of grade.
+        const int Step=T-Duration;
+        if(!Step)
+        {
+            SetControlRotation(Door.View(0.,0.));
+            Check(TakeDoor() && FinishTravel(Door.Inside(.66,2.475,.935)*Survey::WorldScale,
+                  Door.View(22.,0.)),TEXT("foot"));
+            SetLighting(false);
+        }
+        if(Step==12) { Shot(TEXT("Stair")); Press(EKeys::W,true); }
+        if(Step==132 || Step==340) Press(EKeys::W,false);
+        if(Step==144)
+        {
+            Check(GetCharacter()->GetCharacterMovement()->IsMovingOnGround() &&
+                  Point().Z>733.99 && Point().Z<734.16 &&
+                  FVector::Dist2D(Point(),Door.Inside(5.92,2.475,0.))<.57,TEXT("up"));
+            SetControlRotation(Door.View(-15.,-125.));
+        }
+        if(Step==173) { Shot(TEXT("Garret")); SetLighting(true); }
+        if(Step==203) Shot(TEXT("GarretNight"));
+        if(Step==205) SetControlRotation(Door.View(-32.,180.));
+        if(Step==219) { Shot(TEXT("Landing")); Press(EKeys::W,true); }
+        if(Step==358)
+        {
+            Check(GetCharacter()->GetCharacterMovement()->IsMovingOnGround() &&
+                  Point().Z<731. && FVector::Dist2D(Point(),Door.Inside(.69,2.475,0.))<.5,TEXT("down"));
+            Check(CrossThreshold(Door) && !Mode->OccupiedHome(),TEXT("stair return"));
+        }
+        return;
+    }
+    if(T>=320 && T<384)
+    {
+        if(!Index && T==359) Shot(TEXT("Depart"));
+        return;
+    }
+    if(T>=384) T-=64;
+    if(T>=33 && T<97)
+    {
+        if(T==81)
+            Check(HouseStep && Mode->WyndLeaf() && Mode->WyndLeaf()->GetRelativeRotation().Yaw< -32.,
+                  TEXT("swing"));
+        if(!Index && (T==52 || T==60 || T==71 || T==78 || T==85 || T==96))
+            Shot(*FString::Printf(TEXT("Open%d"),T));
+        return;
+    }
+    if(T>=97) T-=64;
     if(T==0)
     {
         const FVector Front=Door.Sill+Door.Out*1.76;

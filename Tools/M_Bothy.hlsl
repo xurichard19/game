@@ -36,6 +36,15 @@ Occlusion=ao;
     slope.y+=ray*.036;
     Rough=clamp(.25+.65*checks.g-.137*polish,.29,.84);
     Occlusion*=.32+.68*checks.r;
+    // A second scan picks up nail holes, grease and wear along the grain.
+    // Keep the grooves of the cut planks and let worn ridges take the light.
+    float2 cut=uv*float2(.66,.42);
+    float3 plank=PlankColor.SampleGrad(RockColorSampler,cut,dx*float2(.66,.42),dy*float2(.66,.42)).rgb;
+    float2 grooves=PlankNormal.SampleGrad(RockNormalSampler,cut,dx*float2(.66,.42),dy*float2(.66,.42)).rg*2.-1.;
+    float2 patina=PlankARM.SampleGrad(RockNormalSampler,cut,dx*float2(.66,.42),dy*float2(.66,.42)).rg;
+    col*=clamp(.37+plank*float3(2.9,5.8,11.5),.23,1.36)*(.58+.42*patina.x);
+    Rough=clamp(lerp(Rough,patina.y,.44)+.04,.38,.91);
+    slope=slope*.77+grooves*.86;
 }
 else if(id==45 || id==39) {
     float2 st=uv*float2(.37,-.37);
@@ -49,6 +58,12 @@ else if(id==45 || id==39) {
     float plaster=id==39 ? smoothstep(.37,.44,edge)*smoothstep(.035,.09,wash.g+.043*stain) : 0.;
     float3 rock=stone*float3(4.05,4.54,5.31)*(.6+.54*cavity);
     col*=lerp(rock,(wash+.065)*1.94,plaster)*(.74+.46*stain);
+    // Smoke accumulates below ceiling joists. Water stains only rise a few
+    // hand spans above the floor, leaving the dry mid-wall lime visible.
+    float soot=smoothstep(2.05,3.19,uv.y+.27*relief.x+.37*(1.-stain));
+    float damp=1.-smoothstep(.12,.73,uv.y+.34*relief.y+.29*stain);
+    col*=lerp(1.,float3(.27,.235,.2),soot*.83);
+    col*=lerp(1.,float3(.31,.36,.24),damp);
     slope=lerp(joints*float2(.96,-.96),flakes*.94,plaster)+relief*.21;
     Occlusion*=lerp(.35+.65*cavity,1.,plaster);
     Rough=.77+.13*plaster;
@@ -72,7 +87,8 @@ else if(id==36 || id==44 || id==53) {
     float wool=smoothstep(.045,.087,tint.r-tint.g*1.7)*Dye.a;
     col=lerp(col,Dye.rgb*tint.r,wool);
     slope=grit*.26+yarn*.086;
-    col*=clamp(.69+weave*float3(2.1,2.54,3.42),.65,1.5)*(.88+.23*stain+.18*grit.y+.078*(yarn.x+yarn.y));
+    col*=clamp(.69+weave*float3(2.1,2.54,3.42),.65,1.5)*(.68+.35*stain+.18*grit.y+.078*(yarn.x+yarn.y));
+    col=lerp(col,dot(col,float3(.3,.54,.16))*float3(.84,.73,.61),.17+.32*(1.-stain));
     if(id==44) col*=.69+.31*smoothstep(.5,.74,uv.y+.2*stain);
     if(id==53) {
         float2 border=abs(uv)/float2(1.12,.69);

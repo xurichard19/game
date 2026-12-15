@@ -111,7 +111,97 @@ def border():
     return m
 
 
+ONYX='58_67_67_64'
+PORPHYRY='58_117_57_44'
+PEARL='58_184_173_147'
+SERPENTINE='58_65_78_69'
+
+
+def marble():
+    """A ten-metre bay of staggered limestone and pale figured marble."""
+    m=Carving()
+    rng=Random(3805)
+    m.tablet(5.,4.75,-.136,10.,9.5,.105,'54_71_65_53')
+    for row in range(10):
+        y=(row+.5)*.95
+        widths=[0.]+[(j+.5*(row%2))*1.25 for j in range(1,8)]+[10.]
+        for a,b in zip(widths,widths[1:]):
+            v=rng.randrange(133,167)
+            dye=f'58_{v+9}_{v+2}_{v-10}'
+            m.tablet((a+b)/2,y,-.078,b-a-.006,.943,rng.uniform(.074,.078),dye,.006)
+    return m
+
+
+def intarsia():
+    """Cut stone lozenges in double borders running the length of the nave."""
+    m=Carving()
+    for side in (-1,1):
+        for y,w,finish in ((2.98,.095,ONYX),(3.103,.075,PORPHYRY),
+                           (3.57,.776,SERPENTINE),(4.037,.075,PORPHYRY),(4.16,.095,ONYX)):
+            m.tablet(5.,side*y,-.026,9.998,w,.03,finish,.003)
+        for i in range(10):
+            x=i+.5
+            for size,z,dye in ((.46,.008,PEARL),(.325,.012,PORPHYRY)):
+                m.loft([[(x+size*cos(a),side*3.57+size*.69*sin(a),h)
+                          for a in (0.,tau*.25,tau*.5,tau*.75)] for h in (z-.009,z)],dye)
+            m.turn(x,side*3.57,.01,[(0.,.078),(.006,.074)],PEARL,12)
+        for i in range(5):
+            x=i*2.+1.
+            m.tablet(x,side*2.527,-.02,1.987,.647,.023,PORPHYRY,.006)
+            m.tablet(x,side*2.527,.0,1.84,.524,.006,PEARL,.001)
+    return m
+
+
+def opus():
+    """A roundel of reclaimed porphyry, with an inlaid eight-lobed flower."""
+    m=Carving()
+    m.turn(0,0,-.04,[(0.,2.09),(.046,2.089)],ONYX,96)
+    def petal(start,stop,r0,r1,dye,z,n=6):
+        rings=[]
+        for j in range(n+1):
+            a=start+(stop-start)*j/n
+            rings.append([(r*cos(a),r*sin(a),h) for r,h in
+                          ((r0,z-.009),(r0,z),(r1,z),(r1,z-.009))])
+        m.loft(rings,dye)
+    for j in range(24):
+        a=j*tau/24
+        petal(a+.002,a+tau/24-.002,1.9,2.047,PEARL,.011)
+        petal(a+.002,a+tau/24-.002,1.585,1.836,PORPHYRY if j%2 else SERPENTINE,.011)
+    for j in range(8):
+        a=j*tau/8
+        x=.88*cos(a)
+        y=.88*sin(a)
+        petal(a+.002,a+tau/8-.002,1.418,1.523,PEARL,.011,12)
+        for w,h,dye in ((.535,.014,PEARL),(.473,.018,PORPHYRY)):
+            m.loft([[(x+w*cos(t)*cos(a)-w*.545*sin(t)*sin(a),
+                      y+w*cos(t)*sin(a)+w*.545*sin(t)*cos(a),z)
+                     for t in (tau*i/28 for i in range(28))] for z in (h-.01,h)],dye)
+    m.turn(0,0,.004,[(0,.338),(.01,.331)],PEARL,36)
+    m.turn(0,0,.009,[(0,.286),(.01,.281)],SERPENTINE,36)
+    return m
+
+
+def spalls():
+    """Flakes of fallen plaster and masonry gathered under the tomb wall joints."""
+    m=Carving()
+    rng=Random(50)
+    for i in range(18):
+        x,y=rng.uniform(-3.7,3.7),rng.uniform(-.39,.39)
+        for _ in range(rng.randint(3,11)):
+            a,b=x+rng.gauss(0.,.163),y+rng.gauss(0.,.128)
+            r=.011+rng.random()**3*.082
+            lean=rng.uniform(-.3,.37)
+            outline=[(r*cos(t)*rng.uniform(.64,1.16),r*sin(t)*rng.uniform(.36,.86))
+                     for t in (tau*j/6 for j in range(6))]
+            m.loft([[(a+u*s,b+v*s,z+u*k) for u,v in outline]
+                    for z,s,k in ((-.022,1.,0.),(.012+.28*r,.76,lean))],
+                   rng.choice(('54_99_94_87','54_127_114_95','54_70_76_55','54_147_146_130')))
+    return m
+
+
 def build():
     return {name:[fn().finish(name)] for name,fn in (
+        ('ValeOrraMarble',marble),('ValeOrraIntarsia',intarsia),
+        ('ValeOrraOpus',opus),('ValeOrraSpalls',spalls),
         ('ValeOrraFlags',pavement),('ValeOrraCompass',compass),
         ('ValeOrraRunner',runner),('ValeOrraBorder',border))}

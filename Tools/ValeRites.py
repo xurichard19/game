@@ -1,12 +1,11 @@
 """St Orra's fittings. Local +X points from the nave entrance to the sanctuary.
 
-All pieces stand on z=0 or hang above it, in metres. The two standards use
-the column axis as their origin and extend down -Y, towards the nave.
+Dimensions in metres. The altar and its canopy share the centre of the
+mensa. Prayer books are instanced separately at the pew origin.
 """
-from math import cos, sin, pi, tau, sqrt
+from math import atan2, cos, sin, pi, tau, sqrt
 from random import Random
 
-from mathutils import Vector
 from Keep import Carving, circle, pointed
 from ValeCathedral import place, relief
 
@@ -15,64 +14,30 @@ OAK = "33_78_52_38"
 ROOT = "33_51_37_31"
 EDGE = "33_98_68_46"
 IRON = "34_51_45_45"
-RUST = "34_79_63_51"
-BRONZE = "38_109_81_50"
-GOLD = "25_201_147_65"
-GILT = "25_232_186_89"
+BRONZE = "59_105_77_48"
+GOLD = "59_194_140_64"
+GILT = "59_223_172_87"
+CAST = "59_68_57_43"
+VERDIGRIS = "59_69_82_66"
+MARBLE = "58_183_171_150"
+PORPHYRY = "58_93_48_47"
 STONE = "54_97_96_93"
 IVORY = "54_184_174_141"
 WAX = "53_225_198_147"
 FIRE = "51_255_168_66"
-GLASS = "52_99_183_175"
 WINE = "56_101_19_38"
 SILK = "56_177_118_55"
 
 
-def link(m, p, along, across, pitch, radius, finish):
-    # The sides of the link are straight. The neighbouring link passes
-    # through each curved return in the plane at right angles to this one.
-    a = Vector(along)*pitch*.289
-    b = Vector(across)*pitch*.352
-    bent = Vector(along)*(pitch*.211+radius)
-    axis = a.cross(b).normalized()
-    path = [p+sign*(bent+a*cos(t)+b*sin(t)) for sign in (1,-1)
-            for t in (-pi/2,-pi/6,pi/6,pi/2)]
-    m.tube(path,radius,finish,4,True,axis)
-
-
-def chain(m, start, end, step=.17, sag=0.):
-    a,b = Vector(start),Vector(end)
-    span = b-a
-    count = max(2,round(span.length/step))
-    direction = Vector((0.,1.,0.)) if abs(span.normalized().x)>.9 else Vector((1.,0.,0.))
-    for i in range(count):
-        t = (i+.5)/count
-        p = a+t*span
-        p.z -= 4.*sag*t*(1.-t)
-        tangent = span+Vector((0.,0.,4.*sag*(2.*t-1.)))
-        pitch = tangent.length/count
-        tangent.normalize()
-        normal = tangent.cross(direction).normalized()
-        twist = i*pi*.5+.29+.055*sin(2.38*i)
-        across = normal*cos(twist)+tangent.cross(normal)*sin(twist)
-        link(m,p,tangent,across,pitch,pitch*.084,RUST if i%11==0 else IRON)
-
-
-def swag(m):
-    chain(m,(0.,-6.17,8.05),(0.,6.17,8.05),.153,1.43)
-    for side in (-1,1):
-        m.tube([(0.,6.1*side,8.05),(0.,6.54*side,8.05)],.059,IRON,8)
-        m.rosette(0.,6.11*side,8.05,.114,0,BRONZE,.22,12)
-
-
 def candle(m, x, y, z, r, h, rng, lit=True, melted=False):
     """Cast beeswax with a sunken centre, uneven lip and solidified runs."""
-    colour = rng.choice((WAX,"53_203_168_125","53_234_214_169"))
-    tilt = rng.uniform(-.14,.14)
+    colour = rng.choice((WAX,"53_173_135_87","53_207_192_158","53_193_161_112"))
+    tilt = rng.uniform(-.19,.17)
+    lean = rng.uniform(-.062,.067)*h
     rim = []
     for level,radius,warp in ((0.,1.04,0.),(h-.25*r,1.,0.),
                               (h,.96,1.),(h,.79,.95),(h-.21*r,.37,0.)):
-        rim.append([(x+r*radius*cos(t),y+r*radius*sin(t),
+        rim.append([(x+r*radius*cos(t)+lean*level/h,y+r*radius*sin(t),
                      z+level+warp*r*(tilt*cos(t)+.056*sin(3*t+y))) for t in circle(10)])
     m.loft(rim,colour)
     if melted:
@@ -80,12 +45,17 @@ def candle(m, x, y, z, r, h, rng, lit=True, melted=False):
             a = rng.uniform(0.,tau)
             px,py = x+.98*r*cos(a),y+.98*r*sin(a)
             drop = rng.uniform(.12,.79)*h
-            m.tube([(px,py,z+h-t*drop) for t in (0.,.28,.91,1.)],
-                   [q*r for q in (.155,.098,.13,.067)],colour,5)
+            m.tube([(px+lean*(1.-t*drop/h),py,z+h-t*drop) for t in (0.,.28,.91,1.)],
+                   [q*r for q in (.155,.098,.182,.067)],colour,5)
+        # A flattened pool of cooled wax clings to the base and brass saucer.
+        m.loft([[(x+q*cos(t),y+q*sin(t),z+level) for t,q in
+                 ((a,r*radius*(1.+.167*cos(3*a+x)+.18*sin(5*a+17*y))) for a in circle(12))]
+                for level,radius in ((.002,1.283),(.013,1.131))],colour)
     wick = z+h-.11*r
-    m.turn(x,y,wick,[(0.,.006),(.032,.004)],IRON,5)
+    x+=lean
+    m.tube([(x,y,wick),(x,y,wick+.022),(x+.009,y,wick+.03)], [.006,.005,.003],IRON,5)
     if lit:
-        scale = rng.uniform(.85,1.13)*(.8+r*3.4)
+        scale = rng.uniform(.73,1.07)*(.71+r*2.5)
         m.loft([[(x+scale*(radius*cos(a)+.018*t*t),y+scale*radius*sin(a),
                   wick+.018+t*.096*scale) for a in circle(6)]
                 for t,radius in ((0.,.006),(.23,.021),(.46,.018),(1.,.002))],FIRE)
@@ -96,7 +66,8 @@ def candleshelf(m,x,y,z,length,n,seed):
     for i in range(n):
         v=y+length*((i+.5)/n-.5)+rng.uniform(-.018,.018)
         u=x+rng.uniform(-.07,.07)
-        candle(m,u,v,z,rng.uniform(.039,.064),rng.uniform(.118,.386),rng,i%7!=2)
+        candle(m,u,v,z,rng.uniform(.037,.061),rng.uniform(.063,.382),rng,
+               (i+seed)%5 not in (1,4),i%4==0)
 
 
 def votive(m):
@@ -113,8 +84,9 @@ def votive(m):
                    [.034,.046,.03,.026,.017,.017,.021,.017],IRON,6)
     for radius,n in ((0.,1),(.14,6),(.289,11)):
         for i,a in enumerate(circle(n)):
-            h=rng.uniform(.111,.493)+(.19 if radius<.18 else 0.)
-            candle(m,radius*cos(a),radius*sin(a),.613,rng.uniform(.039,.06),h,rng,i%7!=3,True)
+            h=rng.uniform(.068,.492)+(.205 if radius<.18 else 0.)
+            candle(m,radius*cos(a),radius*sin(a),.613,rng.uniform(.039,.06),
+                   h,rng,h>.224 and i%5!=3,True)
     # Left at the foot of the basin, just inside its footprint.
     for px,py,h in ((-.34,-.117,.181),(-.272,-.237,.068),(-.415,.026,.163)):
         candle(m,px,py,.002,.048,h,rng,h>.15,True)
@@ -143,37 +115,9 @@ def pricket(m):
     candle(m,0,0,1.892,.094,.484,rng,True,True)
 
 
-def censer(m):
-    """Three short stays carry a dark bronze bowl above the side benches."""
-    m.turn(0,0,5.721,[(0,.024),(.088,.096),(.208,.051),(.264,.143),(.31,.202),
-                       (.395,.293),(.477,.466),(.663,.584),(.72,.577),
-                       (.749,.617),(.778,.598),(.771,.502),(.68,.467)],BRONZE,28,.078)
-    m.turn(0,0,6.362,[(0,.467),(.033,.472),(.093,.481)],IRON,22)
-    for h,r in ((5.94,.11),(6.027,.244),(6.176,.465),(6.411,.584),(6.461,.622)):
-        m.turn(0,0,h,[(-.016,r*.947),(0,r*1.02),(.026,r*1.01)],GOLD,24)
-    for i,a in enumerate(circle(12)):
-        with place(m,0,0,angle=a):
-            m.tube([(0,.128,5.958),(0,.264,6.051),(0,.502,6.189),
-                    (0,.583,6.34),(0,.608,6.477),(0,.647,6.596)],
-                   [.021,.029,.026,.039,.019,.003],GOLD,5)
-            # Different curls lift from the glowing charcoal behind the rim.
-            h=.267+.096*sin(i*3.77)+.085*cos(i*1.74)
-            m.tube([(0,.401,6.41),(.013,.331,6.525),(.062,.303,6.51+h*.64),
-                    (-.011,.25+.108*cos(i),6.52+h)],[.033,.058,.019,.003],FIRE,6)
-            if i%4==0:
-                m.rosette(0,.624,6.456,.087,0,IRON,.209,12)
-                chain(m,(0,.641,6.513),(0,.116,8.178),.127)
-    m.turn(0,0,6.411,[(0,.414),(.098,.378),(.137,.226)],FIRE,12,.15)
-    m.tube([(0,0,6.51),(.079,.063,6.638),(.074,.152,6.765),
-            (-.012,.129,6.837),(-.083,.097,7.02)],[.146,.119,.061,.041,.004],FIRE,7)
-    m.turn(0,0,8.086,[(0,.041),(.063,.177),(.119,.183),(.242,.065),(.269,.091),
-                       (.33,.041)],GOLD,12)
-    m.rosette(0,0,8.437,.123,0,IRON,.215,12)
-    chain(m,(0,0,8.52),(0,0,31.),.214)
-
-
 def pew(m):
     """Quartersawn oak, shouldered cheek boards and a little book ledge."""
+    rng=Random(88093)
     # Boards follow the shallow rake of the back. Recess the lower rail
     # to leave clearance between the kneeler and the floor.
     for x in (-.134,.081):
@@ -183,14 +127,26 @@ def pew(m):
     m.tablet(-.33,0,.119,.178,2.401,.061,OAK,.012)
     m.tablet(-.276,0,.699,.158,2.381,.052,EDGE,.009)
     m.tablet(-.34,0,.744,.028,2.4,.035,ROOT,.005)
-    m.tablet(-.274,0,.956,.145,2.432,.077,EDGE,.013)
+    # Hand-polished back rail. The dipped profile is worn to bare wood at
+    # shoulder height, with dark joints at the ends of the run.
+    profile=[]
+    for j in range(29):
+        y=(j-14)*.0868
+        wear=.5+.5*sin(y*10.8+.4)
+        a=.068+rng.uniform(-.001,.002)
+        h=.072-.006*wear
+        profile.append([(-.274+x,y,.956+z) for x,z in
+                       ((-a,.013),(-a,h-.013),(-a*.74,h),(0,h+.002),
+                        (a*.81,h-.005),(a,h-.018),(a,.011),(.05,0.),(-.051,0.))])
+    m.loft(profile,EDGE)
     for i in range(9):
-        x=-.17
-        y=(i-4)*.26
+        x=-.17+rng.uniform(-.004,.004)
+        y=(i-4)*.26+rng.uniform(-.001,.001)
         m.loft([[(x-.116*(z-.471)+u,y+v,z) for u,v in
                  ((-.033,-.123),(-.031,.123),(-.018,.129),(.022,.129),
                   (.038,.12),(.038,-.12),(.027,-.129),(-.021,-.129))]
-                for z in (.459,.985)],OAK if i%3 else ROOT)
+                for z in (.459,.985)],rng.choice((OAK,ROOT,"33_68_43_31","33_87_57_39")))
+        m.tube([(-.259,y,.93),(-.28,y,.93)],.009,IRON,6,axis=(0,1,0))
     # Carved ends face the central aisle and the row of columns.
     for s in (-1,1):
         y=1.191*s
@@ -213,200 +169,27 @@ def pew(m):
         with place(m,0,y+s*.058,.619,pi*.5):
             m.rosette(0,0,0,.149,0,EDGE,.118,18)
             m.rosette(0,0,0,.13,4,BRONZE,.078,20)
-            m.rosette(0,0,0,.061,0,GOLD,.166,10)
+            for h in (-.322,-.063):
+                for offset in (-.229,.234):
+                    m.tube([(-.024,offset,h),(.012,offset,h)],.013,IRON,7,axis=(0,1,0))
+            for j in range(6):
+                t=j*tau/6
+                u=.086*cos(t)
+                v=.086*sin(t)
+                m.tube([(-.019,.18*u,.18*v),(-.017,.68*u,.68*v),(-.01,u,v)],
+                       [.009,.024,.009],EDGE,6)
             for sign in (-1,1):
                 m.tube([(0,sign*.121,.062),(0,sign*.123,-.234),(0,sign*.069,-.284),
                         (0,sign*.04,-.228)],.014,EDGE,5)
     for y in (-.714,.714):
         m.tablet(-.317,y,0.,.171,.113,.171,ROOT,.011)
         m.tube([(-.356,y,.173),(-.273,y,.229),(-.214,y,.378)],.032,IRON,6,axis=(0,1,0))
-
-
-def banner(m,version):
-    """A double-faced brocade hanging from the inner face of a pier.
-
-    Both the woven stripe and the raised goldwork follow the folds. Damage
-    increases toward the trailing edge, separating a few warp threads.
-    """
-    rng=Random(3981+version)
-    dye="56_81_16_35" if version else WINE
-    dark="56_55_14_24"
-    phase=.51+version*2.9
-    ztop=15.37
-    half=1.19
-    origin=-2.437
-    length=9.61+.346*version
-    cols=44
-    rows=28
-
-    def sheet(u,d):
-        t=d/length
-        bow=.18*sin(.55*d+phase)+.034*sin(1.067*d+t*3.)
-        k=u+.054*t*sin(1.1*d-2.3*u+phase)
-        fold=.094*cos(12.56*k)+.017*sin(27.2*k+phase+d*.357)
-        return (fold*(1.-.32*t)+t*bow,origin+half*u+.061*t*sin(.76*d+phase),
-                ztop-d-.103*(1.-u*u)+.025*cos(12.56*u))
-
-    tears=[rng.uniform(.037,.169) for _ in range(cols+1)]
-    for i in range(4+version):
-        tears[rng.randint(2,cols-2)]+=rng.uniform(.29,.98)
-    # Loom stripes are faces of the fabric, so no extra near-coplanar
-    # polygons have to sort against the thin cloth.
-    points=[]
-    for j in range(rows+1):
-        row=[]
-        for i in range(cols+1):
-            u=i*2./cols-1.
-            bite=tears[i]+.43*abs(u)+.159*sin(1.8*u+phase)
-            edge=(1.,.35,.108,.034)[rows-j] if rows-j<=3 else 0.
-            x,y,z=sheet(u,length*j/rows-edge*bite)
-            row.append((x,y,z))
-        points.append(row)
-    start=len(m.paint)
-    m.loft([[(x+side*.009,y,z) for side in (-1,1)
-             for x,y,z in (row if side<0 else reversed(row))] for row in points],dye)
-    stride=2*(cols+1)
-    for mat in (SILK,dark):
-        if mat not in m.materials:
-            m.materials.append(mat)
-    for j in range(rows):
-        for i in range(cols):
-            selvedge=min(i,cols-1-i)
-            mat=dye
-            if selvedge in (0,3) or j in (0,23) and selvedge>3:
-                mat=SILK
-            elif selvedge in (1,2) or j==22:
-                mat=dark
-            if mat!=dye:
-                for q in (i,stride-2-i):
-                    m.paint[start+stride*j+q]=m.materials.index(mat)
-    for i,(x,y,z) in enumerate(points[-1]):
-        if i%3==0 or tears[i]>.2:
-            m.tube([(x,y,z+.053),(x+.014,y-.007,z-.071),
-                    (x+.016,y+.018,z-rng.uniform(.11,.41))],
-                   [.014,.012,.003],SILK if i%7==0 else dye,4)
-
-    # Two leaping arcs surround the reliquary wheel. The narrow couched
-    # gold cord catches the window light at the crests of the folds.
-    def braid(path,width=.028,closed=False,thread=GOLD):
-        samples=[]
-        for a,b in zip(path,path[1:]+([path[0]] if closed else [])):
-            du,dd=b[0]-a[0],b[1]-a[1]
-            n=max(1,round(max(abs(du)*24,abs(dd)*2.6)))
-            for k in range(n):
-                samples.append(sheet(a[0]+k*du/n,a[1]+k*dd/n))
-        if not closed:
-            samples.append(sheet(*path[-1]))
-        for side in (-1,1):
-            m.tube([(x+side*.021,y,z) for x,y,z in samples],width,thread,5,closed)
-
-    def lozenge(u,d,w,h):
-        return [(u-w,d),(u,d-h),(u+w,d),(u,d+h)]
-
-    for sign in (-1,1):
-        # Interlocking diamonds run up each outer selvage.
-        braid([(sign*(.907+.032*(-1)**k),.25+.287*k) for k in range(28)],.019)
-        braid([(sign*(.907-.032*(-1)**k),.25+.287*k) for k in range(28)],.014)
-        for row in range(7):
-            centre=.986+1.046*row
-            braid(lozenge(sign*.735,centre,.043,.132),.018,True)
-        braid([(0.,.53),(.19*sign,1.217),(.443*sign,1.553),(.631*sign,1.613),
-               (.593*sign,1.297),(.496*sign,1.221),(.473*sign,1.394)],.036)
-        braid([(.056*sign,2.357),(.36*sign,1.946),(.32*sign,1.755),
-               (.23*sign,1.75),(.176*sign,1.895)],.026)
-        braid([(.608*sign,4.335),(.541*sign,4.766),(.265*sign,5.117),
-               (.11*sign,5.481),(.29*sign,5.738),(.486*sign,5.732),
-               (.553*sign,5.453),(.368*sign,5.402),(.316*sign,5.539)],.039)
-        for d in (6.179,6.663,7.147):
-            braid([(.047*sign,d+.391),(.461*sign,d),(.589*sign,d+.041),
-                   (.617*sign,d+.171)],.025)
-    # Alternating four and eight lobes repeat the pierced halo above the altar.
-    for r,flutes,w in ((.627,0,.036),(.527,4+4*version,.024),(.221,0,.031)):
-        curve=[]
-        for a in circle(40):
-            q=r*(.83+.17*cos(flutes*a))
-            curve.append((q*cos(a),3.514+1.63*q*sin(a)))
-        braid(curve,w,True,GILT if flutes else GOLD)
-    braid(lozenge(0,3.514,.122,.839),.029,True)
-    braid([(-.489,3.514),(.489,3.514)],.023)
-    braid([(0,4.535),(0,7.411)],.036)
-    braid(lozenge(0,7.495,.126,.371),.031,True)
-
-    # The iron cantilever and diagonal stay run back into the pier. The
-    # silk is secured by five leather tabs and an outer pair of brass stops.
-    m.tube([(0.,-.62,ztop+.138),(0.,-3.913,ztop+.138)],.068,IRON,10)
-    m.tube([(0.,-.681,ztop+1.546),(0.,-3.598,ztop+.138)],.043,IRON,7)
-    for y in (-1.155,-3.714):
-        m.loft([[(r*cos(t),y+dy,ztop+.138+r*sin(t)) for t in circle(9)]
-                for dy,r in ((.094,.071),(.031,.124),(-.046,.124),(-.114,.074))],GOLD)
-    for k in range(5):
-        x,y,z=sheet(-1.+k*.5,0.)
-        path=[(x-.002,y,z-.142),(x-.024,y,z+.006),(-.1,y,ztop+.134),
-              (-.054,y,ztop+.218),(.064,y,ztop+.219),(.094,y,ztop+.103),
-              (x+.018,y,z-.128)]
-        m.tube(path,.036,BRONZE,6,axis=(0,1,0))
-
-
-def reliquary(m):
-    """The sanctuary cross hangs on three long drop chains, clear of the screen."""
-    centre=10.932
-    # Corner meetings are hidden by a four-lobed vessel. Broad dark oak
-    # faces break up the gilding. Each end splits into a pair of scrolls.
-    for i,length in enumerate((2.528,2.743,2.528,4.432)):
-        angle=i*pi*.5
-        def point(x,u,v):
-            return (x,u*cos(angle)-v*sin(angle),centre+u*sin(angle)+v*cos(angle))
-        prof=[(.038,.271),(.767,.242),(1.22,.213),(length-.71,.194),
-              (length-.511,.239),(length-.319,.354),(length-.247,.303),
-              (length-.069,.098),(length,.052)]
-        rings=[]
-        for u,w in prof:
-            rings.append([point(x,u,v) for x,v in
-                          ((-.155,w-.047),(-.116,w),(.116,w),(.155,w-.047),
-                           (.155,.047-w),(.116,-w),(-.116,-w),(-.155,.047-w))])
-        m.loft(rings,ROOT)
-        for sign in (-1,1):
-            m.tube([point(-.144,u,w*sign) for u,w in prof],.059,GOLD,7)
-            m.tube([point(.144,u,w*sign) for u,w in prof],.053,BRONZE,7)
-            m.tube([point(-.144,length+d,v*sign) for d,v in
-                   ((-.887,.186),(-.431,.476),(-.176,.426),(-.194,.273),
-                    (-.307,.24),(-.359,.333))],[.047,.056,.078,.041,.047,.065],GOLD,7)
-        m.tube([point(-.171,u,0.) for u in (.531,length-.86,length-.433,length+.269)],
-               [.064,.023,.098,.012],GILT,8)
-        _,y,z=point(0.,length-.431,0.)
-        m.rosette(-.205,y,z,.19,4,GILT,.222,24)
-        for step in range(3 if i==3 else 1):
-            _,y,z=point(0.,1.48+step*.763,0.)
-            m.rosette(-.169,y,z,.088,0,GOLD,.227,10)
-
-    for r,size,depth,tint in ((1.656,.032,.029,GOLD),(1.782,.053,.015,BRONZE),
-                              (1.919,.028,.027,GILT),(.664,.084,-.217,GOLD),
-                              (.413,.071,-.298,BRONZE),(.28,.074,-.35,GILT)):
-        m.rosette(depth,0.,centre,r,0,tint,size,48)
-    m.rosette(-.263,0.,centre,.63,4,GILT,.069,40)
-    for i,a in enumerate(circle(32)):
-        u,v=cos(a),sin(a)
-        def ray(r,t=0.,x=.043):
-            return (x,r*u-t*v,centre+r*v+t*u)
-        m.tube([ray(1.675),ray(1.823),ray(1.942),ray(2.08 if i%2 else 2.271)],
-               [.027,.059,.048,.009],GOLD,6)
-        if i%8 not in (0,1,7):
-            m.tube([ray(.389),ray(.784),ray(1.142),ray(1.651)],
-                   [.049,.097 if i%2==0 else .045,.039,.018],GOLD,6)
-        if i%8==4:
-            for s in (-1,1):
-                m.tube([ray(r,t*s) for r,t in ((.528,0.),(.87,.388),(1.178,.419),
-                       (1.289,.211),(1.234,.131),(1.115,.152))],.033,GOLD,6)
-        m.tube([ray(.389,x=-.258),ray(.66,x=-.244)],.026,GILT,5)
-    # A small turquoise wafer is the only luminous object on the cross.
-    relief(m,[(.28*cos(t),centre+.28*sin(t)) for t in circle(16)],(-.314,-.355),IRON)
-    m.rosette(-.374,0.,centre,.161,0,GLASS,.131,28)
-    for s in (-1,1):
-        m.tube([(-.393,0.,centre+s*.222),(-.393,.073*s,centre),
-                (-.393,0.,centre-s*.222)],.017,GILT,6)
-    for y,z,end in ((-2.094,centre+.341,-4.59),(2.094,centre+.341,4.59),(0.,centre+2.862,0.)):
-        m.rosette(0.,y,z,.152,0,GOLD,.263,16)
-        chain(m,(0.,y,z+.128),(0.,end,31.),.228)
+    # Shallow gouges and cut nail holes along the seat's exposed lip.
+    for _ in range(13):
+        y=rng.uniform(-1.07,1.055)
+        x=.164+rng.uniform(-.022,.009)
+        m.tube([(x,y,.492),(x+.006,y+.027,.493),(x+.008,y+.063,.492)],
+               [.001,.0028,.0005],ROOT,4,axis=(0,0,1))
 
 
 def book(m):
@@ -432,6 +215,31 @@ def book(m):
            .013,WINE,5,axis=(0,1,0))
 
 
+def missal(m):
+    with place(m,.019,.621,.493,-.206,.422):
+        book(m)
+    # A folded slip tucked between the pages and a worn ribbon marker.
+    with place(m,-.021,.746,.497,.273):
+        m.tablet(0,0,0,.149,.069,.003,"54_177_154_117",.001)
+    m.tube([(.031,.614,.533),(.145,.594,.496),(.198,.582,.493),(.201,.581,.463),
+            (.212,.577,.376),(.207,.581,.342)],.006,WINE,5,axis=(0,1,0))
+
+
+def processional_cross(m,h):
+    """Chased Latin cross, with a small trefoil at each end. Base at z=0."""
+    with place(m,0,0,scale=h):
+        m.tablet(0.,0.,0.,.047,.079,.967,BRONZE,.009)
+        m.tablet(0.,0.,.652,.05,.586,.077,BRONZE,.009)
+        for s in (-1,1):
+            m.tablet(.026*s,0.,.009,.009,.041,.951,GILT,.003)
+            m.tablet(.027*s,0.,.672,.011,.576,.037,GILT,.003)
+        for y,z in ((0.,.96),(-.273,.692),(.273,.692)):
+            relief(m,[(y+.044*cos(a),z+.044*sin(a)) for a in circle(12)],
+                   (-.032,.032),GOLD)
+            m.rosette(-.032,y,z,.034,3,GILT,.137,18)
+        m.rosette(-.036,0.,.693,.069,0,GOLD,.098,20)
+
+
 def altar(m):
     rng=Random(967)
     # A deep granite table on paired shafts, with a carved, recessed frontal.
@@ -441,7 +249,7 @@ def altar(m):
             (.212,.792,4.875,.706,STONE,.028),
             (.903,1.258,5.155,.094,STONE,.018),
             (.987,1.37,5.294,.036,GOLD,.009),
-            (1.02,1.48,5.4,.14,IVORY,.029)):
+            (1.02,1.48,5.4,.14,MARBLE,.029)):
         m.tablet(0.,0.,z,w,d,h,finish,b)
     for i in range(10):
         y=(i-4.5)*.523
@@ -454,18 +262,16 @@ def altar(m):
         if i<9:
             m.bow(-.461,y+.2615,.553,.255,.331,.037,IVORY,7)
             m.rosette(-.428,y+.2615,.507,.146,4,GOLD,.126,20)
-    # The frontispiece hangs from the centre. The ornamental cross is sewn
-    # on the fabric just beyond the main slab rather than painted on stone.
+    # The frontal hangs from the centre. A woven Latin cross is sewn
+    # into the fabric just beyond the edge of the mensa.
     m.tablet(0.,0.,1.159,1.485,1.18,.012,WINE,.003)
     m.tablet(-.746,0.,.219,.018,1.18,.955,WINE,.003)
     for s in (-1,1):
         for y in (.474,.539):
             m.tablet(-.757,y*s,.221,.01,.024,.947,SILK,.002)
         m.tablet(0.,s*.501,1.169,1.481,.049,.006,SILK,.001)
-    m.rosette(-.761,0.,.769,.272,0,GOLD,.046,40)
-    m.rosette(-.762,0.,.769,.219,4,GOLD,.067,36)
-    m.tablet(-.77,0.,.341,.018,.033,.756,SILK,.003)
-    m.tablet(-.77,0.,.741,.022,.672,.047,SILK,.003)
+    m.tablet(-.762,0.,.341,.015,.061,.723,SILK,.003)
+    m.tablet(-.766,0.,.801,.016,.493,.061,SILK,.003)
     for i in range(23):
         y=.05*(i-11)
         m.tube([(-.748,y,.24),(-.765,y,.184),(-.769,y+.009,.179-.054*rng.random())],
@@ -524,20 +330,33 @@ def canopy(m, radius, spring, rise, centre=False):
            [.023,.048],GOLD,7)
     m.rosette(-.156,0,spring+.502*rise,radius*.297,0,GOLD,.121,22)
     m.rosette(-.192,0,spring+.502*rise,radius*.24,4,GILT,.124,24)
-    # Raised tablets in deep shadow. A single small teal stone in the
-    # central medallion echoes the cross without turning the wall luminous.
+    # The central door is surmounted by a freestanding gilt cross.
+    # A pair of carved palms occupies each of the six side panels.
     c=(spring+1.45)*.5
-    r=radius*.541
-    m.rosette(-.125,0,c,r,0,BRONZE,.091,28)
-    m.rosette(-.155,0,c,r*.92,6,GOLD,.079,36)
-    m.rosette(-.182,0,c,r*.431,0,GILT,.104,18)
-    m.rosette(-.184,0,c,r*.291,0,GLASS if centre else BRONZE,.134,18)
-    for s in (-1,1):
-        m.tube([(-.119,0,c+s*r*.367),(-.119,0,c+s*r*.918),
-                (-.114,0,c+s*(spring-c-.251))],[.041,.068,.008],GILT,7)
-        for up in (-1,1):
-            m.tube([(-.132,s*r*u,c+up*r*v) for u,v in ((.071,.963),(.348,1.122),
-                   (.634,1.326),(.658,1.491),(.446,1.591),(.292,1.413))],.031,GOLD,6)
+    if centre:
+        m.tablet(-.211,0.,1.43,.517,1.183,.163,MARBLE,.043)
+        m.tablet(-.214,0.,1.563,.436,.966,.652,BRONZE,.028)
+        m.tablet(-.455,0.,1.644,.046,.72,.517,PORPHYRY,.023)
+        for s in (-1,1):
+            m.turn(-.467,.391*s,1.566,[(0.,.07),(.108,.074),(.151,.041),
+                  (.536,.041),(.593,.081),(.686,.072)],GOLD,9)
+        m.tablet(-.23,0.,2.207,.579,1.144,.114,MARBLE,.023)
+        m.turn(-.177,0.,2.319,[(0.,.22),(.076,.224),(.207,.091)],GOLD,12)
+        with place(m,-.177,0.,2.489):
+            processional_cross(m,2.161)
+    else:
+        extent=(spring-1.83)*.5
+        for s in (-1,1):
+            m.tube([(-.068,s*u,c+v*extent) for u,v in
+                    ((-.14,-.92),(.068,-.52),(.211,0),(.212,.431),(.127,.798))],
+                   [.018,.024,.032,.019,.012],GOLD,6)
+            for j in range(6):
+                t=(j-2.51)*.209
+                u=.214-.181*(t-.12)**2
+                for a in (-1,1):
+                    m.tube([(-.061,s*(u+f*a),c+(t+v)*extent) for f,v in
+                           ((0.,-.09),(.102,.041),(.158,.213))],[.014,.046,.005],
+                           GILT if j%2 else BRONZE,6)
     tip=spring+rise+.091
     m.turn(-.127,0,tip-.064,[(0,.122),(.167,.103),(.239,.164),
                       (.401,.062),(.652 if centre else .481,.009)],GOLD,8,.14)
@@ -581,11 +400,231 @@ def reredos(m):
             candleshelf(m,-.469,y,1.92,.467,3,761+s*8+i)
 
 
+def plinth(m):
+    """Veined marble pedestal and recessed red porphyry panels."""
+    for z,side,h,b,mat in ((.002,1.62,.117,.033,STONE),(.101,1.531,.144,.033,MARBLE),
+            (.235,1.432,.096,.019,STONE),(.321,1.377,.079,.021,MARBLE),
+            (.387,1.249,1.216,.021,IVORY),(1.596,1.327,.107,.023,STONE),
+            (1.695,1.429,.081,.017,MARBLE),(1.769,1.484,.13,.024,MARBLE)):
+        m.tablet(0.,0.,z,side,side,h,mat,b)
+    for a in circle(4):
+        with place(m,0,0,angle=a):
+            m.tablet(-.628,0.,.517,.026,.978,.954,PORPHYRY,.007)
+            for sign in (-1,1):
+                m.tablet(-.652,.491*sign,.49,.059,.054,1.02,MARBLE,.011)
+                m.tablet(-.649,0.,.969+.487*sign,.047,.98,.056,MARBLE,.013)
+                m.tablet(-.644,.446*sign,.541,.016,.016,.913,GOLD,.004)
+                m.tablet(-.644,0.,.987+.444*sign,.016,.923,.017,GOLD,.004)
+                # Half-relief olive shoots frame the shield.
+                m.tube([(-.655,sign*y,z) for y,z in
+                      ((-.121,.641),(.146,.747),(.301,.897),(.314,1.16),(.271,1.238))],
+                      [.014,.018,.024,.013,.005],GOLD,5)
+                for v,y in ((.799,.181),(.884,.274),(.977,.304),(1.086,.314)):
+                    m.tube([(-.657,sign*(y+.092*t),v+.107*t) for t in (0.,.5,1.)],
+                           [.008,.037,.004],GILT,5)
+            outline=[(-.212,1.188),(0.,1.244),(.212,1.188),(.202,.975),
+                     (.133,.868),(0.,.777),(-.133,.868),(-.202,.975)]
+            relief(m,outline,(-.641,-.673),BRONZE)
+            m.tube([(-.678,y,z) for y,z in outline],.017,GOLD,6,True)
+            m.tablet(-.68,0.,.891,.019,.037,.282,GILT,.004)
+            m.tablet(-.68,0.,1.048,.022,.232,.031,GILT,.004)
+
+
+def acanthus(m,z,r,h,spread,wide,metal):
+    """Folded, returning lip of a cast leaf, with its raised midrib."""
+    spine=[(0.,0.,.21),(.05,.18,.76),(.182,.418,.686),(.269,.52,1.),
+           (.429,.764,.621),(.752,.973,.822),(.959,1.,.48),(1.02,.87,.061)]
+    sections=[]
+    for bend,rise,span in spine:
+        px=r+spread*bend
+        width=span*wide
+        sections.append([(px+lift*width,y*width,z+rise*h) for y,lift in
+                        ((-1.,0.),(-.13,.364),(.13,.364),(1.,0.),(.0,-.136))])
+    m.loft(sections,metal)
+    m.tube([(r+spread*x+.348*wide*w,0.,z+h*t) for x,t,w in spine],
+           [.014,.026,.024,.017,.018,.014,.012,.004],GOLD,5,axis=(0,1,0))
+
+
+def solomonic(m,hand):
+    """Twisted bronze shaft with a continuous vine cast in the raised flute."""
+    plinth(m)
+    m.turn(0,0,1.885,[(0,.687),(.052,.708),(.143,.648),(.18,.561),(.202,.547),
+                 (.258,.591),(.297,.579),(.38,.479),(.466,.447)],CAST,24)
+    for z,rad in ((1.936,.7),(2.108,.567),(2.196,.588),(2.324,.487)):
+        m.turn(0,0,z,[(-.03,rad*.95),(.0,rad*1.015),(.026,rad),(.052,rad*.93)],GOLD,24)
+
+    # The axis itself spirals and eases back onto the centreline at both
+    # collars. Counter-turning shafts share the same start and end heights.
+    def shaft(t,a,lift=0.):
+        z=2.321+6.211*t
+        theta=t*hand*tau*2.31
+        sweep=min(1.,max(0.,sin(pi*t)*4.1))
+        rad=.397+.026*sin(pi*t)-.032*t+.027*cos(4*a)+lift
+        return (.117*sweep*cos(theta)+rad*cos(a+theta),
+                .117*sweep*sin(theta)+rad*sin(a+theta),z)
+
+    m.loft([[shaft(j/84,a) for a in circle(32)] for j in range(85)],BRONZE)
+    for i,a in enumerate(circle(4)):
+        path=[shaft(j/84,a,.006) for j in range(85)]
+        m.tube(path,.042,GOLD if i%2 else CAST,6,axis=(0,0,1))
+        if i%2:
+            # Alternating copper and gilt vine leaves sit above the casting.
+            for j in range(21):
+                t=(j+.78)/22
+                side=(-1)**j
+                m.tube([shaft(t+d,a+side*k,q) for d,k,q in
+                       ((0.,0.,.026),(.01,.148,.076),(.023,.289,.102),(.036,.294,.071))],
+                       [.017,.073,.061,.009],GOLD if j%3 else VERDIGRIS,6)
+                if j%4==0:
+                    x,y,z=shaft(t+.018,a-side*.123,.049)
+                    for dx,dy,dz in ((0.,0.,0.),(.047,.031,-.041),(.026,-.024,-.089)):
+                        m.turn(x+dx,y+dy,z+dz,[(-.044,.023),(0.,.052),(.047,.022)],CAST,6)
+    for a in circle(12):
+        with place(m,0.,0.,angle=a):
+            acanthus(m,2.252,.345,.523,.179,.094,BRONZE)
+    m.turn(0,0,8.38,[(0,.352),(.096,.453),(.166,.43),(.206,.487),(.32,.42),
+                     (.69,.536),(.928,.646),(.991,.735)],CAST,24)
+    for z,r in ((8.461,.478),(8.56,.503),(9.291,.678)):
+        m.turn(0,0,z,[(-.029,r*.94),(.008,r),(.053,r*.97)],GOLD,22)
+    for a in circle(10):
+        with place(m,0,0,angle=a):
+            acanthus(m,8.538,.434,.547,.246,.174,BRONZE)
+        with place(m,0,0,angle=a+pi/10):
+            acanthus(m,8.839,.542,.523,.236,.191,GOLD)
+    # Diagonal volutes take the square upper block over the circular capital.
+    for a in circle(4):
+        with place(m,0,0,angle=a+.25*pi):
+            m.tube([(u,0.,h) for u,h in ((.415,8.901),(.609,9.217),(.847,9.431),
+                    (1.018,9.421),(1.073,9.309),(1.017,9.208),(.912,9.226),(.921,9.298))],
+                   [.049,.089,.125,.102,.087,.072,.061,.053],GOLD,8,axis=(0,1,0))
+    m.tablet(0,0,9.346,1.52,1.52,.144,CAST,.034)
+    m.tablet(0,0,9.486,1.613,1.613,.095,GOLD,.023)
+
+
+def pelmet(m,half):
+    """Bronze curtain with scalloped valance, gilt piping and hanging drops."""
+    count=72
+    rings=[]
+    for i in range(count+1):
+        u=i/count
+        y=half*(2.*u-1.)
+        # Three swags gather at four suspension points beneath the cornice.
+        low=9.514-.662*abs(sin(u*pi*3))**.74
+        x=-.052*sin(tau*23*u)-.027*cos(tau*37*u)
+        rings.append([(x*w+d,y,low+(9.877-low)*t) for d,w,t in
+                      ((-.044,1.,.0),(-.065,.75,.52),(-.037,.31,1.),
+                       (.046,.31,1.),(.021,.75,.52),(.033,1.,.0))])
+    m.loft(rings,CAST)
+    m.tube([row[0] for row in rings],.043,GOLD,6)
+    m.tube([(x-.017,y,z+.103) for (x,y,z),*_ in rings],.023,BRONZE,5)
+    for i in range(1,count,3):
+        x,y,z=rings[i][0]
+        m.turn(x,y,z,[(-.229,.061),(-.147,.039),(-.12,.058),(-.071,.063),
+                      (-.041,.028),(.007,.024)],GOLD if i%2 else BRONZE,7,.091)
+    for frac in (-1./3.,1./3.):
+        with place(m,-.106,frac*half,9.513):
+            for s in (-1,1):
+                m.tube([(-.025,s*y,z) for y,z in ((0,.183),(.221,.148),(.241,-.074),
+                       (.168,-.205),(.108,-.06))],[.069,.075,.056,.032,.013],GOLD,6)
+            m.turn(0.,0.,-.564,[(0,.096),(.078,.12),(.244,.061),(.296,.114),
+                                  (.383,.087),(.446,.139),(.714,.046)],GILT,10,.142)
+
+
+def rib(m,reach):
+    """An S-shaped diagonal carried on a deep scroll above each capital."""
+    def curve(t):
+        # Cubic sweep from the curling foot to the lantern collar.
+        u=1.-t
+        r=reach*u**3+(reach-.424)*3*u*u*t+.97*3*u*t*t+.122*t**3
+        z=10.69*u**3+13.903*3*u*u*t+12.139*3*u*t*t+14.133*t**3
+        return r,z
+    layers=[]
+    for i in range(29):
+        t=i/28
+        r,z=curve(t)
+        a,b=curve(t-.003)
+        c,d=curve(t+.003)
+        scale=(.131+.114*abs(2*t-1))/sqrt((d-b)**2+(c-a)**2)
+        layers.append([(r+q*(d-b)*scale,w,z-q*(c-a)*scale) for q,w in
+                       ((1.,.134),(.771,.181),(-.81,.181),(-1.,.121),
+                        (-1.,-.121),(-.81,-.181),(.771,-.181),(1.,-.134))])
+    m.loft(layers,CAST)
+    for index in (0,2,5,7):
+        m.tube([layer[index] for layer in layers],.039,GOLD,6,axis=(0,1,0))
+    for s in (-1,1):
+        for j in range(3,26,2):
+            r,z=curve(j/28)
+            m.tube([(r,s*.151,z),(r,s*.209,z)],.052,BRONZE,8,axis=(0,0,1))
+        path=[(reach+u,s*.131,z) for u,z in ((-.903,12.503),(-.521,12.416),
+               (-.213,12.327),(.14,12.11),(.323,11.781),(.201,11.517),
+               (-.037,11.476),(-.188,11.678),(-.061,11.821),(.03,11.758))]
+        m.tube(path,[.047,.076,.091,.139,.144,.121,.106,.089,.066,.059],
+               BRONZE,8,axis=(0,1,0))
+        m.tube([(r,side+s*.095,h) for r,side,h in path],.024,GILT,5,axis=(0,1,0))
+
+
+def baldachin(m):
+    """An openwork ciborium over the altar on four handed Solomonic shafts."""
+    x,y=3.32,4.08
+    for u in (-x,x):
+        for v in (-y,y):
+            with place(m,u,v):
+                solomonic(m,1 if u*v>0 else -1)
+                for z,w,h,tint in ((9.573,1.839,.176,BRONZE),(9.735,1.711,.411,CAST),
+                                   (10.135,1.783,.117,GOLD),(10.243,1.894,.196,BRONZE),
+                                   (10.43,1.933,.076,GILT),(10.503,1.809,.182,CAST)):
+                    m.tablet(0.,0.,z,w,w,h,tint,.019)
+            with place(m,0,0,angle=atan2(v,u)):
+                rib(m,sqrt(x*x+y*y))
+    for a in range(4):
+        with place(m,0,0,angle=a*pi*.5):
+            half,depth=(x,y) if a%2 else (y,x)
+            with place(m,-depth-.283,0.,0.):
+                pelmet(m,half-.585)
+            for z,w,d,h,col in ((9.562,.763,.0,.181,CAST),(9.704,.921,.0,.079,GOLD),
+                     (9.78,.873,.0,.419,BRONZE),(10.191,.941,.0,.107,GILT),
+                     (10.294,1.134,.0,.127,BRONZE),(10.412,1.204,.0,.108,GOLD),
+                     (10.509,.948,.0,.148,CAST)):
+                m.tablet(-depth,d,z,w,half*2.,h,col,.023)
+            # Dentils, leaf bosses and two smaller finials on each frontage.
+            for i in range(-10,11):
+                v=i*(half-.97)/10
+                m.tablet(-depth-.494,v,10.133,.155,.115,.133,BRONZE,.012)
+                m.tube([(-depth-.416,v,9.961),(-depth-.477,v,9.961)],.063,
+                       GOLD,6,axis=(0,1,0))
+            for side in (-1,1):
+                m.turn(-depth-.167,side*(half-.649),10.645,
+                       [(0.,.26),(.077,.283),(.168,.151),(.281,.121),
+                        (.36,.228),(.613,.19),(.669,.126),(.769,.211),
+                        (.818,.138),(.938,.064),(1.079,.026)],BRONZE,12,.128)
+                for z,r in ((10.746,.245),(11.042,.213),(11.391,.207)):
+                    m.turn(-depth-.167,side*(half-.649),z,[(0.,r),(.036,r*1.106)],GILT,12)
+    # A coffered soffit and gilded glory are visible looking up from the
+    # altar rail. The roof follows the square plan below the open ribs.
+    m.tablet(0.,0.,9.69,x*2.,y*2.,.21,CAST,.048)
+    for s in (-1,1):
+        m.tablet(0.,s*(y-.58),9.608,x*2.-.973,.104,.089,GOLD,.019)
+        m.tablet(s*(x-.58),0.,9.607,.104,y*2.-.973,.089,GOLD,.019)
+    for r,depth,mat in ((1.188,9.613,BRONZE),(.94,9.505,GOLD),(.741,9.42,BRONZE)):
+        m.turn(0.,0.,depth,[(0.,r*.957),(.064,r),(.114,r*.996)],mat,32)
+    for i,a in enumerate(circle(44)):
+        with place(m,0.,0.,angle=a):
+            m.tube([(u,0.,9.56) for u in (.968,1.237,1.927 if i%2 else 2.371)],
+                   [.052,.096,.004],GILT if i%2 else GOLD,6,axis=(0,0,1))
+    # Orb and cross at the apex of the four curved ribs.
+    m.turn(0,0,13.701,[(0.,.321),(.142,.551),(.248,.584),(.411,.324),
+                       (.479,.184)],BRONZE,24)
+    m.turn(0,0,14.072,[(0.,.113),(.087,.22),(.183,.281),(.336,.275),
+                       (.444,.202),(.523,.071)],GOLD,22)
+    m.turn(0,0,14.297,[(0.,.286),(.054,.286)],CAST,24)
+    with place(m,0.,0.,14.526):
+        processional_cross(m,1.221)
+
+
 def build():
     out={}
-    for name,carve in (("Pew",pew),("BannerA",lambda m:banner(m,0)),("BannerB",lambda m:banner(m,1)),
-                       ("Swag",swag),("Censer",censer),("Pricket",pricket),("Votive",votive),
-                       ("Altar",altar),("Reliquary",reliquary),("Reredos",reredos)):
+    for name,carve in (("Pew",pew),("Missal",missal),("Pricket",pricket),("Votive",votive),
+                       ("Altar",altar),("Baldachin",baldachin),("Reredos",reredos)):
         model=Carving()
         carve(model)
         key="ValeOrra"+name

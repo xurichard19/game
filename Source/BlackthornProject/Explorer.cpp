@@ -97,6 +97,8 @@ void AWalker::Tick(float Dt)
     const EOrraRoom Here=PC?PC->Room():EOrraRoom::Outside;
     const bool Inside=Here!=EOrraRoom::Outside;
     const bool Home=Here==EOrraRoom::Wynd;
+    if(!Inside && FApp::CanEverRender())
+        if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>()) Mode->PrepareWynd(GetActorLocation());
     const int32 Rain=PC && !Inside ? PC->Controls().Rain : 0;
     if(Rain!=LastRain)
     {
@@ -175,11 +177,9 @@ void AWalker::Tick(float Dt)
         Spray*=.99953f;
         if(Home)
         {
-            // A soft wash of rain behind wood, with short dry snaps as
-            // pockets in the logs open. Keep the falloff in audio samples.
-            if(Noise>.99984f) Cinder=.074f+.046f*Gust;
-            Cinder*=.9955f;
-            Air=Air*.16f+RainVolume*(High-Low)*.8f+(High+.4f*Noise)*Cinder;
+            // Keep only rain and wind in the head-locked ambience. The fire
+            // is a separate spatial sound attached to the occupied room.
+            Air=Air*.16f+RainVolume*(High-Low)*.8f;
         }
         else if(Inside)
         {
@@ -187,7 +187,8 @@ void AWalker::Tick(float Dt)
             // beating pair of tones under the stone footfalls.
             Air=Air*.083f+.0028f*(FMath::Sin(AudioTime*274.)+FMath::Sin(AudioTime*275.1));
         }
-        Sample = (int16)FMath::Clamp(25000.f*(Air+Foot),-32000.f,32000.f);
+        const float Hinge=GateSample<GateAudio.Num() ? GateAudio[GateSample++] : 0.f;
+        Sample = (int16)FMath::Clamp(25000.f*(Air+Foot)+Hinge,-32000.f,32000.f);
         Impact*=bStone?.99892f:.99927f;
         AudioTime+=1./24000.;
     }
@@ -476,6 +477,16 @@ void ARoamController::PlayerTick(float Dt)
             if(InspectionFrame < (bSmoke?25:125)) return;
         }
     }
+    if(HouseStep)
+    {
+        MoveWyndDoor(Dt);
+        return;
+    }
+    if(WestOpening>0.f)
+    {
+        MoveWestDoor(Dt);
+        return;
+    }
     if(DoorFade>0.f)
     {
         DoorFade-=Dt;
@@ -537,6 +548,17 @@ void ARoamController::PlayerTick(float Dt)
     if (WasInputKeyJustPressed(EKeys::E) && DoorPrompt())
     {
         Walker->GetCharacterMovement()->StopMovementImmediately();
+        if(const auto* Door=FacingHome())
+        {
+            StartWyndDoor(*Door);
+            return;
+        }
+        if(FacingWestDoor())
+        {
+            WestOpening=UE_SMALL_NUMBER;
+            if(OnFoot) OnFoot->StartGateSound();
+            return;
+        }
         DoorFade=.22f;
         if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(0.f,1.f,.19f,FLinearColor::Black,false,true);
         return;

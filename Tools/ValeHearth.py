@@ -208,17 +208,7 @@ def coals(m, rng):
                              ((.04, a), (radius, a), (radius, a+.642), (.04, a+.642))]
                             for d in (lo+.005, hi)],
                            rng.choice(("33_42_34_29", "33_62_52_45", SOOT)))
-    # Low, tapering wisps at the broken ends of the logs.
-    for i in range(13):
-        y = (-1 if i%2 else 1)*rng.uniform(.17, .30)
-        x = (-.684+.13*y if i%3 else -.409-.17*y)+rng.uniform(-.039, .039)
-        h = rng.uniform(.116, .253)
-        r = rng.uniform(.014, .041)
-        skew = rng.uniform(-.048, .048)
-        m.loft([[(x+u+r*size*cos(a), y+skew*t+r*.65*size*sin(a), .13+h*t)
-                 for a in circle(6)] for t, u, size in
-                ((0., 0., .54), (.24, -.009, 1.), (.57, .013, .59),
-                 (.82, -.001, .21), (1., .005, .05))], rng.choice(COAL[1:]))
+    # The rising flames and cinders start on these logs in WyndFire.cpp.
 
 
 def kindling(m, rng):

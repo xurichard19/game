@@ -15,7 +15,7 @@ echo Starting Blackthorn Project. The first launch may take some time to prepare
 set "MODE=-fullscreen"
 set "SIZE="
 set "CHECK="
-for %%M in (inspect study concepts film walk reverse bench roam audit homes church) do if /I "%~1"=="%%M" set "CHECK=%%M"
+for %%M in (inspect study concepts film walk reverse bench roam audit homes threshold church) do if /I "%~1"=="%%M" set "CHECK=%%M"
 if defined CHECK set "MODE=-windowed"
 if /I "%~1"=="windowed" set "MODE=-windowed"
 if /I "%MODE%"=="-windowed" set "SIZE=-ResX=1600 -ResY=900"
@@ -33,11 +33,16 @@ exit /b 0
 :inspect
 set "LOG=%CD%\Saved\Logs\Vale%CHECK%.log"
 set "TEST=-RenderOffscreen -DunInspect -Vale%CHECK%"
+set "AUDIO=-NoSound"
+set "FPS=60"
+if /I "%CHECK%"=="threshold" set "TEST=%TEST% -ValeHomes"
+if /I "%CHECK%"=="threshold" set "AUDIO=-DeterministicAudio"
+if /I "%CHECK%"=="threshold" set "FPS=30"
 if /I "%CHECK%"=="concepts" set "TEST=%TEST% -ValeStudy"
 if /I "%CHECK%"=="church" set "TEST=%TEST% -OrraReview -OrraWalk"
 if /I "%CHECK%"=="church" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
 for %%M in (walk reverse) do if /I "%CHECK%"=="%%M" set "TEST=-nullrhi -DunSmoke -Vale%CHECK%"
-"%UE59_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\BlackthornProject.uproject" %OPTIONS% "-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=%CD%\DerivedDataCache" -NoZenAutoLaunch -NoSound -NoLogTimes -NoAssetRegistryCache -NoAnalytics -NoCrashDialog -NoShaderWorkerDebug -NoVSync %TEST% -UseFixedTimeStep -FPS=60 -unattended -ForceRes "-UserDir=%CD%\Saved\Dev\Vale%CHECK%" "-abslog=%LOG%"
+"%UE59_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\BlackthornProject.uproject" %OPTIONS% "-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=%CD%\DerivedDataCache" -NoZenAutoLaunch %AUDIO% -NoLogTimes -NoAssetRegistryCache -NoAnalytics -NoCrashDialog -NoShaderWorkerDebug -NoVSync %TEST% -UseFixedTimeStep -FPS=%FPS% -unattended -ForceRes "-UserDir=%CD%\Saved\Dev\Vale%CHECK%" "-abslog=%LOG%"
 if errorlevel 1 goto :testfail
 findstr /I /C:"Failed to compile Material /Game/" /C:"missing usage flag Nanite" /C:"Ensure condition failed" /C:"Fatal error" /C:"BLACKTHORN_MISSING" /C:"VALE_LANDING" /C:"VALE_LEG FAIL" "%LOG%" >nul && goto :testfail
 findstr /C:"BLACKTHORN_KIT " "%LOG%" >nul || goto :testfail
@@ -48,6 +53,10 @@ for %%M in (walk reverse) do if /I "%CHECK%"=="%%M" (
 if /I "%CHECK%"=="church" (
     findstr /C:"ORRA_CHECK PASS" "%LOG%" || goto :testfail
     findstr /C:"ORRA_PAN " /C:"ORRA_STAIR " /C:"ORRA_LOAD " "%LOG%"
+    goto :passed
+)
+if /I "%CHECK%"=="threshold" (
+    findstr /C:"WYND_FILM PASS" "%LOG%" || goto :testfail
     goto :passed
 )
 if /I "%CHECK%"=="homes" (

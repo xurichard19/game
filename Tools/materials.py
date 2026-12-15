@@ -86,6 +86,9 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         mat = ue.AssetToolsHelpers.get_asset_tools().create_asset(
             name, "/Game/Materials", ue.Material, ue.MaterialFactoryNew())
     mat.set_editor_property("two_sided", name != "M_Haar")
+    if name=="M_WyndFlame":
+        mat.set_editor_property("blend_mode", ue.BlendMode.BLEND_ADDITIVE)
+        mat.set_editor_property("translucency_pass", ue.MaterialTranslucencyPass.MTP_BEFORE_DOF)
     if name in ("M_Haar","M_Rain"):
         # Only mist clips its own ray. Rain depth-tests against the street
         # without writing moving foreground triangles into the opaque depth.
@@ -133,7 +136,7 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
             if label in scans:
                 node.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_MASKS
                                          if scans[label][1] else ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
-        output = "A" if label=="Exposure" else ""
+        output = "A" if label in ("Exposure","Alpha") else ""
         if node_type == ue.MaterialExpressionScalarParameter:
             node.set_editor_property("parameter_name", label)
             node.set_editor_property("default_value", 0.0)
@@ -264,15 +267,34 @@ build("M_Line", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVerte
 build("M_Orra", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
                  "Pos":ue.MaterialExpressionWorldPosition,"TimeSec":ue.MaterialExpressionTime,
                  "Origin":ue.MaterialExpressionVectorParameter,"Daylight":ue.MaterialExpressionScalarParameter,
-                 "RockColor":obj,"RockNormal":obj,"Twill":obj,
+                 "RockColor":obj,"RockNormal":obj,"Twill":obj,"LichenColor":obj,"LichenNormal":obj,
                  **{key:obj for key in scans if key.startswith(("Beam","Strata"))}},finishes,tangent=True)
+wynd=FOREST.parent/"WyndSources"
+for suffix,key in (("diff","PlankColor"),("nor_dx","PlankNormal"),("arm","PlankARM")):
+    source(key,wynd/("wood_planks_"+suffix+"_2k.jpg"),suffix!="diff")
 build("M_Bothy", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
                   "Pos":ue.MaterialExpressionWorldPosition,"TimeSec":ue.MaterialExpressionTime,
-                  "Dye":ue.MaterialExpressionVectorParameter,
+                  "Dye":ue.MaterialExpressionVectorParameter,"PlankColor":obj,"PlankNormal":obj,"PlankARM":obj,
                   "Moonlight":ue.MaterialExpressionScalarParameter,"Overcast":ue.MaterialExpressionScalarParameter,
                   "RockColor":obj,"RockNormal":obj,"LimeColor":obj,"LimeNormal":obj,"Twill":obj,
                   **{key:obj for key in scans if key.startswith(("Beam","Rubble","Strata")) and key!="RubbleHeight"}},
       finishes,tangent=True)
+build("M_WyndFlame", {"Paint":ue.MaterialExpressionVertexColor,"Alpha":ue.MaterialExpressionVertexColor},
+      [("Density",kind.CMOT_FLOAT1,mp.MP_OPACITY)],unlit=True,code="Density=Alpha; return Paint.rgb*7.;")
+import sys
+sys.path.insert(0,str(ROOT))
+from WyndSources import GOODS
+for label,model in GOODS.items():
+    for suffix,key in (("diff","Albedo"),("nor_gl","Surface"),("arm","AORM")):
+        source(key,wynd/"textures"/(model+"_"+suffix+"_1k.jpg"),suffix!="diff")
+    build("M_"+label, {"Coord":coord,"Finish":coord,"Albedo":obj,"Surface":obj,"AORM":obj},finishes,
+          tangent=True,code="""
+          float3 orm=AORM.Sample(AORMSampler,Coord).rgb;
+          Bump=normalize((Surface.Sample(SurfaceSampler,Coord).rgb*2.-1.)*float3(1,-1,1));
+          Occlusion=orm.r*Finish.y; Rough=clamp(orm.g,.23,.97); Metal=orm.b;
+          Spec=.32; Glow=0.;
+          return Albedo.Sample(AlbedoSampler,Coord).rgb*(.26+.74*Finish.y);""")
+    del scans["Albedo"],scans["Surface"],scans["AORM"]
 build("M_Inn", {"Coord":coord,"Paint":ue.MaterialExpressionVertexColor,"Pos":ue.MaterialExpressionWorldPosition,
                 "Moonlight":ue.MaterialExpressionScalarParameter,"Overcast":ue.MaterialExpressionScalarParameter,
                 "RainStrength":ue.MaterialExpressionScalarParameter,"TimeSec":ue.MaterialExpressionTime,

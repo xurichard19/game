@@ -111,85 +111,99 @@ namespace
 
         void Nave()
         {
-            Paving(8);
+            Block({40.,0.,-.19},{80.,38.,.38});
+            for(int I=0;I<8;++I)
+            {
+                const double X=10.*I;
+                for(int J=0;J<4;++J)
+                {
+                    const bool Flip=(I+J)%2!=0;
+                    Kit.Add(TEXT("ValeOrraMarble"),{X+10.*Flip,9.5*(J+Flip)-19.,0.},Flip?180.:0.);
+                }
+                if(I<=5) Kit.Add(TEXT("ValeOrraIntarsia"),{X,0.,0.});
+                if(I==4) Kit.Add(TEXT("ValeOrraDome"),{X,0.,0.});
+                else if(I!=5) Kit.Add(TEXT("ValeOrraVault"),{X,0.,0.});
+            }
+            for(double X:{5.,25.,45.}) Kit.Add(TEXT("ValeOrraOpus"),{X,0.,0.});
+            Kit.Add(TEXT("ValeOrraCompass"),{55.,0.,.003});
             Kit.Add(TEXT("ValeOrraEast"),V::ZeroVector);
             Kit.Add(TEXT("ValeOrraNarthex"),V::ZeroVector);
             Kit.Add(TEXT("ValeOrraCryptDoor"),V::ZeroVector);
-            Block({.02,0.,7.},{1.3,30.,15.});
-            Block({64.,0.,7.},{1.7,30.,15.});
+            Block({.02,0.,7.},{1.52,38.,15.});
+            Block({80.,0.,7.},{1.9,38.,15.});
             for(double S:{-1.,1.})
             {
-                Block({32.,15.*S,7.},{64.,1.4,15.});
+                Block({40.,19.*S,7.},{80.,1.6,15.});
                 for(int I=0;I<=8;++I)
                 {
-                    const double X=8.*I;
-                    Kit.Add(TEXT("ValeOrraPier"),{X,7.*S,0.});
-                    if(I>0 && I<8) Block({X,7.*S,5.},{1.79,1.79,10.});
+                    const double X=10.*I;
+                    Kit.Add(TEXT("ValeOrraPier"),{X,9.5*S,0.});
+                    Block({X,9.5*S,5.},{2.86,3.22,10.});
                     if(I==8) continue;
-                    const V Foot(X+(S<0.?8.:0.),0.,0.);
+                    const V Foot(X+(S<0.?10.:0.),0.,0.);
                     Kit.Add(TEXT("ValeOrraArcade"),Foot,S<0.?180.:0.);
                     Kit.Add(TEXT("ValeOrraAisle"),Foot,S<0.?180.:0.);
-                    if(S>0.) Kit.Add(TEXT("ValeOrraVault"),Foot);
-                    // Shafts and plinths projecting from the outer walls.
-                    if(I) Block({X,14.16*S,4.},{1.32,1.12,8.});
+                    if(I) Block({X,18.45*S,4.},{1.55,1.13,8.});
                 }
 
-                for(double X:{10.5,12.,13.5,15.,18.5,20.,21.5,23.,26.5,28.,29.5,31.,34.5,36.,37.5})
+                // Keep both cross aisles and the crossing beneath the dome open.
+                FRandomStream Wear(S>0.?534:812);
+                for(double X:{10.,11.65,13.3,16.7,18.35,20.,21.65,23.3,26.7,28.35,30.,31.65,33.3,36.7,38.35})
                 {
-                    Kit.Add(TEXT("ValeOrraPew"),{X,4.4*S,0.});
-                    Block({X,4.4*S,.6},{.81,2.55,1.2});
+                    const V Seat(X+Wear.FRandRange(-.08f,.08f),6.08*S+Wear.FRandRange(-.09f,.09f),0.);
+                    const double Angle=Wear.FRandRange(-1.52f,1.52f);
+                    Kit.Add(TEXT("ValeOrraPew"),Seat,Angle);
+                    if(Wear.FRand()<.19f) Kit.Add(TEXT("ValeOrraMissal"),Seat,Angle);
+                    Block(Seat+V(0.,0.,.6),{.81,2.55,1.2},FRotator(0.,Angle,0.));
                 }
-                for(double X:{8.,24.,40.,56.})
+                for(double X:{7.7,15.,25.,35.,41.6,50.,60.})
                 {
-                    const int I=int(X-8.)/16;
-                    Kit.Add((I+int(S<0.))%2?TEXT("ValeOrraBannerA"):TEXT("ValeOrraBannerB"),
-                            {X,7.*S,0.},S<0.?180.:0.);
+                    Kit.Add(TEXT("ValeOrraVotive"),{X,5.67*S,0.});
+                    Block({X,5.67*S,.48},{.73,.73,.96});
+                    Flame({X,5.67*S,1.14},54.f,4.4f);
                 }
-                for(double X:{12.,28.,44.,50.})
+                for(double X:{64.68,71.32})
                 {
-                    Kit.Add(TEXT("ValeOrraCenser"),{X,4.05*S,0.});
-                    Flame({X,4.05*S,6.62},148.f,6.6f);
+                    Block({X,4.08*S,4.},{1.62,1.62,8.});
+                    Flame({X-1.16,3.31*S,2.23},110.f,6.f);
                 }
-                for(double X:{8.,24.,40.,48.})
+                for(double X:{62.,67.})
                 {
-                    Kit.Add(TEXT("ValeOrraVotive"),{X,5.1*S,0.});
-                    Block({X,5.1*S,.48},{.73,.73,.96});
-                    Flame({X,5.02*S,1.14},64.f,4.5f);
+                    Kit.Add(TEXT("ValeOrraPricket"),{X,3.25*S,0.});
+                    Block({X,3.25*S,1.1},{.57,.57,2.2});
+                    Flame({X,3.25*S,2.51},116.f,6.f);
                 }
-                for(double X:{52.,55.9})
-                {
-                    Kit.Add(TEXT("ValeOrraPricket"),{X,3.62*S,0.});
-                    Block({X,3.62*S,1.1},{.57,.57,2.2});
-                    Flame({X,3.62*S,2.51},132.f,6.f);
-                }
-                Flame({53.61,1.7*S,2.03},72.f,5.f);
+                Flame({67.88,1.67*S,1.94},68.f,5.f);
+                Flame({73.21,2.3*S,2.35},88.f,5.5f);
             }
-            for(double X:{16.,32.,48.}) Kit.Add(TEXT("ValeOrraSwag"),{X,0.,0.});
-            Kit.Add(TEXT("ValeOrraAltar"),{54.,0.,0.});
-            Kit.Add(TEXT("ValeOrraReredos"),{58.,0.,0.});
-            Kit.Add(TEXT("ValeOrraReliquary"),{54.,0.,0.});
-            Block({54.,0.,.62},{1.55,5.38,1.24});
-            Block({58.,0.,4.},{1.37,10.4,8.});
-            Flame({56.65,0.,3.55},181.f,7.f);
-            Window({3.1,0.,5.4},{0.,0.,1.6},2.9f,4.6f,Wax,111.f,7.f);
-            Flame({44.,13.4,2.32},145.f,6.5f,Verdigris);
-            for(int I=0;I<5;++I) Kit.Add(TEXT("ValeOrraBorder"),{I*8.,0.,0.});
-            for(int I=1;I<10;++I) Kit.Add(TEXT("ValeOrraRunner"),{I*4.,0.,0.});
-            Kit.Add(TEXT("ValeOrraCompass"),{44.,0.,0.});
-            Kit.Add(TEXT("ValeOrraRunner"),{48.,0.,0.});
-            Kit.Add(TEXT("ValeOrraBorder"),{48.,0.,0.});
+            Kit.Add(TEXT("ValeOrraBaldachin"),{68.,0.,0.});
+            Kit.Add(TEXT("ValeOrraAltar"),{68.,0.,0.});
+            Kit.Add(TEXT("ValeOrraReredos"),{74.,0.,0.});
+            Block({68.,0.,.62},{1.55,5.38,1.24});
+            Block({74.,0.,4.},{1.37,10.4,8.});
+            Flame({72.67,0.,3.55},112.f,7.f);
+            Flame({55.,17.28,2.32},107.f,6.35f,Verdigris);
 
-            for(double X:{4.,20.,36.,52.})
+            // Broad side light gives the limestone relief. Smaller beams
+            // pick out the crossing and the gilded work above the altar.
+            Window({3.3,0.,5.4},{0.,0.,1.6},2.9f,4.6f,Wax,99.f,7.f);
+            for(double X:{5.,25.,45.,65.})
             {
-                Window({X,13.9,6.7},{X,6.,1.},2.3f,5.f,Pale,345.f,14.f);
-                Window({X+8.,-13.9,6.7},{X+8.,-6.,1.},2.3f,5.f,Pale,474.f,14.f);
-                Window({X,6.1,21.6},{X,-6.,10.},3.f,6.f,Pale,1450.f,26.f);
-                Window({X+8.,-6.1,21.6},{X+8.,6.,10.},3.f,6.f,Pale,1850.f,26.f);
+                Window({X,17.98,7.8},{X,7.,1.},2.6f,5.f,Pale,350.f,17.f);
+                Window({X+10.,-17.98,7.8},{X+10.,-7.,1.},2.6f,5.f,Pale,466.f,17.f);
+                Window({X,8.47,19.9},{X,-6.,9.},4.f,6.f,Pale,1180.f,28.f);
+                Window({X+10.,-8.47,19.9},{X+10.,6.,9.},4.f,6.f,Pale,1950.f,28.f);
             }
-            Window({62.,0.,18.},{45.,0.,2.},9.f,10.f,Pale,3550.f,35.f);
+            for(double X:{11.,31.,69.})
+                Window({X,0.,20.8},{X,0.,33.},6.f,7.f,Pale,1490.f,22.f);
+            Window({50.,0.,33.5},{50.,0.,46.},9.f,9.f,Pale,2240.f,21.f);
+            Window({50.,0.,33.35},{50.,0.,0.},10.f,10.f,Pale,5340.f,46.f);
+            Window({78.,0.,18.},{58.,0.,2.},9.f,10.f,Pale,3060.f,39.f);
             Window({2.,0.,12.},{18.,0.,1.},5.f,6.f,Pale,1130.f,20.f);
-            for(double X:{12.,28.,44.}) Shaft({X+1.93,-5.87,20.5},{X+2.21,7.82,0.},1100.f,8.f,Pale);
-            Shaft({50.,-3.8,12.8},{54.,0.,1.},440.f,16.f,{1.f,.72f,.45f});
+            for(double X:{15.,35.}) Shaft({X+1.2,-8.,21.3},{X+2.75,6.,0.},925.f,8.f,Pale);
+            Shaft({50.,-7.85,36.},{54.,3.,0.},2020.f,7.f,Pale);
+            Shaft({59.,-5.3,19.3},{68.,0.,4.4},915.f,19.f,{1.f,.8f,.55f});
+            Window({64.,-2.,15.2},{68.,0.,10.},4.f,3.f,Wax,453.f,14.f);
         }
 
         void Tomb()
@@ -215,7 +229,11 @@ namespace
                 for(double X:{8.,16.,24.,32.}) Block({X,7.*S,4.},{1.71,1.71,8.});
                 for(double X:{-33.5,-28.,-22.,-16.,-10.,-4.})
                     Flame({X,1.91*S,Orra::Stair(X)+1.7},47.f,5.25f);
-                for(double X:{4.,20.,36.}) Flame({X,11.65*S,1.62},65.f,5.4f);
+                for(double X:{4.,12.,20.,28.,36.})
+                    Kit.Add(TEXT("ValeOrraSpalls"),{X,S*11.39,0.},S>0.?180.:0.);
+                for(double X:{4.,20.,36.}) Flame({X,11.52*S,1.67},93.f,6.3f);
+                for(double X:{12.,28.})
+                    Window({X,8.9*S,4.45},{X,13.7*S,1.9},1.8f,2.3f,{.56f,.61f,.65f},93.f,8.f);
                 for(double X:{23.55,28.45}) Flame({X,1.8*S,1.51},75.f,5.f);
                 Flame({38.47,S*2.3,1.62},73.f,4.6f);
             }
@@ -223,7 +241,7 @@ namespace
             for(double X:{-30.,-18.,-6.})
                 Window({X,0.,Orra::Stair(X)+3.9},{X-2.,0.,Orra::Stair(X)+.7},2.4f,2.f,Pale,86.f,8.7f);
             Shaft({24.,-.9,13.6},{26.,0.,1.6},495.f,17.f,{.44f,.62f,.70f});
-            Window({38.5,0.,8.45},{18.,0.,.82},4.f,5.f,Verdigris,948.f,31.f);
+            Window({38.5,0.,8.45},{18.,0.,.82},4.f,5.f,Verdigris,639.f,31.f);
             Window({2.,0.,8.},{20.,0.,0.},3.f,4.f,Pale,372.f,22.f);
             Window({19.,-9.,6.8},{19.,4.,1.},4.f,6.f,Pale,581.f,24.f);
             Window({11.,10.,7.},{14.,-3.,2.},4.f,6.f,Pale,442.f,23.f);
@@ -304,7 +322,8 @@ void AGroundsMode::LightChurch()
     for(auto* L:Lights)
     {
         if(!L->ComponentHasTag(TEXT("Daylight"))) continue;
-        L->SetLightColor(FLinearColor(.215f,.33f,.535f)*(.275f+.725f*Day),true);
+        const auto Moon=FLinearColor(.048f,.077f,.124f),Sunrise=FLinearColor(.268f,.253f,.226f);
+        L->SetLightColor(FMath::Lerp(Moon,Sunrise,Day),true);
     }
 }
 
@@ -328,13 +347,12 @@ const TCHAR* ARoamController::DoorPrompt() const
     const FVector Forward=FRotator(0.,GetControlRotation().Yaw,0.).Vector();
     if(Here==EOrraRoom::Outside)
     {
-        if(P.Y>134.7 && P.Y<139.1 && FMath::Abs(P.X-123.)<2.91 &&
-           P.Z>82.7 && P.Z<86. && Forward.Y>.45) return TEXT("Enter St Orra's");
+        if(FacingWestDoor()) return TEXT("to enter");
     }
     else if(Here==EOrraRoom::Nave)
     {
         if(P.X<3.6 && FMath::Abs(P.Y)<2.32 && Forward.X<-.45) return TEXT("Return to the churchyard");
-        if(P.Y>11.45 && FMath::Abs(P.X-44.)<1.85 && Forward.Y>.45) return TEXT("Descend to the tomb");
+        if(P.Y>15.52 && FMath::Abs(P.X-55.)<1.63 && Forward.Y>.56) return TEXT("Descend to the tomb");
     }
     else if(P.X< -32.6 && Forward.X<-.45) return TEXT("Return to the nave");
     return nullptr;
@@ -345,12 +363,13 @@ bool ARoamController::TakeDoor()
     if(!DoorPrompt()) return false;
     if(const auto* Door=FacingHome()) return CrossThreshold(*Door);
     const EOrraRoom From=Room();
+    if(From==EOrraRoom::Outside) GetWorld()->GetAuthGameMode<AGroundsMode>()->SwingWestDoor(0.f);
     const bool Leaving=From==EOrraRoom::Nave && GetPawn()->GetActorLocation().X/Survey::WorldScale-Orra::Origin(From).X<3.6;
     if(Leaving) return FinishTravel(Orra::Porch()*Survey::WorldScale,FRotator(-6.,-90.,0.));
     const bool Down=From==EOrraRoom::Nave;
     const EOrraRoom Next=Down?EOrraRoom::Tomb:EOrraRoom::Nave;
     const FVector Point=Down?FVector(-34.18,0.,15.97):
-        From==EOrraRoom::Tomb?FVector(44.,12.78,.97):FVector(2.45,0.,.97);
+        From==EOrraRoom::Tomb?FVector(55.,16.73,.97):FVector(2.45,0.,.97);
     const FRotator View=Down?FRotator(-26.,0.,0.):
         From==EOrraRoom::Tomb?FRotator(3.,-90.,0.):FRotator(9.,0.,0.);
     if(!FinishTravel((Orra::Origin(Next)+Point)*Survey::WorldScale,View)) return false;
