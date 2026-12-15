@@ -10,6 +10,7 @@
 
 class USoundWaveProcedural;
 class UCameraComponent;
+class UWyndSidearm;
 
 UCLASS()
 class AWalker : public ACharacter
@@ -23,13 +24,18 @@ public:
     virtual void CalcCamera(float Dt, FMinimalViewInfo& ViewInfo) override;
     bool InWater() const;
     void ClearWater();
-    void ToggleCrouch(bool Sprinting);
+    void TryStartSlide();
     void EndSlide();
+    float SlideResumeSpeed() const { return SlideEntrySpeed*.65f; }
     bool IsSliding() const { return bSliding; }
     void StartGateSound();
+    UCameraComponent* Eyes() const { return View; }
+    UWyndSidearm* HeldItem() const { return Sidearm; }
+    bool CollectSidearm(int32 Slot);
     int32 WetFootfalls = 0;
 private:
     UPROPERTY() TObjectPtr<UCameraComponent> View;
+    UPROPERTY() TObjectPtr<UWyndSidearm> Sidearm;
     UPROPERTY() TObjectPtr<USoundWaveProcedural> Wind;
     UPROPERTY() TObjectPtr<class UProceduralMeshComponent> RainMesh;
     TArray<FVector> RainSeeds, RainVertices;
@@ -37,7 +43,7 @@ private:
     float LandingAge = 1.f, LandingDrop = 0.f;
     float Gait = 0.f, EyeDrop = 0.f;
     bool bSliding = false;
-    float WalkBraking = 0.f, WalkFrictionFactor = 0.f;
+    float SlideEntrySpeed = 0.f, WalkBraking = 0.f, WalkFrictionFactor = 0.f;
     bool bStoneStep = false;
     int32 LastRain = 0;
     float RainVolume = 0.f, Shelter = 0.f;
@@ -66,6 +72,7 @@ public:
     bool IsMinimapVisible() const { return bMinimap; }
     EOrraRoom Room() const;
     const TCHAR* DoorPrompt() const;
+    int32 PickupSlot() const;
     bool UsingDoor() const { return HouseStep.IsValid() || WestOpening>0.f || DoorFade>0.f; }
     void ThresholdCamera(FMinimalViewInfo& View) const;
     const Roam::FControls& Controls() const { return Preferences; }
@@ -93,10 +100,15 @@ private:
     FVector PorchReturn=FVector::ZeroVector;
     void InspectWynd();
     void FilmWynd(const struct FWyndDoor& Door,int Tick);
+    void InspectSidearm(const struct FWyndDoor& Door,int Tick);
     bool bWyndReview=false;
     float DoorFade=0.f;
     float WestOpening=0.f;
     bool FacingWestDoor() const;
+    bool FacingGate() const;
+    bool bGateOpening=false;
+    bool bKeepReview=false;
+    void InspectKeep();
     void MoveWestDoor(float Dt);
     void InspectChurch();
     bool bChurchReview=false;
@@ -142,6 +154,7 @@ public:
     FBox2D ArchLabel{ForceInit};
     FBox2D FordLabel{ForceInit};
     FBox2D OrraLabel{ForceInit};
+    FBox2D KeepLabel{ForceInit};
     FBox2D WyndLabel{ForceInit};
 private:
     UPROPERTY() TObjectPtr<UTexture2D> Relief;
@@ -149,4 +162,5 @@ private:
     void DrawMist(float Weight, Roam::ESky Sky);
     void CreateRelief();
     void DrawSettings(const ARoamController& PC);
+    void DrawSidearm(const UWyndSidearm& Item);
 };

@@ -1,4 +1,5 @@
 #include "Explorer.h"
+#include "WyndSidearm.h"
 #include "GroundsMode.h"
 #include "Survey.h"
 #include "Engine/Texture2D.h"
@@ -135,6 +136,47 @@ void ASurveyHUD::CreateRelief()
     Relief->UpdateResource();
 }
 
+void ASurveyHUD::DrawSidearm(const UWyndSidearm& Item)
+{
+    const float S=FMath::Clamp(Canvas->SizeY/900.f,.8f,2.f);
+    const float X=Canvas->SizeX*.5f,Y=Canvas->SizeY*.5f;
+    const float R=Canvas->SizeX-37*S,B=Canvas->SizeY-44*S;
+    const FLinearColor Ivory(.97f,.9f,.76f),Gold(.88f,.64f,.34f),Dark(.005f,.006f,.009f,.75f);
+    if(Item.Ready() && Item.Remaining())
+    {
+        const float Size=(1.6f+Item.Pulse())*S;
+        DrawRect(Dark,X-Size-S,Y-Size-S,2*(Size+S),2*(Size+S));
+        DrawRect(Ivory,X-Size,Y-Size,2*Size,2*Size);
+    }
+    UFont* Font=GEngine->GetMediumFont();
+    auto Label=[&](const FString& Text,float Edge,float Mid,float Scale,FLinearColor Ink)
+    {
+        float W,H;
+        GetTextSize(Text,W,H,Font,S*Scale);
+        DrawText(Text,Ink,Edge-W,Mid-H*.5f,Font,S*Scale);
+    };
+    DrawRect(Dark,R-114*S,B-22*S,125*S,44*S);
+    if(Item.Reloading()) Label(TEXT("RELOADING"),R-5*S,B,1.f,Gold);
+    else
+    {
+        Label(FString::Printf(TEXT("%02d"),Item.Remaining()),R-54*S,B,1.85f,Item.Remaining()>2?Ivory:Gold);
+        DrawLine(R-40*S,B+10*S,R-34*S,B-10*S,Gold,S);
+        FVector2D Last(R-14*S,B);
+        for(int I=1;I<=36;I++)
+        {
+            const float T=2.f*UE_PI*I/36.f;
+            const FVector2D P(R-14*S+12*S*FMath::Sin(T),B+5*S*FMath::Sin(2*T));
+            DrawLine(Last.X,Last.Y,P.X,P.Y,Ivory,1.7f*S);
+            Last=P;
+        }
+    }
+    if(const float A=Item.Hint(); A>0.f)
+    {
+        DrawRect(FLinearColor(.005f,.006f,.009f,A*.6f),R-424*S,B-16*S,304*S,32*S);
+        Label(TEXT("LMB   Fire       R   Reload       Q   Stow"),R-132*S,B,1.f,FLinearColor(.96f,.91f,.79f,A));
+    }
+}
+
 void ASurveyHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -142,14 +184,19 @@ void ASurveyHUD::DrawHUD()
     if (!PC || !PC->GetPawn() || !Canvas) return;
     const bool Full=PC->IsMapOpen();
     const bool Indoors=PC->Room()!=EOrraRoom::Outside;
-    if(!Full && !PC->IsSettingsOpen() && !PC->UsingDoor())
-    if(const TCHAR* Door=PC->DoorPrompt())
+    const bool Playing=!Full && !PC->IsSettingsOpen() && !PC->UsingDoor();
+    const auto* Walker=Cast<AWalker>(PC->GetPawn());
+    const auto* Item=Walker?Walker->HeldItem():nullptr;
+    if(Playing && Item && Item->Drawn()) DrawSidearm(*Item);
+    const TCHAR* Prompt=Playing && PC->PickupSlot()!=INDEX_NONE?TEXT("Take suppressed pistol"):
+        Playing?PC->DoorPrompt():nullptr;
+    if(Prompt)
     {
         const float Unit=FMath::Clamp(Canvas->SizeY/900.f,.8f,2.f);
         const float X=Canvas->SizeX*.5f,Y=Canvas->SizeY*.86f;
         UFont* Font=GEngine->GetMediumFont();
         float W,H;
-        const FString Text=FString::Printf(TEXT("[ E ]    %s"),Door);
+        const FString Text=FString::Printf(TEXT("[ E ]    %s"),Prompt);
         GetTextSize(Text,W,H,Font,Unit);
         DrawRect(FLinearColor(.008f,.008f,.011f,.85f),X-W*.5f-16*Unit,Y-9*Unit,W+32*Unit,H+18*Unit);
         DrawText(Text,FLinearColor(.91f,.76f,.51f),X-W*.5f,Y,Font,Unit);
@@ -167,7 +214,8 @@ void ASurveyHUD::DrawHUD()
         FMath::Clamp(FMath::Min(W/1280.f,H/720.f),.68f,2.3f);
     const FLinearColor Dark(.008f,.013f,.016f,.94f),Gold(.79f,.59f,.29f,1),Ivory(1,.9f,.67f,1);
     auto UV=Survey::ToUV(PC->GetPawn()->GetActorLocation().X*.01,PC->GetPawn()->GetActorLocation().Y*.01);
-    if(Indoors && PC->Room()!=EOrraRoom::Wynd) UV=Survey::ToUV(123.,139.);
+    const bool Church=PC->Room()==EOrraRoom::Nave || PC->Room()==EOrraRoom::Tomb;
+    if(Church) UV=Survey::ToUV(123.,139.);
     float Size=Full?FMath::Min(H*.72f,W*.84f):FMath::Min(146*S,H*.26f);
     float L=Full?(W-Size)*.5f:25*S, T=Full?(H-Size)*.5f:25*S;
     if (Full)
@@ -210,14 +258,6 @@ void ASurveyHUD::DrawHUD()
             DrawRect(Dark,Pin.X-4*S,Pin.Y-4*S,8*S,8*S);
             DrawRect(Ink,Pin.X-2.5*S,Pin.Y-2.5*S,5*S,5*S);
         };
-        auto Landmark=[&](const TCHAR* Name,FVector2D World,FVector2D At)
-        {
-            const FVector2D C=ChartOrigin+At*Size;
-            Leader(Survey::ToUV(World.X,World.Y)*Size+ChartOrigin,C,Ivory);
-            DrawRect(Dark,C.X-51*S,C.Y-10*S,102*S,20*S);
-            Label(Name,C.X,C.Y,.95f,Ivory);
-        };
-        Landmark(TEXT("The Keep"),{258.,-167.},{.143,.252});
         auto Destination=[&](const TCHAR* Name,FVector Point,FVector2D At,FBox2D& Bounds)
         {
             const FVector2D C=ChartOrigin+At*Size;
@@ -232,6 +272,7 @@ void ASurveyHUD::DrawHUD()
             Label(Name,C.X,C.Y,1.f,Accent);
         };
         Destination(TEXT("Crown"),Survey::CrownSpawn(),{.262,.089},CrownLabel);
+        Destination(TEXT("The Keep"),BlackKeep::Pin()*Survey::WorldScale,{.143,.252},KeepLabel);
         Destination(TEXT("St Orra's"),Orra::Pin()*Survey::WorldScale,{.867,.378},OrraLabel);
         Destination(TEXT("Fir Wood"),Survey::ForestPin(),{.778,.089},ForestLabel);
         Destination(TEXT("The Ledge"),Survey::OverlookSpawn(),{.52,.089},OverlookLabel);
@@ -258,7 +299,7 @@ void ASurveyHUD::DrawHUD()
     double Theta=FMath::DegreesToRadians(PC->GetControlRotation().Yaw);
     // Wynd rooms use the street door's compass bearing. Only the church
     // axes are rotated relative to the chart.
-    if(Indoors && PC->Room()!=EOrraRoom::Wynd) Theta+=UE_DOUBLE_PI*.5;
+    if(Church) Theta+=UE_DOUBLE_PI*.5;
     auto Dir=FVector2D(FMath::Sin(Theta),-FMath::Cos(Theta))*S;
     auto Right=FVector2D(-Dir.Y,Dir.X);
     auto Tip=P+Dir*10.;

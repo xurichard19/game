@@ -1,102 +1,21 @@
 #include "Orra.h"
 #include "Explorer.h"
 #include "GroundsMode.h"
-#include "Workshop.h"
-#include "Components/BoxComponent.h"
+#include "VaultedRoom.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
-#include "Components/PointLightComponent.h"
-#include "Components/RectLightComponent.h"
 #include "Components/SkyLightComponent.h"
-#include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 namespace
 {
-    using V=FVector;
-    using Colour=FLinearColor;
-    const Colour Wax(1.f,.55f,.26f);
-    const Colour Pale(.39f,.51f,.68f);
-    const Colour Verdigris(.235f,.61f,.57f);
-
-    // Build this room only when crossing its threshold. The exterior never
-    // loads its mesh packages, sets up its lights or submits its draw calls.
-    struct FChurch
+    struct FChurch : FVaultedRoom
     {
-        AActor* Owner;
-        Masonry::FWorkshop Kit;
-        explicit FChurch(AActor* InOwner):Owner(InOwner){}
-
-        template<class T> T* Part(V Position)
-        {
-            auto* Item=NewObject<T>(Owner);
-            Item->SetupAttachment(Owner->GetRootComponent());
-            Item->SetRelativeLocation(Position*Survey::WorldScale);
-            return Item;
-        }
-
-        void Block(V Centre,V Size,FRotator Facing=FRotator::ZeroRotator)
-        {
-            auto* Body=Part<UBoxComponent>(Centre);
-            Body->SetMobility(EComponentMobility::Static);
-            Body->SetRelativeRotation(Facing);
-            Body->InitBoxExtent(Size*(.5*Survey::WorldScale));
-            Body->SetCanEverAffectNavigation(false);
-            Body->SetGenerateOverlapEvents(false);
-            Body->SetCollisionProfileName(TEXT("BlockAll"));
-            Body->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-            Body->RegisterComponent();
-        }
-
-        template<class T> T* Emitter(V P,Colour Tint,float Flux,float Radius)
-        {
-            auto* L=Part<T>(P);
-            L->SetMobility(EComponentMobility::Movable);
-            L->SetIntensityUnits(ELightUnits::Lumens);
-            L->SetAttenuationRadius(Radius*100.f);
-            L->SetIntensity(Flux);
-            L->SetLightColor(Tint,false);
-            L->SetCastShadows(false);
-            L->SetVolumetricScatteringIntensity(.19f);
-            return L;
-        }
-
-        void Flame(V P,float Lumens=48.f,float Radius=3.8f,Colour ColourOfLight=Wax)
-        {
-            auto* Lamp=Emitter<UPointLightComponent>(P,ColourOfLight,Lumens,Radius);
-            Lamp->SetSourceRadius(12.f);
-            // Keep the high altar visible from the far end of the nave.
-            Lamp->SetMaxDrawDistance(P.X>=52.?7200.f:5100.f);
-            Lamp->SetMaxDistanceFadeRange(1050.f);
-            Lamp->RegisterComponent();
-        }
-
-        void Window(V P,V At,float Width,float Height,Colour Tint,float Flux,float Radius)
-        {
-            auto* L=Emitter<URectLightComponent>(P,Tint,Flux,Radius);
-            L->SetRelativeRotation((At-P).Rotation());
-            L->SetSourceWidth(100.f*Width);
-            L->SetSourceHeight(100.f*Height);
-            if(Tint==Pale) L->ComponentTags.Add(TEXT("Daylight"));
-            L->RegisterComponent();
-        }
-
-        void Shaft(V P,V At,float Flux,float Cone,Colour Tint)
-        {
-            auto* L=Emitter<USpotLightComponent>(P,Tint,Flux,(At-P).Size()+9.);
-            L->SetRelativeRotation((At-P).Rotation());
-            L->SetInnerConeAngle(Cone*.35f);
-            L->SetOuterConeAngle(Cone);
-            L->SetCastShadows(true);
-            L->SetCastVolumetricShadow(true);
-            L->SetSourceRadius(32.f);
-            L->SetVolumetricScatteringIntensity(4.f);
-            if(Tint==Pale) L->ComponentTags.Add(TEXT("Daylight"));
-            L->RegisterComponent();
-        }
+        using FVaultedRoom::FVaultedRoom;
+        inline static const Colour Verdigris{.235f,.61f,.57f};
 
         void Paving(int Bays)
         {
@@ -254,6 +173,12 @@ void AGroundsMode::SetRoom(EOrraRoom Next)
 {
     if(Next==Room) return;
     const double Began=FPlatformTime::Seconds();
+    if(Room==EOrraRoom::Keep)
+    {
+        for(auto& Bay:KeepBays) Bay->Destroy();
+        KeepBays.Reset();
+        KeepMaterials.Reset();
+    }
     if(Interior)
     {
         Interior->Destroy();
@@ -270,6 +195,12 @@ void AGroundsMode::SetRoom(EOrraRoom Next)
     {
         Haze->SetVolumetricFogDistance(26400.f);
         SetSky(CurrentSky);
+        return;
+    }
+    if(Next==EOrraRoom::Keep)
+    {
+        BuildKeep();
+        UE_LOG(LogTemp,Display,TEXT("KEEP_LOAD %.1f ms"),1000.*(FPlatformTime::Seconds()-Began));
         return;
     }
     Interior=GetWorld()->SpawnActor<AActor>();
@@ -347,7 +278,12 @@ const TCHAR* ARoamController::DoorPrompt() const
     const FVector Forward=FRotator(0.,GetControlRotation().Yaw,0.).Vector();
     if(Here==EOrraRoom::Outside)
     {
-        if(FacingWestDoor()) return TEXT("to enter");
+        if(FacingGate() || FacingWestDoor()) return TEXT("to enter");
+    }
+    else if(Here==EOrraRoom::Keep)
+    {
+        if(P.X<3.64 && FMath::Abs(P.Y)<2.32 && FMath::Abs(P.Z)<2. && Forward.X<-.54)
+            return TEXT("Return to the forecourt");
     }
     else if(Here==EOrraRoom::Nave)
     {
@@ -360,10 +296,19 @@ const TCHAR* ARoamController::DoorPrompt() const
 
 bool ARoamController::TakeDoor()
 {
+    if(Room()==EOrraRoom::Outside) GetWorld()->GetAuthGameMode<AGroundsMode>()->SwingPortal(bGateOpening,0.f);
     if(!DoorPrompt()) return false;
     if(const auto* Door=FacingHome()) return CrossThreshold(*Door);
     const EOrraRoom From=Room();
-    if(From==EOrraRoom::Outside) GetWorld()->GetAuthGameMode<AGroundsMode>()->SwingWestDoor(0.f);
+    if(From==EOrraRoom::Keep)
+        return FinishTravel(BlackKeep::Landing()*Survey::WorldScale,FRotator(0.,180.,0.));
+    if(From==EOrraRoom::Outside && FacingGate())
+    {
+        bGateOpening=false;
+        if(!FinishTravel((BlackKeep::Hall()+FVector(2.4,0.,.98))*Survey::WorldScale,FRotator(6.,0.,0.))) return false;
+        GetWorld()->GetAuthGameMode<AGroundsMode>()->SetRoom(EOrraRoom::Keep);
+        return true;
+    }
     const bool Leaving=From==EOrraRoom::Nave && GetPawn()->GetActorLocation().X/Survey::WorldScale-Orra::Origin(From).X<3.6;
     if(Leaving) return FinishTravel(Orra::Porch()*Survey::WorldScale,FRotator(-6.,-90.,0.));
     const bool Down=From==EOrraRoom::Nave;

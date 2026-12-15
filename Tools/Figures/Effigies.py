@@ -363,7 +363,7 @@ def angel(rage,quick=False,weeping=False):
     parent=carve_head(v,g,rage,weeping=weeping)
     if weeping:
         from Teardrops import tears
-        tears(parent)
+        tears(parent,legacy=True)
     vestments(rage)
     for s in (-1,1):
         foot=v.copy();foot[:,0]-=s*.062;foot[:,1]-=.018 if s<0 else -.052

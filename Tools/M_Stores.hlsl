@@ -1,5 +1,5 @@
-// Standalone surface for the four reusable gallery assets. UV0 is metric
-// and follows the object. No dependency on the room, sky or player.
+// Shared surface for the gallery assets and the knight's gauntlets.
+// UV0 follows the object. Placed props retain their standard finish.
 int id=(int)round(Finish.x);
 float3 tint=pow(max(.003,Paint.rgb),2.2);
 float ao=saturate(Finish.y);
@@ -20,6 +20,7 @@ float scar=smoothstep(.67,.96,worn.g+abs(n.y)*.48);
 float2 seed=frac(floor(uv*1490.)*float2(.1027,.1271));
 float2 grit=frac((seed.x+seed.y+1.)*(seed.xy*36.33+seed.yx*41.17))-.5;
 float2 slope=float2(0.,0.);
+bool harness=id>=87 && id<=92;
 Metal=.03;
 Spec=.37;
 Rough=.57;
@@ -55,10 +56,88 @@ else if(id==84 || id==85)
         Rough+=.06;
     }
 }
+else if(harness)
+{
+    // Workshop UVs are in metres. Keep even the broadest stains on the
+    // moving plates as the wrist turns and the camera moves through town.
+    float exposed=smoothstep(.24,.94,ao);
+    float mottle=clamp((aged.g-.06)*5.2+(brush-.30)*1.42,-.24,.31);
+    if(id==89 || id==92)
+    {
+        // Cordovan darkens at the seams and burnishes at the knuckles.
+        bool wool=id==92;
+        tint*=.85+mottle+.19*exposed+.13*fine*grit.y;
+        Metal=wool?0.:.04;
+        Spec=wool?.22:.32;
+        Rough=(wool?.79:.64-.16*exposed)+.17*(worn.g-.68);
+        slope=n*.49+brushed*.28+grit*fine*.17;
+        if(wool)
+        {
+            // Crossed wool yarns disappear before they can alias in motion.
+            float weave=1.-smoothstep(.00016,.00043,footprint);
+            float2 thread=uv*float2(8310.,9630.);
+            tint*=1.+.088*weave*(cos(thread.x)+cos(thread.y));
+            slope+=.15*weave*sin(thread);
+        }
+    }
+    else
+    {
+        bool latten=id==88,mail=id==90,edge=id==91;
+        // Reuse ValeKnight's atlas of cut depths, lips and rubbed patches.
+        // The 1:2 atlas needs half the vertical frequency for a round dent.
+        float2 scale=float2(1.4,.7);
+        float2 st=uv*scale+float2(.541,-.517);
+        float3 scores=Scores.SampleGrad(ScoresSampler,st,dx*scale,dy*scale).rgb;
+        scores*=mail?.16:latten?.43:1.;
+        float cut=saturate(1.18*scores.r);
+        float bare=saturate(scores.g+.43*scores.b);
+        // Oxide collects in the overlaps and in the scan's roughest pits.
+        // Rolled plate edges and brass rivets are rubbed clean more often.
+        float pits=smoothstep(.733,.868,worn.g+.36*abs(n.y)-.13*mottle+.07*fine*grit.x);
+        float dirt=saturate(.75*(1.-exposed)+pits*(edge?.24:latten?.42:.74))*(1.-bare);
+        float3 oxide=lerp(float3(.026,.017,.012),float3(.144,.072,.03),saturate(.5+2.*mottle));
+        float3 bright=latten?float3(.78,.48,.16):float3(.62,.59,.53);
+        tint=lerp(tint*(1.+mottle),oxide,.89*dirt);
+        tint=lerp(lerp(tint,bright,bare),float3(.013,.01,.007),cut);
+        Metal=.94-.77*dirt;
+        Spec=.39;
+        float base=edge?.225:mail?.415:.343;
+        Rough=clamp(base+.36*(polish-.47)+.13*(worn.g-.68)+.42*dirt+.16*cut-.15*bare,.18,.91);
+        slope=(brushed*.43+n*.56+fine*grit*.046)*(edge?.54:1.);
+        slope+=float2(.176,-.176)*(scores.g-cut);
+    }
+}
 else
 {
     Spec=.22;
     tint*=.82+.18*worn.r;
+}
+// First-person meshes sit inside the capsule and receive no self shadow.
+// Soften the fluorescent strip reflection and keep an unlit edge at dusk.
+if(ViewLighting>.5 && harness)
+{
+    // Smooth plate normals carry a cool sky reflection across the flutes.
+    // Inside, leave the highlights to the room's actual ceiling strips.
+    float strip=saturate(ViewLighting-1.);
+    float3 normal=normalize(mul(float3(slope,1.),Parameters.TangentToWorld));
+    float sky=smoothstep(-.18,.53,reflect(-EyeVector,normal).z);
+    float rim=1.-saturate(dot(normal,EyeVector));
+    float fill=.058+Metal*(.11*sky+.18*rim*rim);
+    Glow=tint*ao*float3(.67,.82,1.)*fill*(1.-strip);
+    tint*=lerp(1.,.37-.056*Metal,strip);
+    Spec*=lerp(1.,.42,strip);
+    Rough=min(.94,Rough+.08*strip);
+}
+else if(ViewLighting>.5)
+{
+    float strip=saturate(ViewLighting-1.);
+    float3 face=cross(ddx(Pos),ddy(Pos));
+    float rim=1.-saturate(abs(dot(face,EyeVector))*rsqrt(max(dot(face,face),1.e-14)));
+    Glow=tint*ao*float3(.66,.82,1.)*(.081+.21*rim*rim)*(1.-strip);
+    tint*=lerp(1.,id==86?.63:.37,strip);
+    Spec*=lerp(1.,.39,strip);
+    Rough=min(.94,Rough+.10*strip);
+    slope*=.81;
 }
 Bump=normalize(float3(slope,1.));
 return tint*(.21+.79*ao*ao);

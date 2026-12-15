@@ -26,8 +26,16 @@ float3 normal=Parameters.TangentToWorld[2];
 float flat=smoothstep(.48,.87,abs(normal.z));
 float2 wallUV=lerp(float2(p.x+.87*p.y,p.z),p.xy,flat);
 float2 wallDx=ddx(wallUV),wallDy=ddy(wallUV);
+#ifdef BLACKTHORN_KEEP
+// Stair light and wear follow the actual floor even along the sloping runs.
+bool stairs=Origin.w<-.5;
+float grade=clamp((p.x-6.)*.5,0.,9.);
+bool tomb=Origin.w>.5 && Origin.w<1.5 || (Origin.w< -1.5 && grade>3.);
+float height=p.z-(stairs?(Origin.w< -1.5?-grade:grade):0.);
+#else
 bool tomb=Origin.w>.5;
 float height=p.z-(tomb?clamp((-p.x-2.)*.5,0.,15.):0.);
+#endif
 float2 q=p.xy+float2(.63,-.82)*p.z;
 float age=f.n(q*.69);
 float bloom=f.n(q*4.27+.26*age);
@@ -54,6 +62,13 @@ Glow=0.;
     Rough=.24;
     slope=.055*(float2(stria,bloom)-.5);
     col*=.24;
+#ifdef BLACKTHORN_KEEP
+} else if(id==61) {
+    float heat=.61+.22*sin(dot(p,float3(19,45,37))+TimeSec*3.4)+.15*bloom;
+    Glow=tint*float3(4.3,2.1,.55)*heat;
+    Rough=.85;
+    col*=.14;
+#endif
 } else if(id==51) {
     // The flame tip breathes slowly. The surrounding pool of light stays steady.
     float pulse=.95+.05*sin(5.1*TimeSec+dot(p.xy,float2(2.,-1.5)));
@@ -148,8 +163,13 @@ Glow=0.;
         float deposit=stain+.31*damp+.12*base+.15*(1.-ao);
         // Avoid staining the burial cloth and keep the centre of the
         // path clear. Away from the monument, growth creeps up the piers.
+#ifdef BLACKTHORN_KEEP
+        float shrine=0.;
+        float edge=stairs?smoothstep(1.2,2.9,abs(abs(p.y)-15.)):smoothstep(2.8,6.,abs(p.y));
+#else
         float shrine=1.-smoothstep(2.,3.9,length((p.xy-float2(26,0))*float2(.78,1.)));
         float edge=p.x<0.?smoothstep(1.28,2.36,abs(p.y)):smoothstep(4.4,9.8,abs(p.y));
+#endif
         float porous=lerp(.26+.63*edge,1.,smoothstep(.1,.62,vertical))*(1.-.82*shrine);
         float mould=smoothstep(.636,.895,deposit)*porous;
         float black=smoothstep(.79,1.,deposit);
@@ -167,6 +187,25 @@ Glow=0.;
     }
 }
 Bump=normalize(float3(slope,1.));
+#ifdef BLACKTHORN_KEEP
+// Narrow pools of filtered light match the six-metre bays. Centreline
+// treads take a little more reflected light than their damp edges.
+if(!stairs && !tomb && id!=57 && id!=51) {
+    float2 screen=float2(p.x+p.z*.41,p.y-p.z*.83);
+    float u=frac(screen.x/6.)*6.-3.;
+    float v=abs(screen.y);
+    float slit=1.-smoothstep(.86,1.21,abs(u)+.053*max(0.,6.-v));
+    float lozenge=dot(abs(frac(screen*float2(1.8,1.44))-.5),float2(1.,1.));
+    float glass=1.-.75*smoothstep(.39,.5,lozenge)*(1.-smoothstep(.5,.61,lozenge));
+    float pool=slit*glass*smoothstep(1.,6.,v)*(1.-smoothstep(9.,11.,v));
+    Glow+=col*pool*float3(.69,.86,1.)*ao*(.016+Daylight*.31)*saturate(normal.z+.19);
+}
+if(stairs && id==55) {
+    float lip=1.-smoothstep(.02,.18,abs(frac(3.*p.x+.5)-.5));
+    Glow+=col*float3(.05,.071,.081)*(.36+lip+.38*saturate(normal.z))*ao;
+}
+Glow+=col*float3(.026,.033,.044)*ao*(tomb?.69:1.+.35*Daylight);
+#else
 // A soft fall of light under the south clerestory. The lead shadows and
 // the fine colour breakup cross the carpet, flags, pillars and stalls.
 [branch] if(!tomb && p.z<14. && id!=57 && id!=51) {
@@ -193,4 +232,5 @@ if(tomb && p.x<0.) {
     float tread=(p.x>=-32. && p.x< -2. && id==55)?lip*wear:0.;
     Glow+=col*float3(.053,.068,.084)*ao*(.69+.64*saturate(normal.z)+1.24*tread);
 }
+#endif
 return saturate(col);

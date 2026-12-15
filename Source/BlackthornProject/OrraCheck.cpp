@@ -76,9 +76,10 @@ void ARoamController::InspectChurch()
     if(Index==0 && Walk && GetPawn()->GetActorLocation().Y<13521.)
     {
         if(Frame>240) { Fail(TEXT("approach")); return; }
-        GetCharacter()->AddMovementInput(FVector::RightVector);
+        if(Frame==15) Press(EKeys::W,true);
         return;
     }
+    if(Index==0 && Walk && T==0) Press(EKeys::W,false);
     if(Index==UE_ARRAY_COUNT(Stops))
     {
         if(Room()!=EOrraRoom::Outside) Fail(TEXT("exit"));
@@ -157,7 +158,7 @@ void ARoamController::InspectChurch()
         if(T>1040 || FMath::Abs(P.Z-.90)>.12) { Fail(TEXT("aisle")); return; }
         if(P.X<54.95)
         {
-            GetCharacter()->AddMovementInput(FVector::ForwardVector);
+            if(T==40) Press(EKeys::W,true);
             ++T;
             return;
         }
@@ -168,10 +169,10 @@ void ARoamController::InspectChurch()
                 GetCharacter()->GetCharacterMovement()->StopMovementImmediately();
                 SetControlRotation(FRotator(0.,90.,0.));
             }
-            GetCharacter()->AddMovementInput(FVector::RightVector);
             ++T;
             return;
         }
+        Press(EKeys::W,false);
         if(!DoorPrompt()) { Fail(TEXT("aisle door")); return; }
         UE_LOG(LogTemp,Display,TEXT("ORRA_AISLE PASS %s"),*P.ToString());
     }
@@ -183,10 +184,11 @@ void ARoamController::InspectChurch()
         { Fail(TEXT("stairs")); return; }
         if(Dir>0.?P.X<1.3:P.X> -33.55)
         {
-            GetCharacter()->AddMovementInput(FVector(Dir,0.,0.));
+            if(T==40) Press(EKeys::W,true);
             ++T;
             return;
         }
+        Press(EKeys::W,false);
         UE_LOG(LogTemp,Display,TEXT("ORRA_STAIR PASS dir=%.0f frames=%d"),Dir,T-40);
     }
     if(T>=40 && Turning)

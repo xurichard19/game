@@ -8,7 +8,7 @@ Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) genera
 
 | Module | Exports | Details |
 | --- | --- | --- |
-| [ValeKeep.py](../Tools/ValeKeep.py) | `ValeKeep`, `ValeKeepGate`, `ValeKeepWard`, `ValeTurret`, `ValeCrownA` through `C` | The first three share the gate threshold. The separate round tower repeats down the cliff. Three worn stair sections share the same grade and rail sockets. |
+| [ValeKeep.py](../Tools/ValeKeep.py) | `ValeKeep`, `ValeKeepGate`, `ValeKeepWard`, `ValeGateL`, `ValeGateR`, `ValeTurret`, `ValeCrownA` through `C` | The first three share the gate threshold. The oak leaves pivot at (−0.59, ±2.323, 0) m. The separate round tower repeats down the cliff. Three worn stair sections share the same grade and rail sockets. |
 | [ValeCathedral.py](../Tools/ValeCathedral.py) | `ValeOrra` with suffixes `West`, `Nave`, `Aisles`, `Bell`, `Spires`, `Cross`, `PortalL`, `PortalR`, plus `ValeFaceOrra` | The two portal leaves pivot on the west jambs at (0.13, ±2.69, 1.35) m. The remaining seven parts share the west door origin. The spires and lantern galleries stay visible across the gorge. |
 | [ValeYard.py](../Tools/ValeYard.py) | `ValeYard` | Churchyard enclosure and weathered markers. Reuses cathedral and street carving routines. |
 | [ValeHouses.py](../Tools/ValeHouses.py) | `ValeHouseA` through `G`, `ValeFaceA` through `G`, `ValeGallery`, `ValeDraper` | Each house and its fittings share a street datum. A and C have lit sconces. F is a drying loft and G is a two-storey croft. Keep the doorway positions in `Burgh.cpp` and chimney mouths in `Grounds.cpp` aligned when changing the plots. |
@@ -29,6 +29,18 @@ Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) genera
 The Vale kit uses [M_Inn.hlsl](../Tools/M_Inn.hlsl). Finishes 32 and 45 use vertical wall UVs for splash height and world coordinates for mould. Finish 45 also traces the rubble height map at close range. Finish 39 accumulates streaks on limewash. Finish 43 controls wet flags. Individual turret slates use 27. Large roof slopes use the scanned courses in 46. Finish 48 projects fractured rock across the cliffs in world space. Adjacent instances weather differently. The inn door, shutters and lantern also supply reusable modelling routines for the houses.
 
 Finish 50 uses [M_Line](../Tools/M_Line.hlsl) and the existing inn twill. [LineWind](../Tools/LineWind.hlsl) reads the distance below the pegs, leaving the rope fixed. The separate material keeps vertex motion off the surrounding beams and walls. The dyed wool, sieves, washstand fittings and fallen pine use original geometry and existing textures.
+
+### The keep
+
+The original meshes use the existing rock, wood, lichen and twill textures. `M_Keep` shares the [church shader](../Tools/M_Orra.hlsl) and adds ember finish 61, six-metre window bays and damp stair landings. The occupied rooms measure 48 × 24 m. Their stair passages add 6 m on either side.
+
+| Module | Contents |
+| --- | --- |
+| [ValeFeast.py](../Tools/ValeFeast.py) | Entry hall, flagstones, hearth, chandeliers and trestle tables |
+| [ValeTurnpike.py](../Tools/ValeTurnpike.py) | Vaulted stairs and lanterns. Rotate the dungeon flight through 180° and lower it 9 m. |
+| [ValeAudience.py](../Tools/ValeAudience.py) | Great window, hammerbeam roof, arcade, gallery and entrance bay |
+| [ValeSeat.py](../Tools/ValeSeat.py) | Throne, dais, runner, braziers and crowned sun heraldry |
+| [ValeGaol.py](../Tools/ValeGaol.py) | Cell blocks, watch desk, rib vaults and sluice |
 
 ### St Orra’s interior
 
@@ -142,6 +154,55 @@ Each model folder contains a `.gltf` scene, a `.bin` mesh buffer and a `textures
 
 ### Current sculpt review
 
+Run `.\Play.cmd cast` from the project root to start in front of all six poses on High Wynd. Use **N** to switch between sunrise, night and overcast. The preview adds a soft reflection from the cooper's frontage. The poses are static and leave the street collision unchanged. Standard play omits them.
+
+[Sunrise](design/characters/WyndCast.png) · [Night](design/characters/WyndCastNight.png) · [Street approach](design/characters/WyndLane.png) · [Angels](design/characters/WyndAngels.png) · [Knight and sorcerer](design/characters/WyndPair.png) · [Ripper poses](design/characters/WyndWatch.png)
+
+[HighWynd.blend](design/characters/HighWynd.blend) contains all six editable sculpts. Its [front view](design/characters/HighWynd.png) uses a level floor and an orthographic camera. The angel measures 2.40 m standing and reaches 2.55 m at the raised wings in pursuit. The Ripper stands 1.95 m tall and reaches 1.91 m when leaning. The knight measures 1.88 m to the helmet and the sorcerer 1.85 m to the hood.
+
+The two studio cameras show the [Ripper's hair and expressions](design/characters/WyndHair.png) and the [sorcerer's stained robes](design/characters/WyndCloth.png).
+
+[Procession.py](../Tools/Figures/Procession.py) assembles [Stature](design/characters/Stature.blend) and [Figures-v5](design/characters/Figures-v5.blend). It scales each root uniformly, fits dark hair to the Ripper's scalp and adds stains to the sorcerer's plum cloth. [Cast.py](../Tools/Figures/Cast.py) bakes those scales into the street meshes after projecting the knight's wear map. It also bakes short-range visibility. The character material uses the wear map and the existing Watchman concept sheet.
+
+Use the [workshop environment](architecture.md#export) from the project root after building the editor module. Start at Cast.py to export an existing HighWynd scene. The first two commands regenerate the Blender studies.
+
+~~~powershell
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Stature.py
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Procession.py -- --render --details
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Cast.py
+$author = @('-run=pythonscript', '-EnablePlugins=PythonScriptPlugin', '-nullrhi', '-unattended')
+$env:BLACKTHORN_MATERIALS = 'M_Figures'
+& $editor $project @author "-script=$PWD\Tools\materials.py"
+$env:BLACKTHORN_MODELS = 'ValeKnight,ValeSorcerer,ValeBenediction,ValeLament,ValeWatchman,ValeWatcher'
+& $editor $project @author "-script=$PWD\Tools\ImportWorkshop.py"
+Remove-Item Env:BLACKTHORN_MODELS,Env:BLACKTHORN_MATERIALS
+.\Play.cmd castcheck 1440p
+.\Play.cmd castcheck 1440p night
+~~~
+
+### Roadworn study
+
+Open [Roadworn.blend](design/characters/Roadworn.blend) for the [knight and sorcerer](design/characters/Roadworn.png). Each figure has its own collection and root. Use Rendered shading with Cycles to see the finishes. Both are high-resolution static Blender studies in metres. They still need retopology, game UVs, texture baking, rigging and Unreal import.
+
+- The [knight](design/characters/Knight-worn.png) wears a closed sallet with linked mail, a fluted cuirass and a madder wool tie. The [full figure](design/characters/Field-plate.png) shows the uneven mud line up the legs. Local deformations bend the plates and trim together. The packed wear map controls scratches and exposed edges. [Regalia.blend](design/characters/Regalia.blend) retains the [clean harness](design/characters/Knight.png).
+- The [sorcerer](design/characters/Sorcerer.png) has layered purple robes, a veiled recess under the hood and a raised, desiccated hand. The hands use the CC0 MakeHuman HM08 base and male targets credited below. The armor, clothes, nails, fittings, wear map and surface shaders are original to the project. No additional asset downloads are needed.
+- [Nightfall](design/characters/Nightfall.png) shows the two figures under cool light with a warm light near the hands. The lighting script leaves the saved studio intact.
+
+[Figures-v5.blend](design/characters/Figures-v5.blend) keeps both Watchman poses and [both angel poses](design/characters/Angels-v5.png). The resting lids stay closed and dry. The pursuit sculpt has open marble eyes. Each pool follows the measured lower lid and the black streams taper into it. Compare the [studio close-up](design/characters/Lament-v5.png) with the [low-light view](design/characters/Vigil-v5.png).
+
+Run from the project root in PowerShell with Blender 5.3. The final two commands refit the existing fourth study and render the result.
+
+~~~powershell
+$blender = "$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/Regalia.py
+& $blender -b docs/design/characters/Regalia.blend --python-exit-code 1 -P Tools/Figures/Roadworn.py
+& $blender -b docs/design/characters/Roadworn.blend --python-exit-code 1 -P Tools/Figures/Nightfall.py
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/TearStudy.py
+& $blender -b docs/design/characters/Figures-v5.blend --python-exit-code 1 -P Tools/Figures/Vigil.py
+~~~
+
+### Fourth study
+
 [Figures-v4.blend](design/characters/Figures-v4.blend) keeps the angel's mouth relaxed in both poses. The resting figure has closed eyes. The pursuit figure has open marble eyes with glossy black tears flowing from the lower lids. The full poses appear in [Angels](design/characters/Angels-v4.png). The facial detail is visible in [Lament](design/characters/Lament-v4.png) and [Vigil](design/characters/Vigil-v4.png). The standing Watchman remains neutral. Compare the [original expression](design/characters/Neutral-Wynd.png) with the [grin](design/characters/Grin-v4.png) and [doorway view](design/characters/Wynd-v4.png). The grin uses the existing head, deformed lips and eyelids, individual teeth and adjusted facial hair. Both new expressions are static.
 
 To regenerate this version and the low-light portrait from the project root, run the following in PowerShell.
@@ -187,3 +248,20 @@ Run Blender 5.3 from the project root to regenerate the scene and five PNGs. Thi
 ~~~
 
 The anatomy in Tools/Figures comes from MakeHuman's [HM08 base](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) and [macro targets](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/targets/macrodetails) caucasian-female-young, caucasian-male-young and caucasian-male-old. All four files carry the September 2020 [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). Original notices are retained. The generator blends shapes, extracts parts, poses them and modifies facial geometry. The clothing, hair, wings and fittings are generated locally.
+
+## High Wynd sidearm sounds
+
+The six one-shots in `Content/Audio` use [CC0](https://creativecommons.org/publicdomain/zero/1.0/) effects from OpenGameArt.
+
+- [Hollywood-style pistol silencer sound effect](https://opengameart.org/content/hollywood-style-pistol-silencer-sound-effect) by bart provides the short pop in `WyndShotA`, `WyndShotB` and `WyndShotC`. The mixes add a synthesized low note, a short noise tail and different timings for the clicks.
+- [Gun reload sounds](https://opengameart.org/content/gun-reload-sounds) by SpringySpringo provides `gunreload1.wav`. The three accents in `WyndReload` follow the 1.55-second animation.
+- [Gun Reload Sound Effects](https://opengameart.org/content/gun-reload-sound-effects) by Brian MacIntosh provides `clipload1.wav` and `clipload2.wav` for `WyndPickup`, the reload and the shot variations.
+- [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) by rubberduck provides the wood and hit layers in the shots and the hit and stone sounds in `WyndImpact`. The source clips are `bfh1_wood_hit_03`, `bfh1_hit_01`, `bfh1_rock_hit_01` and `bfh1_rock_breaking_02`.
+
+Run `Tools/SidearmSound.py` first in Blender 5.3 to download, verify and mix the sources to mono WAV files under `Saved/Dev/WyndSources`. Then pass the same script to the [Unreal Python commandlet](architecture.md) to import and verify the six SoundWave assets.
+
+## Knight movement sounds
+
+`WyndHarness` layers small metallic contacts over a soft swish to suggest moving mail. `WyndClasp` pairs a rubbing sound with a muted plate tap. Both use rubberduck’s [CC0 sound collection](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx). The clips are `bfh1_metal_falling_05`, `bfh1_metal_hit_01`, `bfh1_metal_hit_06` and `bfh1_misc_04`.
+
+Run `Tools/HarnessSound.py` in Blender 5.3 and then in the Unreal Python commandlet to rebuild only these two movement cues.

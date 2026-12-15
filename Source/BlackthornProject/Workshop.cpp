@@ -47,6 +47,8 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
             if(Mesh->GetMaterial(Slot)==StoneMaterial->Parent)
                 Parts->SetMaterial(Slot,StoneMaterial);
         const auto* Surface=Mesh->GetMaterial(0);
+        if(Surface && Surface->GetFName()==TEXT("M_Figures"))
+            Parts->SetCullDistances(3600,4400);
         const bool Stores=Surface && Surface->GetFName()==TEXT("M_Stores");
         if(Stores) Parts->InstancingRandomSeed=97513;
         if(Surface && (Stores || Surface->GetFName()==TEXT("M_Bothy") || Surface->GetFName()==TEXT("M_Armory")))
@@ -139,6 +141,38 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     if((Magic!=0x314b5442 && !HasLight) || !Points || !Faces || !Slots || Slots>32 ||
         16LL+Slots*32LL+Points*(HasLight?13LL:12LL)+Faces*(HasFinish?41LL:40LL)!=Buffer.Num()) return false;
     FString Name=FPaths::GetBaseFilename(Filename);
+    // Corresponding points in the three authored poses share the same
+    // vertex indices before the engine splits seams and builds its LODs.
+    // Pack the deltas once at import so the runtime needs a single hand.
+    const bool Gauntlet=Name==TEXT("ValeHandLeft");
+    TArray<FVector3f> Open,Carry;
+    if(Gauntlet)
+    {
+        auto Target=[&](const TCHAR* Pose,TArray<FVector3f>& Positions)
+        {
+            TArray<uint8> Bytes;
+            if(!FFileHelper::LoadFileToArray(Bytes,*(FPaths::GetPath(Filename)/Pose))) return false;
+            FMemoryReader TargetFile(Bytes);
+            uint32 Format=0,Count=0,Tris=0,Materials=0;
+            TargetFile << Format << Count << Tris << Materials;
+            if(Format!=0x334b5442 || Count!=Points || !Materials || Materials>32 ||
+                16LL+Materials*32LL+Count*13LL+Tris*41LL!=Bytes.Num()) return false;
+            TargetFile.Seek(16+32*Materials);
+            Positions.Reserve(Count);
+            for(uint32 I=0;I<Count;++I)
+            {
+                float X,Y,Z;
+                TargetFile << X << Y << Z;
+                Positions.Emplace(X*100.f,Y*100.f,Z*100.f);
+            }
+            return !TargetFile.IsError();
+        };
+        if(!Target(TEXT("ValeHandOpen.btk"),Open) || !Target(TEXT("ValeHandChange.btk"),Carry))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Re-export the three matching left gauntlet poses together."));
+            return false;
+        }
+    }
     FString PackageName=TEXT("/Game/Workshop/")+Name;
     UPackage* Package=CreatePackage(*PackageName);
     Package->FullyLoad();
@@ -159,7 +193,7 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     Attr.Register();
     auto Positions=Attr.GetVertexPositions();
     auto UVs=Attr.GetVertexInstanceUVs();
-    UVs.SetNumChannels(HasFinish?2:1);
+    UVs.SetNumChannels(Gauntlet?5:HasFinish?2:1);
     auto Colors=Attr.GetVertexInstanceColors();
     auto SlotLabels=Attr.GetPolygonGroupMaterialSlotNames();
     TArray<FPolygonGroupID> Groups;
@@ -190,8 +224,8 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     if(HasLight) File.Seek(File.Tell()+Points);
     for(uint32 I=0;I<Faces;I++)
     {
-        uint8 Slot,R,G,B;
-        File << Slot << R << G << B;
+        uint8 Slot,R,G,Blue;
+        File << Slot << R << G << Blue;
         uint8 Finish=0;
         if(HasFinish) File << Finish;
         if(Slot>=Slots) return false;
@@ -208,25 +242,35 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             // for BTK2's three data bytes, keeping old BTK1 tints unchanged.
             if(HasFinish)
             {
-                const FLinearColor Tint=FLinearColor::FromSRGBColor(FColor(R,G,B));
+                const FLinearColor Tint=FLinearColor::FromSRGBColor(FColor(R,G,Blue));
                 Colors[Id]=FVector4f(Tint.R,Tint.G,Tint.B,1.f);
                 UVs.Set(Id,1,FVector2f(Finish,Light[Index]/255.f));
+                if(Gauntlet)
+                {
+                    const FVector3f Origin=Positions[FVertexID(Index)];
+                    const FVector3f A=Open[Index]-Origin,B=Carry[Index]-Origin;
+                    UVs.Set(Id,2,FVector2f(A.X,A.Y));
+                    UVs.Set(Id,3,FVector2f(A.Z,B.X));
+                    UVs.Set(Id,4,FVector2f(B.Y,B.Z));
+                }
             }
             else if (HasLight)
             {
                 const FLinearColor Data=FLinearColor::FromSRGBColor(FColor(R,G,Light[Index]));
                 Colors[Id]=FVector4f(Data.R,Data.G,Data.B,1.f);
             }
-            else Colors[Id]=FVector4f(R/255.f,G/255.f,B/255.f,1.f);
+            else Colors[Id]=FVector4f(R/255.f,G/255.f,Blue/255.f,1.f);
             UVs.Set(Id,0,FVector2f(U,V));
         }
         Desc.CreateTriangle(Groups[Slot],MakeArrayView(Instances));
     }
     const FName FinishName=Mesh->GetStaticMaterials()[0].MaterialSlotName;
-    const bool Stores=FinishName==TEXT("M_Stores");
+    const bool Stores=FinishName==TEXT("M_Stores") || Gauntlet;
+    const bool Figure=FinishName==TEXT("M_Figures");
     const bool Home=FinishName==TEXT("M_Bothy") || FinishName==TEXT("M_Armory") || Stores;
-    if(HasFinish && (Home || Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeFace")) ||
-                    Name.StartsWith(TEXT("ValeOrra")) || Name==TEXT("ValeGallery") || Name==TEXT("MoonInn")))
+    if(HasFinish && (Home || Figure || Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeFace")) ||
+                    Name.StartsWith(TEXT("ValeOrra")) || FinishName==TEXT("M_Keep") ||
+                    Name==TEXT("ValeGallery") || Name==TEXT("MoonInn")))
     {
         // Keep weighted normals continuous over bevels, but split deep jambs
         // and folded lead where one face's tangent can become the next normal.
@@ -271,6 +315,7 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         {
             Src.ScreenSize.Default=Home?(I==1?.098f:.036f):(I==1?.46f:.16f);
             if(Stores) Src.ScreenSize.Default=I==1?.063f:.022f;
+            if(Figure) Src.ScreenSize.Default=I==1?.165f:.071f;
             if(Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValePave")))
                 Src.ReductionSettings.PercentTriangles=I==1?.32f:.085f;
         }

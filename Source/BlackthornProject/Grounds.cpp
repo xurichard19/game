@@ -94,7 +94,8 @@ void AGroundsMode::BuildWorld()
         LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Inn.M_Inn")),Estate);
     check(StoneMaterial);
     Kit.Submit(Estate,StoneMaterial);
-    BuildWestDoor(Estate);
+    BuildPortal(Estate,false);
+    BuildPortal(Estate,true);
     UE_LOG(LogTemp,Display,TEXT("VALE_LOAD %.3f seconds including asset loads"),FPlatformTime::Seconds()-Began);
     // Sculpted banks occupy the hollows below the skyline. Back faces give
     // each pixel one ray exit, including when walking inside the cloud.
@@ -209,6 +210,24 @@ void AGroundsMode::BuildWorld()
         SkylightGaps.Add(Gap);
     };
     RoofGap({-55.6,-190.6,51.7},4.4f,2.75f,13.f);
+    if(FParse::Param(FCommandLine::Get(),TEXT("ValeCast")))
+    {
+        // Soft reflection off the cooper's front at eye height. Retain the
+        // directional light from the roof gap and pools from the real lamps.
+        const V Window(-57.1,-189.3,42.7);
+        auto* Fill=Place<URectLightComponent>(Estate,Window);
+        Fill->SetRelativeRotation((V(-53.72,-190.43,41.4)-Window).Rotation());
+        Fill->SetSourceWidth(350.f);
+        Fill->SetSourceHeight(175.f);
+        Fill->SetAttenuationRadius(665.f);
+        Fill->SetCastShadows(false);
+        Fill->SetVolumetricScatteringIntensity(0.f);
+        Fill->SetIntensityUnits(ELightUnits::Lumens);
+        Fill->SetLightColor(FLinearColor(.72f,.82f,1.f),false);
+        Fill->SetIntensity(65.f);
+        Fill->SetMaxDrawDistance(2300.f);
+        Fill->RegisterComponent();
+    }
     RoofGap({-36.,-189.,55.5},4.4f,3.8f,7.2f);
     RoofGap({-78.,155.,37.4},-15.f,4.f,11.f);
     // Skylight reflected from the forecourts rakes across the deep portals.
@@ -333,6 +352,7 @@ void AGroundsMode::SetSky(Roam::ESky Sky)
     const bool bNight=Sky==Roam::ESky::Night;
     const bool Grey=Sky==Roam::ESky::Overcast;
     if (!SkyMaterial || !SkyLight || !Sun || !Haze) return;
+    if(Room==EOrraRoom::Keep) { LightKeep(); return; }
     if(Room==EOrraRoom::Wynd) { LightWynd(); return; }
     if(Room!=EOrraRoom::Outside) { LightChurch(); return; }
 

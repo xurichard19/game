@@ -129,6 +129,12 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
     shader.set_editor_property("additional_outputs", outputs)
     for i, (label, node_type) in enumerate(inputs.items()):
         node = edit.create_material_expression(mat, node_type, -900, 190*i)
+        if name=="M_Figures" and label=="Sculpt":
+            # The robe shader needs the height above the soles, independent of
+            # the street grade. PreSkinnedPosition is a vertex-only expression.
+            interpolator=edit.create_material_expression(mat,ue.MaterialExpressionVertexInterpolator,-680,190*i)
+            assert edit.connect_material_expressions(node,"",interpolator,"")
+            node=interpolator
         if node_type == ue.MaterialExpressionTextureCoordinate and label=="Finish":
             node.set_editor_property("coordinate_index",1)
         if node_type == ue.MaterialExpressionTextureObject:
@@ -149,6 +155,34 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
     assert edit.connect_material_property(shader, "", mp.MP_EMISSIVE_COLOR if unlit else mp.MP_BASE_COLOR)
     for label, _, prop in extra:
         assert edit.connect_material_property(shader, label, prop), label
+    if name=="M_Gauntlet":
+        # Keep motion vectors for the fingers as well as the wrist. Without
+        # the two sets of weights TAA drags the edge of each moving plate.
+        blend=edit.create_material_expression(mat,ue.MaterialExpressionCustom,-480,-460)
+        blend.set_editor_property("description","Left hand poses")
+        blend.set_editor_property("code","""
+            float3 delta = float3(AB, CD.x)*Weights.r + float3(CD.y, EF)*Weights.g;
+            return TransformLocalVectorToWorld(Parameters,delta);
+        """)
+        blend.set_editor_property("output_type",kind.CMOT_FLOAT3)
+        pins=[]
+        for label in ("AB","CD","EF","Weights"):
+            pin=ue.CustomInput()
+            pin.set_editor_property("input_name",label)
+            pins.append(pin)
+        blend.set_editor_property("inputs",pins)
+        for channel,label in enumerate(("AB","CD","EF"),2):
+            tex=edit.create_material_expression(mat,ue.MaterialExpressionTextureCoordinate,-900,-1080+channel*130)
+            tex.set_editor_property("coordinate_index",channel)
+            assert edit.connect_material_expressions(tex,"",blend,label)
+        history=edit.create_material_expression(mat,ue.MaterialExpressionPreviousFrameSwitch,-900,-350)
+        for i,(param,pin) in enumerate((("Curl","Current Frame"),("PreviousCurl","Previous Frame"))):
+            weights=edit.create_material_expression(mat,ue.MaterialExpressionVectorParameter,-1300,-560+220*i)
+            weights.set_editor_property("parameter_name",param)
+            weights.set_editor_property("default_value",ue.LinearColor(0.,0.,0.,0.))
+            assert edit.connect_material_expressions(weights,"",history,pin)
+        assert edit.connect_material_expressions(history,"",blend,"Weights")
+        assert edit.connect_material_property(blend,"",mp.MP_WORLD_POSITION_OFFSET)
     if name in ("M_Branch","M_Line"):
         # Keep vertex motion separate from the pixel shader's opacity lookup.
         sway=edit.create_material_expression(mat,ue.MaterialExpressionCustom,-450,-670)
@@ -258,17 +292,27 @@ source("Peel",FOREST.parent/"Workshop"/"OrchardSkin.png",True,"/Game/Surfaces")
 finishes=[("Bump",kind.CMOT_FLOAT3,mp.MP_NORMAL),("Occlusion",kind.CMOT_FLOAT1,mp.MP_AMBIENT_OCCLUSION),
        ("Rough",kind.CMOT_FLOAT1,mp.MP_ROUGHNESS),("Metal",kind.CMOT_FLOAT1,mp.MP_METALLIC),
        ("Spec",kind.CMOT_FLOAT1,mp.MP_SPECULAR),("Glow",kind.CMOT_FLOAT3,mp.MP_EMISSIVE_COLOR)]
+if "M_Figures" in os.getenv("BLACKTHORN_MATERIALS","").split(",") or (
+        not os.getenv("BLACKTHORN_MATERIALS") and assets.does_asset_exist("/Game/Surfaces/PlateScores")):
+    source("Scores",FOREST.parent/"Workshop"/"PlateScores.png",True,"/Game/Surfaces")
+    source("Portrait",ROOT.parent/"docs/design/characters/Watchman.png",False,"/Game/Surfaces")
+    build("M_Figures",{"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
+        "Pos":ue.MaterialExpressionWorldPosition,"Sculpt":ue.MaterialExpressionPreSkinnedPosition,
+        "Scores":obj,"Portrait":obj},finishes,tangent=True)
 timber={"Coord":coord,"OakColor":obj,"OakNormal":obj,"Paint":ue.MaterialExpressionVertexColor,
         "Pos":ue.MaterialExpressionWorldPosition}
 build("M_Supper", {**timber,"Peel":obj,"Twill":obj},finishes,tangent=True)
 build("M_Line", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,"Twill":obj},
       [("Bump",kind.CMOT_FLOAT3,mp.MP_NORMAL),("Rough",kind.CMOT_FLOAT1,mp.MP_ROUGHNESS),
        ("Spec",kind.CMOT_FLOAT1,mp.MP_SPECULAR)],tangent=True)
-build("M_Orra", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
+interior={"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
                  "Pos":ue.MaterialExpressionWorldPosition,"TimeSec":ue.MaterialExpressionTime,
                  "Origin":ue.MaterialExpressionVectorParameter,"Daylight":ue.MaterialExpressionScalarParameter,
                  "RockColor":obj,"RockNormal":obj,"Twill":obj,"LichenColor":obj,"LichenNormal":obj,
-                 **{key:obj for key in scans if key.startswith(("Beam","Strata"))}},finishes,tangent=True)
+                 **{key:obj for key in scans if key.startswith(("Beam","Strata"))}}
+build("M_Orra",interior,finishes,tangent=True)
+build("M_Keep",interior,finishes,tangent=True,
+      code="#define BLACKTHORN_KEEP 1\n"+(ROOT/"M_Orra.hlsl").read_text()+"\n#undef BLACKTHORN_KEEP\n")
 wynd=FOREST.parent/"WyndSources"
 for suffix,key in (("diff","PlankColor"),("nor_dx","PlankNormal"),("arm","PlankARM")):
     source(key,wynd/("wood_planks_"+suffix+"_2k.jpg"),suffix!="diff")
@@ -279,7 +323,7 @@ build("M_Bothy", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVert
                   "RockColor":obj,"RockNormal":obj,"LimeColor":obj,"LimeNormal":obj,"Twill":obj,
                   **{key:obj for key in scans if key.startswith(("Beam","Rubble","Strata")) and key!="RubbleHeight"}},
       finishes,tangent=True)
-if not os.getenv("BLACKTHORN_MATERIALS") or {"M_Armory","M_Stores"}.intersection(os.environ["BLACKTHORN_MATERIALS"].split(",")):
+if not os.getenv("BLACKTHORN_MATERIALS") or {"M_Armory","M_Stores","M_Gauntlet"}.intersection(os.environ["BLACKTHORN_MATERIALS"].split(",")):
     for tag,stem in (("Floor","smooth_concrete_floor"),("Patina","metal_plate_02")):
         for suffix,key in (("diff","Color"),("nor_dx","Normal"),("arm","ARM")):
             source(tag+key,wynd/(stem+"_"+suffix+"_2k.jpg"),suffix!="diff")
@@ -290,8 +334,14 @@ if not os.getenv("BLACKTHORN_MATERIALS") or {"M_Armory","M_Stores"}.intersection
     build("M_Armory", {**surfaces,"FloorColor":obj,"FloorNormal":obj,"FloorARM":obj,
                        "LimeColor":obj,"LimeNormal":obj,"RockColor":obj,"RockNormal":obj,
                        "BeamColor":obj,"BeamNormal":obj,"Twill":obj},finishes,tangent=True)
-    build("M_Stores", {**surfaces,"SteelColor":obj,"SteelNormalDX":obj,"SteelRoughness":obj,
-                       "Batch":ue.MaterialExpressionPerInstanceRandom},finishes,tangent=True)
+    if "Scores" not in images:
+        source("Scores",FOREST.parent/"Workshop"/"PlateScores.png",True,"/Game/Surfaces")
+    stores={**surfaces,"SteelColor":obj,"SteelNormalDX":obj,"SteelRoughness":obj,"Scores":obj,
+            "ViewLighting":ue.MaterialExpressionScalarParameter,
+            "Pos":ue.MaterialExpressionWorldPosition,"EyeVector":ue.MaterialExpressionCameraVectorWS,
+            "Batch":ue.MaterialExpressionPerInstanceRandom}
+    build("M_Stores",stores,finishes,tangent=True)
+    build("M_Gauntlet",stores,finishes,tangent=True,code=(ROOT/"M_Stores.hlsl").read_text())
 build("M_WyndFlame", {"Paint":ue.MaterialExpressionVertexColor,"Alpha":ue.MaterialExpressionVertexColor},
       [("Density",kind.CMOT_FLOAT1,mp.MP_OPACITY)],unlit=True,code="Density=Alpha; return Paint.rgb*7.;")
 import sys

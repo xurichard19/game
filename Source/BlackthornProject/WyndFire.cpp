@@ -61,9 +61,10 @@ namespace Wynd::Flames
     }
 }
 
-void Wynd::LightFire(AActor* House,FVector Hearth,double Yaw,UPointLightComponent* Lamp)
+void Wynd::LightFire(AActor* House,FVector Hearth,double Yaw,UPointLightComponent* Lamp,
+                     FVector Scale,float Delay,bool Sound)
 {
-    if(House->GetWorld()->AllowAudioPlayback())
+    if(Sound && House->GetWorld()->AllowAudioPlayback())
     {
         auto* Wave=LoadObject<USoundWave>(nullptr,TEXT("/Game/Audio/WyndFire.WyndFire"));
         if(Wave)
@@ -74,7 +75,7 @@ void Wynd::LightFire(AActor* House,FVector Hearth,double Yaw,UPointLightComponen
             Firebed->SetAutoActivate(false);
             Firebed->bStopWhenOwnerDestroyed=true;
             Firebed->SetupAttachment(House->GetRootComponent());
-            const FVector Coals=FRotator(0.,Yaw,0.).RotateVector(FVector(-.57,-.04,.24));
+            const FVector Coals=FRotator(0.,Yaw,0.).RotateVector(Scale*FVector(-.57,-.04,.24));
             Firebed->SetRelativeLocation((Hearth+Coals)*Survey::WorldScale);
             Firebed->SetSound(Wave);
             Firebed->bAllowSpatialization=true;
@@ -115,9 +116,10 @@ void Wynd::LightFire(AActor* House,FVector Hearth,double Yaw,UPointLightComponen
     auto* Fire=NewObject<UWyndFire>(House);
     Fire->SetupAttachment(House->GetRootComponent());
     Fire->SetRelativeLocationAndRotation(Hearth*Survey::WorldScale,FRotator(0.,Yaw,0.));
+    Fire->SetRelativeScale3D(Scale);
     Fire->SetMaterial(0,Flame);
     Fire->RegisterComponent();
-    Fire->Ignite(Lamp);
+    Fire->Ignite(Lamp,Delay);
 }
 
 namespace Wynd
@@ -224,9 +226,11 @@ UWyndFire::UWyndFire(const FObjectInitializer& Init) : Super(Init)
     SetCastShadow(false);
 }
 
-void UWyndFire::Ignite(UPointLightComponent* Lamp)
+void UWyndFire::Ignite(UPointLightComponent* Lamp,float Delay)
 {
     using namespace Wynd::Flames;
+    PhaseOffset=Delay;
+    if(PhaseOffset>0.f) SetComponentTickInterval(1.f/30.f);
     Firelight=Lamp;
     Lumens=Lamp?Lamp->Intensity:0.f;
     Positions.SetNumUninitialized(Count);
@@ -244,6 +248,7 @@ void UWyndFire::TickComponent(float DeltaTime,ELevelTick TickType,FActorComponen
 {
     Super::TickComponent(DeltaTime,TickType,ThisTickFunction);
     if(Positions.IsEmpty()) return;
+    if(PhaseOffset>0.f && (GetOwner()->IsHidden() || !WasRecentlyRendered(.16f))) return;
     DrawFire();
     UpdateMeshSection(0,Positions,{},{},Radiance,{});
 }
@@ -251,7 +256,7 @@ void UWyndFire::TickComponent(float DeltaTime,ELevelTick TickType,FActorComponen
 void UWyndFire::DrawFire()
 {
     using namespace Wynd::Flames;
-    const float Time=float(GetWorld()->GetTimeSeconds());
+    const float Time=float(GetWorld()->GetTimeSeconds())+PhaseOffset;
     const float Draft=.51f*FMath::Sin(5.77f*Time)+.32f*FMath::Sin(9.31f*Time)
         +.17f*FMath::Sin(18.65f*Time);
     int32 Cursor=0;
@@ -302,7 +307,7 @@ void UWyndFire::DrawFire()
                 Jet.Y+Bend*(.54f*Swirl+.49f*Draft-Jet.Y),Jet.Z+Rise);
             const float Heat=1.f-H;
             const float Power=(.34f+.083f*Pulse)*(1.f-H*H)*FMath::Min(1.f,1.6f*Pinch);
-            Ring(Lift(Tip),Seed+H*1.91f+.65f*Swirl,Width,Heat,Power);
+            Ring(PhaseOffset>0.f?Tip:Lift(Tip),Seed+H*1.91f+.65f*Swirl,Width,Heat,Power);
         }
     }
 
@@ -327,7 +332,7 @@ void UWyndFire::DrawFire()
             const float Launch=1.f-FMath::Exp(-7.5f*T);
             const FVector P(Jet.X+T*(.137f+.064f*FMath::Sin(13.f*T+I)),
                 Jet.Y+Lateral*Launch+.04f*T*FMath::Sin(26.f*T+I),Jet.Z+T*.94f+Kick*Launch);
-            Ring(Lift(P),I+.3f*T,Radius,1.f-T/Life,K==2?Bright:K==1?.43f*Bright:0.f);
+            Ring(PhaseOffset>0.f?P:Lift(P),I+.3f*T,Radius,1.f-T/Life,K==2?Bright:K==1?.43f*Bright:0.f);
         }
     }
     check(Cursor==Count);

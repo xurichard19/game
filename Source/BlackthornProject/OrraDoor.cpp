@@ -8,15 +8,16 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
-// Each leaf has an origin on its own pintles in the west-front module.
+// Each leaf has an origin on its pintles in the appropriate facade.
 // The landing and its existing continuous collision remain in the valley.
-void AGroundsMode::BuildWestDoor(AActor* Estate)
+void AGroundsMode::BuildPortal(AActor* Estate,bool Keep)
 {
-    const FRotator Facing(0.,-90.,0.);
+    const FRotator Facing(0.,Keep?180.:-90.,0.);
+    auto& Lamp=Keep?GateLight:Vestibule;
     for(double S:{1.,-1.})
     {
-        const TCHAR* Path=S>0.?TEXT("/Game/Workshop/ValeOrraPortalL.ValeOrraPortalL"):
-                               TEXT("/Game/Workshop/ValeOrraPortalR.ValeOrraPortalR");
+        const TCHAR* Path=Keep?(S>0.?TEXT("/Game/Workshop/ValeGateL.ValeGateL"):TEXT("/Game/Workshop/ValeGateR.ValeGateR")):
+                               (S>0.?TEXT("/Game/Workshop/ValeOrraPortalL.ValeOrraPortalL"):TEXT("/Game/Workshop/ValeOrraPortalR.ValeOrraPortalR"));
         auto* Mesh=LoadObject<UStaticMesh>(nullptr,Path);
         if(!Mesh)
         {
@@ -30,34 +31,47 @@ void AGroundsMode::BuildWestDoor(AActor* Estate)
         Oak->SetCanEverAffectNavigation(false);
         Oak->SetStaticMesh(Mesh);
         Oak->SetMaterial(0,StoneMaterial);
-        const FVector Pin=Orra::West()+Facing.RotateVector({.13,S*2.69,1.35});
+        const FVector Pin=Keep?BlackKeep::Gate()+Facing.RotateVector({-.59,S*2.323,0.}):
+                               Orra::West()+Facing.RotateVector({.13,S*2.69,1.35});
         Oak->SetRelativeLocationAndRotation(Pin*Survey::WorldScale,Facing);
         Oak->RegisterComponent();
-        WestDoor.Add(Oak);
+        (Keep?GateLeaves:WestDoor).Add(Oak);
     }
-    Vestibule=NewObject<UPointLightComponent>(Estate);
-    Vestibule->SetupAttachment(Estate->GetRootComponent());
-    Vestibule->SetRelativeLocation((Orra::West()+FVector(0.,3.73,4.55))*Survey::WorldScale);
-    Vestibule->SetMobility(EComponentMobility::Movable);
-    Vestibule->SetIntensityUnits(ELightUnits::Lumens);
-    Vestibule->SetIntensity(124.f);
-    Vestibule->SetAttenuationRadius(530.f);
-    Vestibule->SetLightColor(FLinearColor(1.f,.41f,.14f));
-    Vestibule->SetCastShadows(false);
-    Vestibule->SetVisibility(false);
-    Vestibule->RegisterComponent();
+    Lamp=NewObject<UPointLightComponent>(Estate);
+    Lamp->SetupAttachment(Estate->GetRootComponent());
+    const FVector P=Keep?BlackKeep::Gate()+FVector(2.5,0.,3.2):Orra::West()+FVector(0.,3.73,4.55);
+    Lamp->SetRelativeLocation(P*Survey::WorldScale);
+    Lamp->SetMobility(EComponentMobility::Movable);
+    Lamp->SetIntensityUnits(ELightUnits::Lumens);
+    Lamp->SetIntensity(124.f);
+    Lamp->SetAttenuationRadius(530.f);
+    Lamp->SetLightColor(FLinearColor(1.f,.41f,.14f));
+    Lamp->SetCastShadows(false);
+    Lamp->SetVisibility(false);
+    Lamp->RegisterComponent();
 }
 
-void AGroundsMode::SwingWestDoor(float Seconds)
+void AGroundsMode::SwingPortal(bool Keep,float Seconds)
 {
-    for(int I=0;I<WestDoor.Num();++I)
+    auto& Leaves=Keep?GateLeaves:WestDoor;
+    auto& Lamp=Keep?GateLight:Vestibule;
+    for(int I=0;I<Leaves.Num();++I)
     {
         // A little play in the latch lets the first leaf move before the
         // second. Both decelerate near the stops under their own weight.
         const float T=FMath::SmoothStep(.13f+.22f*I,Orra::OpenSeconds-.22f+.11f*I,Seconds);
-        WestDoor[I]->SetRelativeRotation(FRotator(0.,-90.+(I?84.:-84.)*T,0.));
+        Leaves[I]->SetRelativeRotation(FRotator(0.,(Keep?180.:-90.)+(I?84.:-84.)*T,0.));
     }
-    if(Vestibule) Vestibule->SetVisibility(Seconds>.19f);
+    if(Lamp) Lamp->SetVisibility(Seconds>.19f);
+}
+
+bool ARoamController::FacingGate() const
+{
+    if(Room()!=EOrraRoom::Outside || !GetPawn()) return false;
+    const FVector P=GetPawn()->GetActorLocation()/Survey::WorldScale-BlackKeep::Gate();
+    if(P.X< -4.4 || P.X>.1 || FMath::Abs(P.Y)>2.33 || P.Z<.44 || P.Z>1.62) return false;
+    const FVector Look=GetControlRotation().Vector();
+    return Look.X>.67 && FMath::Abs(P.Y+(.59-P.X)*Look.Y/Look.X)<2.33;
 }
 
 bool ARoamController::FacingWestDoor() const
@@ -73,9 +87,10 @@ void ARoamController::MoveWestDoor(float Dt)
 {
     auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
     WestOpening+=Dt;
-    Mode->SwingWestDoor(WestOpening);
+    Mode->SwingPortal(bGateOpening,WestOpening);
     const FVector P=GetPawn()->GetActorLocation()/Survey::WorldScale;
-    const FRotator View=(Orra::West()+FVector(0.,4.,3.35)-P-FVector(0.,0.,.77)).Rotation();
+    const FVector Target=bGateOpening?BlackKeep::Gate()+FVector(3.3,0.,2.07):Orra::West()+FVector(0.,4.,3.35);
+    const FRotator View=(Target-P-FVector(0.,0.,.77)).Rotation();
     SetControlRotation(FMath::RInterpTo(GetControlRotation(),View,Dt,2.35f));
     if(WestOpening<Orra::OpenSeconds) return;
     if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(0.f,1.f,.35f,FLinearColor::Black,false,true);

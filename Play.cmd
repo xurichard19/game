@@ -15,38 +15,58 @@ echo Starting Blackthorn Project. The first launch may take some time to prepare
 set "MODE=-fullscreen"
 set "SIZE="
 set "CHECK="
-for %%M in (inspect study concepts film walk reverse bench roam audit homes armory threshold church) do if /I "%~1"=="%%M" set "CHECK=%%M"
+for %%M in (inspect study concepts film walk reverse bench turns roam audit homes armory sidearm threshold church keep castcheck) do if /I "%~1"=="%%M" set "CHECK=%%M"
 if defined CHECK set "MODE=-windowed"
 if /I "%~1"=="windowed" set "MODE=-windowed"
 if /I "%MODE%"=="-windowed" set "SIZE=-ResX=1600 -ResY=900"
-for %%M in (bench film) do if /I "%CHECK%"=="%%M" set "SIZE=-ResX=1920 -ResY=1080"
+for %%M in (bench turns film) do if /I "%CHECK%"=="%%M" set "SIZE=-ResX=1920 -ResY=1080"
 if /I "%~1"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
 if /I "%~2"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
 rem Use the current desktop size instead of reusing the last window's dimensions.
 if not defined SIZE for /f "tokens=1,2" %%X in ('powershell.exe -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.Windows.Forms; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; Write-Output ('{0} {1}' -f $b.Width,$b.Height)"') do set "SIZE=-ResX=%%X -ResY=%%Y"
 set "OPTIONS=-game %MODE% %SIZE% -NoSplash -NoLiveCoding -NoScreenMessages -NoP4"
+if /I "%~1"=="cast" set "OPTIONS=%OPTIONS% -ValeCast"
 if defined CHECK goto :inspect
 start "" "%EDITOR%" "%CD%\BlackthornProject.uproject" %OPTIONS% "-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=%CD%\DerivedDataCache"
 popd
 exit /b 0
 
 :inspect
-set "LOG=%CD%\Saved\Logs\Vale%CHECK%.log"
+set "RUN=Vale%CHECK%"
+if /I "%CHECK%"=="castcheck" if /I "%~3"=="night" set "RUN=Valecastnight"
+set "LOG=%CD%\Saved\Logs\%RUN%.log"
 set "TEST=-RenderOffscreen -DunInspect -Vale%CHECK%"
 set "AUDIO=-NoSound"
 set "FPS=60"
+if /I "%CHECK%"=="castcheck" set "TEST=%TEST% -ValeCast -ValeAudit -AuditRoute=Tools/Figures/CastRoute.txt"
+if /I "%CHECK%"=="castcheck" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
 if /I "%CHECK%"=="threshold" set "TEST=%TEST% -ValeHomes"
 if /I "%CHECK%"=="armory" set "TEST=%TEST% -ValeHomes"
 if /I "%CHECK%"=="threshold" set "AUDIO=-DeterministicAudio"
 if /I "%CHECK%"=="threshold" set "FPS=30"
+if /I "%CHECK%"=="sidearm" (
+    set "TEST=%TEST% -ValeHomes"
+    if /I "%~2"=="reel" set "TEST=%TEST% -ValeHomes -ValeReel"
+    set "AUDIO=-DeterministicAudio"
+    if /I not "%~2"=="reel" set "FPS=30"
+)
 if /I "%CHECK%"=="concepts" set "TEST=%TEST% -ValeStudy"
 if /I "%CHECK%"=="church" set "TEST=%TEST% -OrraReview -OrraWalk"
 if /I "%CHECK%"=="church" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
+if /I "%CHECK%"=="keep" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
 for %%M in (walk reverse) do if /I "%CHECK%"=="%%M" set "TEST=-nullrhi -DunSmoke -Vale%CHECK%"
-"%UE59_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\BlackthornProject.uproject" %OPTIONS% "-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=%CD%\DerivedDataCache" -NoZenAutoLaunch %AUDIO% -NoLogTimes -NoAssetRegistryCache -NoAnalytics -NoCrashDialog -NoShaderWorkerDebug -NoVSync %TEST% -UseFixedTimeStep -FPS=%FPS% -unattended -ForceRes "-UserDir=%CD%\Saved\Dev\Vale%CHECK%" "-abslog=%LOG%"
+set "TIMING=-UseFixedTimeStep -FPS=%FPS%"
+if /I "%CHECK%"=="turns" set "TIMING="
+"%UE59_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\BlackthornProject.uproject" %OPTIONS% "-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=%CD%\DerivedDataCache" -NoZenAutoLaunch %AUDIO% -NoLogTimes -NoAssetRegistryCache -NoAnalytics -NoCrashDialog -NoShaderWorkerDebug -NoVSync %TEST% %TIMING% -unattended -ForceRes "-UserDir=%CD%\Saved\Dev\%RUN%" "-abslog=%LOG%"
 if errorlevel 1 goto :testfail
 findstr /I /C:"Failed to compile Material /Game/" /C:"missing usage flag Nanite" /C:"Ensure condition failed" /C:"Fatal error" /C:"BLACKTHORN_MISSING" /C:"VALE_LANDING" /C:"VALE_LEG FAIL" "%LOG%" >nul && goto :testfail
 findstr /C:"BLACKTHORN_KIT " "%LOG%" >nul || goto :testfail
+if /I "%CHECK%"=="castcheck" (
+    findstr /C:"VALE_AUDIT blocked" /C:"VALE_AUDIT FAIL" "%LOG%" >nul && goto :testfail
+    findstr /C:"VALE_AUDIT DONE stops=5" "%LOG%" >nul || goto :testfail
+    for %%M in (ValeBenediction ValeLament ValeKnight ValeSorcerer ValeWatchman ValeWatcher) do findstr /C:"WYND_CAST %%M " "%LOG%" || goto :testfail
+    goto :passed
+)
 for %%M in (walk reverse) do if /I "%CHECK%"=="%%M" (
     findstr /C:"VALE_WALK PASS" "%LOG%" || goto :testfail
     goto :passed
@@ -56,8 +76,18 @@ if /I "%CHECK%"=="church" (
     findstr /C:"ORRA_PAN " /C:"ORRA_STAIR " /C:"ORRA_LOAD " "%LOG%"
     goto :passed
 )
+if /I "%CHECK%"=="keep" (
+    findstr /C:"KEEP_CHECK PASS" "%LOG%" || goto :testfail
+    findstr /C:"KEEP_PAN " /C:"KEEP_STAIR " /C:"KEEP_LOAD " "%LOG%"
+    goto :passed
+)
 if /I "%CHECK%"=="threshold" (
     findstr /C:"WYND_FILM PASS" "%LOG%" || goto :testfail
+    goto :passed
+)
+if /I "%CHECK%"=="sidearm" (
+    findstr /C:"WYND_SIDEARM PASS" "%LOG%" || goto :testfail
+    findstr /C:"WYND_LOAD " /C:"WYND_ITEM " "%LOG%"
     goto :passed
 )
 if /I "%CHECK%"=="armory" (
@@ -79,6 +109,10 @@ if /I "%CHECK%"=="roam" (
 if /I "%CHECK%"=="audit" (
     findstr /C:"VALE_AUDIT blocked" /C:"VALE_AUDIT FAIL" "%LOG%" >nul && goto :testfail
     findstr /C:"VALE_AUDIT DONE" "%LOG%" || goto :testfail
+    goto :passed
+)
+if /I "%CHECK%"=="turns" (
+    findstr /C:"VALE_TURNS PASS" "%LOG%" || goto :testfail
     goto :passed
 )
 if /I "%CHECK%"=="bench" (

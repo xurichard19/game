@@ -235,18 +235,19 @@ def export(name,objects,finish="Inn"):
 if "--vale" in sys.argv:
     from importlib import import_module
     church=["ValeSanctuary","ValeRites","ValeSepulchre","ValeProcession"]
+    keep=["ValeFeast","ValeTurnpike","ValeAudience","ValeSeat","ValeGaol"]
     wynd=["ValeRooms","ValeHearth","ValeHousehold","ValeTrades","ValeGarret","ValeRemnants","ValeGoods"]
     armory=["ValeArmory","ValeDisplay","ValeLockers","ValeConsole"]
-    stores=["ValeKnife","ValeSidearm","ValeCompact","ValeLongCase"]
+    stores=["ValeKnife","ValeSidearm","ValeCompact","ValeLongCase","ValeHands"]
     selection=sys.argv[sys.argv.index("--vale")+1:]
     for module in selection or ["ValeKeep","ValeCathedral","ValeHouses","ValeStreet","ValeBridges","ValeCrags","ValeYard","ValeIron","ValeTrade","ValeBanks",
-                                "ValeLanding","ValeWynd","ValeUnderwood",*church,*wynd,*armory,*stores]:
+                                "ValeLanding","ValeWynd","ValeUnderwood",*church,*keep,*wynd,*armory,*stores]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         finish=next((name for name,group in (("Armory",armory),("Stores",stores),("Bothy",wynd),
-                                             ("Orra",church)) if module in group),"Inn")
+                                             ("Orra",church),("Keep",keep)) if module in group),"Inn")
         for name,objects in import_module(module).build().items():
             assert name.startswith("Vale")
-            export(name,objects,finish)
+            export(name,objects,"Gauntlet" if name=="ValeHandLeft" else finish)
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(module+".blend")),compress=True)
     sys.exit(0)
 

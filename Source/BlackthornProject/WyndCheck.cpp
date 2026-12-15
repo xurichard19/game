@@ -1,8 +1,12 @@
 #include "Explorer.h"
+#include "WyndImpact.h"
+#include "WyndSidearm.h"
+#include "Engine/StaticMesh.h"
 #include "GroundsMode.h"
 #include "Components/StaticMeshComponent.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "Components/AudioComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UnrealClient.h"
@@ -61,6 +65,129 @@ void ARoamController::FilmWynd(const FWyndDoor& Door,int Tick)
     }
 }
 
+// Use the same controller events as a player. Only the camera path and
+// the initial landing are staged for the close-up.
+void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
+{
+    constexpr int Start=100,Length=330;
+    static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("ValeReel"));
+    // Keep input timings identical in the 30 Hz check and the 60 Hz reel.
+    const int Rate=Film?2:1;
+    const int Frame=Tick/Rate-Start;
+    const int Sample=Tick-Start*Rate;
+    // UE 5.9's offline mixer retains the 1/30 s step from device startup.
+    // Render one audio block per pair of video frames during this take.
+    if(Film && Sample>=0 && Sample<=Length*Rate)
+    {
+        static auto* Mixer=IConsoleManager::Get().FindConsoleVariable(TEXT("au.nrt.RenderEveryTick"));
+        if(Mixer) Mixer->Set(Tick%Rate==0?1:0,ECVF_SetByCode);
+    }
+    if(Frame>=43 && Frame<Length)
+    {
+        const double T=double(Sample)/Rate;
+        const double Pan=FMath::SmoothStep(43.,86.,T);
+        const double Drift=FMath::SmoothStep(92.,119.,T);
+        const double Sweep=FMath::SmoothStep(178.,274.,T);
+        const double Look=FMath::SmoothStep(213.,225.,T)-FMath::SmoothStep(239.,263.,T);
+        SetControlRotation(Door.View(-13.+8.*Pan-3.*Drift+2.*FMath::Sin(Sweep*12.)+Look,
+                                     12.-115.*Pan-6.*Drift-20.*Sweep-4.3*Look));
+    }
+    if(Film && Frame>=0 && Frame<Length)
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Knight%03d.png"),Sample),false,false);
+    if(Tick%Rate) return;
+    static bool Passed;
+    const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
+    auto* Walker=CastChecked<AWalker>(GetPawn());
+    const auto* Item=Walker->HeldItem();
+    auto Check=[&](bool Good,const TCHAR* What)
+    {
+        UE_LOG(LogTemp,Display,TEXT("WYND_ITEM %s %s at %d count=%d marks=%d"),Good?TEXT("PASS"):TEXT("FAIL"),
+            What,Frame,Item?Item->Remaining():-1,Wynd::CountImpacts(Walker));
+        Passed &= Good;
+    };
+    auto Tap=[Frame,this](int When,const FKey& Key)
+    {
+        if(Frame==When) Press(Key,true);
+        if(Frame==When+2) Press(Key,false);
+    };
+    if(Tick==0)
+    {
+        bMinimap=false;
+        SetLighting(false);
+        Passed=FinishTravel((Door.Sill+Door.Out*1.92+FVector::UpVector*.99)*Survey::WorldScale,Door.View(-7.,0.));
+    }
+    Tap(-79,EKeys::E);
+    if(Frame==-23)
+    {
+        Check(Mode->OccupiedHome()==&Door,TEXT("entered"));
+        Passed &= FinishTravel(Door.Inside(3.61,.96,.935)*Survey::WorldScale,Door.View(-13.,12.));
+    }
+    if(Frame==0)
+    {
+        Check(PickupSlot()==2,TEXT("bracket"));
+        if(Film) UAudioMixerBlueprintLibrary::StartRecordingOutput(this,12.f);
+    }
+    Tap(18,EKeys::E);
+    if(Frame==41) Check(Item && Item->Drawn() && PickupSlot()==INDEX_NONE,TEXT("pickup"));
+    if(Frame==77) Press(EKeys::W,true);
+    if(Frame==88) Press(EKeys::W,false);
+    for(int When:{91,103,116,147}) Tap(When,EKeys::LeftMouseButton);
+    if(Frame==122) Check(Item && Item->Remaining()==9 && Wynd::CountImpacts(Walker)==3,TEXT("three hits"));
+    Tap(125,EKeys::R);
+    if(Frame==152) Check(Item && Item->Reloading() && Item->Remaining()==9,TEXT("reload blocks click"));
+    if(Frame==177) Check(Item && !Item->Reloading() && Item->Remaining()==12,TEXT("manual refill"));
+    for(int When:{181,189,195,201,209,220,226,232,240,246,252,258})
+        Tap(When,EKeys::LeftMouseButton);
+    if(Frame==277) Check(Item && Item->Reloading() && !Item->Remaining(),TEXT("empty"));
+    if(Frame==323) Check(Item && !Item->Reloading() && Item->Remaining()==12,TEXT("automatic refill"));
+    if(Film && Frame==Length)
+        UAudioMixerBlueprintLibrary::StopRecordingOutput(this,EAudioRecordingExportType::WavFile,TEXT("Knight"),TEXT(""));
+    if(!Film && (Frame==10 || Frame==41 || Frame==95 || Frame==120 || Frame==323 ||
+        (Frame>=20 && Frame<=36 && Frame%4==0) || (Frame>=126 && Frame<=172 && Frame%2==0)))
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Sidearm%03d.png"),Frame),false,false);
+
+    Tap(332,EKeys::Q);
+    Tap(344,EKeys::LeftMouseButton);
+    if(Frame==349) Check(Item && !Item->Drawn() && Item->Remaining()==12,TEXT("stowed"));
+    Tap(352,EKeys::Q);
+    Tap(372,EKeys::M);
+    Tap(380,EKeys::LeftMouseButton);
+    if(Frame==384) Check(IsMapOpen() && Item && Item->Remaining()==12,TEXT("chart"));
+    Tap(389,EKeys::M);
+    if(Frame==403) Check(Wynd::CountImpacts(Walker)>0 && Wynd::CountImpacts(Walker)<15,TEXT("decay"));
+    if(Frame==541)
+    {
+        Check(Wynd::CountImpacts(Walker)==0,TEXT("expired"));
+        SetLighting(true);
+        Passed &= FinishTravel(Door.Inside(1.33,Door.Jamb(),.935)*Survey::WorldScale,Door.View(-8.,180.));
+    }
+    Tap(559,EKeys::E);
+    if(Frame==618)
+    {
+        Check(Item && Room()==EOrraRoom::Outside,TEXT("return outdoors"));
+        SetControlRotation(Door.View(-9.,0.));
+    }
+    if(Frame==645) FScreenshotRequest::RequestScreenshot(TEXT("SidearmNight.png"),false,false);
+    if(Frame==647) SetLighting(false);
+    if(Frame==683) FScreenshotRequest::RequestScreenshot(TEXT("SidearmDay.png"),false,false);
+    Tap(684,EKeys::LeftMouseButton);
+    if(Frame==692) Check(Item && Item->Remaining()==11 && Wynd::CountImpacts(Walker)==1,TEXT("street"));
+    Tap(696,EKeys::E);
+    if(Frame>=751)
+    {
+        int32 Remaining=0;
+        if(auto* Leaf=Mode->WyndLeaf())
+        {
+            TInlineComponentArray<UStaticMeshComponent*> Parts(Leaf->GetOwner());
+            for(auto* Part:Parts)
+                if(Part->GetStaticMesh() && Part->GetStaticMesh()->GetFName()==TEXT("ValeSidearm")) ++Remaining;
+        }
+        Check(Remaining==3 && Item && Item->Remaining()==11 && Wynd::CountImpacts(Walker)==0,TEXT("revisit"));
+        UE_LOG(LogTemp,Display,TEXT("WYND_SIDEARM %s"),Passed?TEXT("PASS"):TEXT("FAIL"));
+        FPlatformMisc::RequestExit(false);
+    }
+}
+
 // Exercise E in both directions, the hinge motion, a short walk and the
 // two ends of every stair in driving rain.
 void ARoamController::InspectWynd()
@@ -75,9 +202,11 @@ void ARoamController::InspectWynd()
     static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("ValeThreshold"));
     static const bool Armory=FParse::Param(FCommandLine::Get(),TEXT("ValeArmory"));
     if(Film && !Row.IsEmpty()) { FilmWynd(Row[0],Tick); return; }
-    const int First=Armory?Row.IndexOfByPredicate([](const FWyndDoor& D)
+    static const bool Sidearm=FParse::Param(FCommandLine::Get(),TEXT("ValeSidearm"));
+    const int First=Armory || Sidearm?Row.IndexOfByPredicate([](const FWyndDoor& D)
         {return D.Home==EWyndHome::Armory;}):0;
     if(First==INDEX_NONE) { FPlatformMisc::RequestExit(false); return; }
+    if(Sidearm) { InspectSidearm(Row[First],Tick); return; }
     if(Tick>=PanStart && Tick<PanEnd && !Row.IsEmpty())
     {
         static TArray<double> Times;

@@ -28,6 +28,7 @@ UStaticMeshComponent* AGroundsMode::WyndLeaf() const { return HouseLeaf.Get(); }
 void AWalker::CalcCamera(float Dt,FMinimalViewInfo& ViewInfo)
 {
     Super::CalcCamera(Dt,ViewInfo);
+    if(Sidearm) ViewInfo.PerspectiveNearClipPlane=2.f;
     if(const auto* PC=Cast<ARoamController>(GetController())) PC->ThresholdCamera(ViewInfo);
 }
 

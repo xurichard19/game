@@ -612,15 +612,37 @@ def gate_hanging(m, sign):
     braid([(0.,.309+j*.017) for j in range(14)],.041)
 
 
-def gate(m,rng):
+def gate(m,rng,leaves):
     course(m,-5.68,0,[(-15,5.39,12.1,1.1),(-2,5.39,12.1,1.1),
-                      (-.22,4.88,11.9,1.1),(25.,4.88,11.9,1.1)],HALL)
+                      (-.22,4.88,11.9,1.1)],HALL)
+    course(m,-5.68,0,[(8.08,4.88,11.9,1.1),(25.,4.88,11.9,1.1)],HALL)
+    # The dark gate passage stops against the existing curtain wall.
+    for side in (-1,1):
+        m.tablet(-5.68,side*7.16,-.23,9.76,9.48,8.37,HALL)
+        for k in range(18):
+            a,b=pointed(2.4,3.53,k/18)
+            c,d=pointed(2.4,3.53,(k+1)/18)
+            m.loft([[(x,side*y,h) for y,h in ((a,b+4.59),(c,d+4.59),(c,8.31),(a,8.31))]
+                    for x in (-4.1,-.821)],SHADOW)
+        for j in range(12):
+            m.tablet(-2.41,side*2.456,.09+j*.384,3.21,.169,.381,SHADOW)
+        for y in (.39,1.16,1.93):
+            m.tablet(-3.773,y*side,.06,.18,.102,6.2,SCALE)
+        lancet(m,-3.621,side*1.41,.648,.35,2.4,True)
+    for i in range(6):
+        m.tablet(-2.516,i*.81-2.025,-.243,3.07,.803,.419,ASH)
+    m.tablet(-3.906,0.,0.,.11,4.97,8.21,VOID)
+    for z in (.51,1.75,3.23,4.58):
+        m.tablet(-3.637,0.,z,.119,4.97,.106,IRON)
     parapet(m,-.8,0,24.70,10.,8,rng)
     threshold(m,rng)
     ashlar(m,rng)
-    m.tablet(-.767,0,.18,.18,4.72,5.63,VOID,.03)
     for sign in (-1,1):
-        gate_leaf(m,rng,sign)
+        leaf=Carving()
+        gate_leaf(leaf,rng,sign)
+        place(leaf,0,.59,-2.323*sign)
+        name="ValeGateL" if sign>0 else "ValeGateR"
+        leaves[name]=[leaf.finish(name)]
         jamb(m,rng,sign)
         drum(m,rng,-4.73,sign*10.796,3.813,-15.,27.62,10.348)
         gate_hanging(m,sign)
@@ -742,6 +764,7 @@ def build():
                                        ('ValeCrownA',crown_flight),('ValeCrownB',crown_flight),
                                        ('ValeCrownC',crown_flight))):
         mesh=Carving()
-        author(mesh,Random(453+i))
+        if author==gate: gate(mesh,Random(453+i),kit)
+        else: author(mesh,Random(453+i))
         kit[name]=[mesh.finish(name)]
     return kit

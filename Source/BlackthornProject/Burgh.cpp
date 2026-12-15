@@ -352,6 +352,25 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
     // above the landing. The old six-piece inn keeps its original proportions.
     const V Base(-61.,-191.,40.),D=V(13.,1.,0.).GetSafeNormal(),R=Z^D;
     auto Street=[&](double U,double Side,double Z0){return Base+D*U+R*Side+Z*Z0;};
+    if(FParse::Param(FCommandLine::Get(),TEXT("ValeCast")))
+    {
+        // One walkable review of all six sculpts. Keep the real frontage,
+        // thresholds and collision intact. Match the grade of the inn landing.
+        const auto Figure=[&](const TCHAR* Name,double Along,double Across,double Turn)
+        {
+            const V P=Street(Along,Across,.25*Along/FMath::Sqrt(170.)-.006);
+            Kit.Add(Name,P,(-D).Rotation().Yaw+Turn);
+            UE_LOG(LogTemp,Display,TEXT("WYND_CAST %s %s"),Name,*P.ToString());
+        };
+        // Stagger the larger wings. Keep the three upright humans level
+        // with one another so perspective doesn't mask the height differences.
+        Figure(TEXT("ValeBenediction"),6.80,-2.62,-16.);
+        Figure(TEXT("ValeLament"),7.68,-1.35,-11.);
+        Figure(TEXT("ValeKnight"),7.12,.115,1.);
+        Figure(TEXT("ValeSorcerer"),7.13,.97,8.);
+        Figure(TEXT("ValeWatchman"),7.10,1.778,13.);
+        Figure(TEXT("ValeWatcher"),6.81,2.68,16.);
+    }
     House(Street(5.9,-3.55,.16),R,10.,1.,-1,true,EWyndHome::Inn);
     House(Street(5.95,3.56,.15),-R,10.,.92,0,true,EWyndHome::Cooper);
     for(double Side:{-1.,1.})

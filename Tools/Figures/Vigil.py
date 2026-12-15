@@ -1,4 +1,4 @@
-"""Run with Figures-v3.blend open in background mode. Leaves the studio untouched."""
+"""Run with a Figures study open in background mode. Leaves the studio untouched."""
 import bpy as b
 from pathlib import Path
 from mathutils import Vector
@@ -31,5 +31,6 @@ cam.data.dof.aperture_fstop=4.5
 sc.cycles.samples=18
 sc.render.resolution_x=1600;sc.render.resolution_y=1000
 filename='Vigil-v4.png' if 'Grin' in b.data.objects else 'Vigil.png'
+if Path(b.data.filepath).stem=='Figures-v5':filename='Vigil-v5.png'
 sc.render.filepath=str(Path.cwd()/'docs/design/characters'/filename)
 b.ops.render.render(write_still=True)

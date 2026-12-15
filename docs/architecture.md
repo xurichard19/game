@@ -36,8 +36,10 @@ All C++ files below live in [Source/BlackthornProject](../Source/BlackthornProje
 | `Staircase.cpp` | Place paving, discrete stone treads, parapets and continuous walking surfaces along graded routes |
 | `Citadel.cpp` | Both crossings, mill, castle, Crown Stair, cathedral, churchyard and their collision shapes |
 | `Orra.cpp`, `OrraDoor.cpp`, `OrraCheck.cpp` | St Orra’s west door, hinge sound, nave, stair and tomb. The game builds one interior on entry and releases it on departure. |
+| `Keep.cpp`, `KeepCheck.cpp`, `VaultedRoom.h` | The keep’s three storeys and stair passages. St Orra’s shares the gate animation, lighting tools and collision helpers. |
 | `Burgh.cpp` | Fixed High Wynd bays, inn, enclosed gallery and seeded plots on the waterfront, in side streets and among the crofts |
 | `WyndRooms.cpp`, `WyndCheck.cpp` | High Wynd thresholds, household layouts, light and collision, and the ten return trips |
+| `WyndSidearm.cpp`, `WyndMotion.cpp`, `WyndImpact.cpp` | First-person armory pickup, knight arm motion, audio cues and temporary surface marks |
 | `Landscape.cpp` | Tree cover, fern and grass placement, rocks, field walls and plot clearance |
 | `Masonry.h`, `GroundsMesh.h` | Batch generated geometry, identify collidable sections and tag surfaces suitable for map travel |
 | `Workshop.h`, `Workshop.cpp` | Editor mesh importer, reduction settings, hierarchical instances and cull distances |
@@ -57,7 +59,7 @@ The western and eastern slopes are smoothed in six passes with the road elevatio
 
 ## Movement and travel
 
-The default walking speed is 5 m/s. Left Shift doubles it. Releasing Shift returns to walking speed immediately on the ground. Releasing movement stops the walker on the ground. Mouse sensitivity defaults to 0.09 degrees per count. Space launches a single grounded jump at 620 cm/s. Gravity is 1.5 times the engine value on ascent and 3.8 times on descent. The flat-ground rise is about 1.31 m. C toggles crouch. On dry ground with Shift held and at least 6 m/s of speed, C starts a slide. The slide uses the current velocity and constant braking until crouch speed, with no movement input applied. C stands up again when there is headroom. The landing dip affects the viewpoint only. Opening a menu stops grounded movement and allows an airborne character to finish falling. Resuming saves speed, sensitivity, time of day and weather to the `CastleGrounds.Controls` section of Unreal's game user settings.
+The default walking speed is 5 m/s. Left Shift doubles it. Releasing Shift returns to walking speed immediately on the ground. Releasing movement stops the walker on the ground. Mouse sensitivity defaults to 0.09 degrees per count. Space launches a single grounded jump at 620 cm/s. Gravity is 1.5 times the engine value on ascent and 3.8 times on descent. The flat-ground rise is about 1.31 m. Hold C to crouch. On dry ground with Shift held and at least 6 m/s of speed, C starts a slide. The slide coasts under constant braking. Release C to resume a held sprint at 65% of entry speed or coast to a stop without movement input. Holding C keeps the walker low after the slide. The landing dip affects the viewpoint only. Opening a menu stops grounded movement and allows an airborne character to finish falling. Resuming saves speed, sensitivity, time of day and weather to the `CastleGrounds.Controls` section of Unreal's game user settings.
 
 The minimap shows 340 m across. The full chart shows the entire region using the same north-up relief texture. Press **M** and click one of the eight gold labels to travel to a named destination on the [review route](roadmap.md). The Crown landing checks the deck at 179 m. The Ledge pin now lands on the upper path above the gorge. The eastern trail through the firs remains open. Forest, town and ford pins use the ordinary ground trace.
 
@@ -75,7 +77,7 @@ Walk up to a street door and face it. Press **E** when its name appears. Turn ba
 | ![Bedrolls near the horn light](views/greywater/inn-garret.jpg) | ![Spinning wheel, basket and a pallet](views/greywater/spinners-house.jpg) |
 | Moon Inn upstairs | Spinner’s house |
 
-The smallest room, one door downhill from the inn, is a modern police locker room. Its oak leaf, hinge and street landing match the other nine entrances. The 4.98 by 5.34 m interior has independent fluorescent lighting, [personnel lockers](views/greywater/armory-lockers.jpg), a [duty desk](views/greywater/armory-desk.jpg) and a static display wall. The exterior remains medieval.
+The smallest room, one door downhill from the inn, is a modern police locker room. Its oak leaf, hinge and street landing match the other nine entrances. The 4.98 by 5.34 m interior has independent fluorescent lighting, [personnel lockers](views/greywater/armory-lockers.jpg), a [duty desk](views/greywater/armory-desk.jpg) and a display wall. The exterior remains medieval.
 
 #### Armory props
 
@@ -89,6 +91,20 @@ In the Unreal Content Browser, open `Content/Workshop`. Each prop has a centred 
 | [AR](views/greywater/armory-long.jpg) | `ValeLongCase` | [ValeLongCase.py](../Tools/ValeLongCase.py) |
 
 To rebuild, compile the editor module and run `python Tools/WyndSources.py`. Build `M_Armory,M_Stores` and run the Blender exporter with `-- --vale ValeArmory ValeDisplay ValeLockers ValeConsole ValeKnife ValeCompact ValeSidearm ValeLongCase`. Import `ValeArmory,ValeCabinet,ValeDisplay,ValeLockers,ValeTransitCase,ValeConsole,ValeKnife,ValeCompact,ValeSidearm,ValeLongCase`. Run `.\Play.cmd armory 1440p` for entry and exit, matching day and night views, a timed pan and eight camera checks. Look for `WYND_ARMORY PASS` in `Saved/Logs/Valearmory.log`.
+
+#### First-person pickup
+
+One **E** pickup removes the selected pistol from the right bay for the current play session. The game mode remembers the empty slot when rebuilding the room. The walker owns the held prop, knight's arms, count and sounds. **Q** stows or draws the item. Gameplay clicks and **R** are ignored in the map, settings and door sequences.
+
+The [knight](design/characters/Field-plate.png) in the cast study is a static figure. The first-person arms reuse its [plate profiles](../Tools/Figures/Sollerets.py), linked mail, trim and `PlateScores` wear map. [ValeHands.py](../Tools/ValeHands.py) fits the fingers to a closed, open and cupped hand. Export the poses together, preserving their vertex order. The importer packs the two sets of offsets into UV2–4 of `ValeHandLeft`. Only that mesh needs to draw. Its material blends the shapes using the current and previous frame weights so motion vectors follow the fingertips.
+
+[WyndMotion.cpp](../Source/BlackthornProject/WyndMotion.cpp) starts the pickup at the selected bracket. It projects the prop into first-person space, keeping its outline in place until the hand reaches it. Curves guide both wrists and the shoulder and wrist positions determine each elbow bend. Turn lag and the response to a click use damped springs that retain velocity between inputs. The controller retains the camera aim.
+
+The animated reload takes 1.55 seconds, with an unlimited supply of refills. The centre dot follows the camera trace. A surface hit projects a chip along that sightline across the gap between simple collision and rendered geometry. Very close layers can share a mark. Up to 32 marks persist for 7.5 seconds, then fade over 1.5 seconds. Travel clears them. Impacts are cosmetic.
+
+Rebuild `M_Stores,M_Gauntlet` with `Tools/materials.py` and run `Tools/WyndImpact.py` through the same Unreal commandlet. Export Blender module `ValeHands` and import `ValeHandRight,ValeHandLeft,ValeHandOpen,ValeHandChange,ValeHandInsert,ValeVambraceLeft,ValeVambraceRight`. See [audio sources and rebuild steps](assets.md#high-wynd-sidearm-sounds) for the original effects and [knight movement sounds](assets.md#knight-movement-sounds) for the mail and plate cues.
+
+Run `.\Play.cmd sidearm` to test pickup, firing, manual and automatic reloads, mark expiry, stowing, the map, outdoor play and re-entry at 30 Hz. Check `WYND_SIDEARM PASS` in `Saved/Logs/Valesidearm.log`. To reproduce the [11-second, 60 fps video](views/WyndSidearm.mp4), use `.\Play.cmd sidearm reel` and then run Blender in background mode with `--python Tools/WyndReel.py -- --sidearm`.
 
 #### Wynd construction
 
@@ -225,6 +241,8 @@ Run each command from the repository root. [Play.cmd](../Play.cmd) gives each ch
 .\Play.cmd homes 1440p
 .\Play.cmd church 1440p
 .\Play.cmd church 1440p night
+.\Play.cmd keep 1440p
+.\Play.cmd keep 1440p night
 .\Play.cmd film
 .\Play.cmd study 1440p
 .\Play.cmd walk
@@ -232,6 +250,7 @@ Run each command from the repository root. [Play.cmd](../Play.cmd) gives each ch
 .\Play.cmd roam
 .\Play.cmd audit 1440p
 .\Play.cmd bench 1440p
+.\Play.cmd turns
 ```
 
 **St Orra’s** opens from the west steps. Face the doors and press **E**. At the compass in the nave, turn right for the tomb. The same key opens the return doors. The church check climbs the porch, uses each door, walks the 90 steps both ways and times a full turn in each room. Look for `ORRA_CHECK PASS`, both `ORRA_STAIR PASS` lines and the `ORRA_PAN` timings. The second run replaces the first set of captures.
@@ -239,6 +258,10 @@ Run each command from the repository root. [Play.cmd](../Play.cmd) gives each ch
 The map pin stops short of the steps. Only the west door admits the player. Check `Porch`, `Latch`, `Opening` and `Open` against `WestDoor.wav` in the check's Saved folder. The leaves swing inwards 84° before the fade. Rebuild `ValeCathedral` for the vestibule, both portal leaves and the attached stonework.
 
 Rebuild the interior with `M_Orra` and the Blender modules `ValeSanctuary`, `ValeRites`, `ValeProcession` and `ValeSepulchre`. The stair treads and their shader use a 1/3 m run. Match the 15 m drop and both landings to `Orra::Stair` and the collision ramp in `Orra.cpp`.
+
+**The Keep** lands in the forecourt. Face the oak doors and press **E**. Inside the feast hall, turn right for the throne room or left for the dungeon. Press **E** at the main doors to leave. The hall and both staircases share the same floor coordinates. Each flight has 54 treads over an 18 m run with a 9 m rise. Keep the ramps in `Keep.cpp`, the wear in `M_Orra.hlsl` and the treads in `ValeTurnpike.py` aligned.
+
+The keep check walks from the gate to the throne, down into an open cell and back to the forecourt. Look for four `KEEP_STAIR PASS` lines, `KEEP_CHECK PASS`, three `KEEP_PAN` timings and `KEEP_LOAD`. Run day and night separately and preserve the first captures before running the second. The gate leaves use `ValeKeep` and the interior uses the five [keep modules](assets.md#the-keep). Rebuild `M_Keep` when the shared shader changes.
 
 - **Homes** uses the E key in both directions, walks inside, compares the return location with the original porch and checks map travel under heavy rain. Look for `WYND_HOMES PASS 10 doors` and `WYND_CHART PASS`. Each `WYND_LOAD` measures room assembly in milliseconds. After 40 warm-up frames in the Moon Inn, `WYND_PAN` reports mean and 95th percentile frame times over a full 360-frame turn. Compare the matching Day and Night captures, then check Window, Walk and Latch at eye level.
 - **Concepts** runs the first twelve study views. The final four match the [paintings](design/README.md) under overcast skies. Look for `WyndHaar`, `MarketHaar`, `CrownHaar` and `LedgeHaar`.
@@ -251,6 +274,8 @@ Rebuild the interior with `M_Orra` and the Blender modules `ValeSanctuary`, `Val
 - **Bench** measures five 360-degree pans. It visits High Wynd at night, Market Bridge at sunrise, the Crown at night, The Ledge at sunrise and Fir Wood at sunrise. After 120 warm-up frames per camera it records 360 wall-clock intervals and prints mean, 95th and 99th percentile frame times in `VALE_BENCH`. The fixed step controls the simulation. Compare wall-clock times on the same hardware, resolution and cache state. `VALE_LOAD` measures world assembly including asset loads. Unreal's `LogLoad` covers broader startup work.
 
 ### High Wynd performance comparison
+
+Run `.\Play.cmd turns` at 1080p with no other Unreal sessions rendering. It records wall-clock frame times at Market Bridge and feeds synthetic horizontal counts through the controller. After settling, each phase records 360 frames. The phases are stationary, slow (1� per frame), fast (10� per frame), then slow and fast again. Compare the requested rotation (`deg`) with the observed rotation (`delta`) in the CSV named by `VALE_TURNS`. Game, render, RHI and GPU times overlap and may refer to different frames. Compare their distributions separately. This offscreen test excludes physical mouse polling and display latency.
 
 One warm run per build using `.\Play.cmd bench 1440p` on an RTX 4060 and Core Ultra 9 285K. The first run used revision `6e43ec6`. Each run used the editor game executable with no other captures running. Times are milliseconds per frame. Lower values are faster.
 

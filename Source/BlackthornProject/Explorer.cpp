@@ -1,4 +1,8 @@
 #include "Explorer.h"
+#include "DynamicRHI.h"
+#include "RenderTimer.h"
+#include "WyndSidearm.h"
+#include "WyndImpact.h"
 #include "RiverWake.h"
 #include "GroundsMode.h"
 #include "Survey.h"
@@ -55,21 +59,15 @@ AWalker::AWalker()
     GetCharacterMovement()->AirControl = .43f;
 }
 
-void AWalker::ToggleCrouch(bool Sprinting)
+void AWalker::TryStartSlide()
 {
     auto* Move=GetCharacterMovement();
-    if(!Move->IsMovingOnGround()) return;
-    if(Move->bWantsToCrouch || Move->IsCrouching())
-    {
-        EndSlide();
-        UnCrouch();
-        return;
-    }
+    if(bSliding || !Move->IsMovingOnGround() || Move->IsCrouching() || InWater()) return;
+    const float Speed=Move->Velocity.Size2D();
+    if(Speed<600.f) return;
 
     Crouch();
-    const float Speed=Move->Velocity.Size2D();
-    if(!Sprinting || Speed<600.f || InWater()) return;
-
+    SlideEntrySpeed=Speed;
     // Let CharacterMovement brake the existing velocity and resolve walls and slopes.
     bSliding=true;
     WalkBraking=Move->BrakingDecelerationWalking;
@@ -133,7 +131,11 @@ void AWalker::Tick(float Dt)
     const bool Inside=Here!=EOrraRoom::Outside;
     const bool Home=Here==EOrraRoom::Wynd;
     if(!Inside && FApp::CanEverRender())
-        if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>()) Mode->PrepareWynd(GetActorLocation());
+        if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>())
+        {
+            Mode->PrepareWynd(GetActorLocation());
+            Mode->PrepareKeep(GetActorLocation());
+        }
     const int32 Rain=PC && !Inside ? PC->Controls().Rain : 0;
     if(Rain!=LastRain)
     {
@@ -187,6 +189,7 @@ void AWalker::Tick(float Dt)
     const float Phase=UE_PI*StepFraction;
     View->SetRelativeLocation(FVector(0,.63f*Gait*FMath::Sin(Phase),
                                        77.f+Offset-EyeDrop-Dip-.82f*Gait*FMath::Cos(2*Phase)));
+    if(Sidearm) Sidearm->Animate(Dt,Gait,Phase,Dip);
     if (!Wind) return;
     // Filtered wind and short gravel/stone transients.
     if (Wind->GetAvailableAudioByteCount()>1920) return;
@@ -237,6 +240,7 @@ void ARoamController::BeginPlay()
     Super::BeginPlay();
     bInspect = FParse::Param(FCommandLine::Get(),TEXT("DunInspect"));
     bChurchReview=bInspect && FParse::Param(FCommandLine::Get(),TEXT("OrraReview"));
+    bKeepReview=bInspect && FParse::Param(FCommandLine::Get(),TEXT("ValeKeep"));
     bWyndReview=bInspect && FParse::Param(FCommandLine::Get(),TEXT("ValeHomes"));
     bSmoke = FParse::Param(FCommandLine::Get(),TEXT("DunSmoke")) || FParse::Param(FCommandLine::Get(),TEXT("ValeWalk"));
     if (bInspect && !bSmoke && GConfig)
@@ -487,7 +491,11 @@ bool ARoamController::FinishTravel(const FVector& Goal,const FRotator& Facing)
     // leave the current floor and lights intact.
     if(Goal.Z<500.*Survey::WorldScale && Room()!=EOrraRoom::Outside)
         GetWorld()->GetAuthGameMode<AGroundsMode>()->SetRoom(EOrraRoom::Outside);
-    if (auto* Walker=Cast<AWalker>(GetPawn())) { Walker->EndSlide(); Walker->UnCrouch(); Walker->StopJumping(); Walker->ClearWater(); }
+    if (auto* Walker=Cast<AWalker>(GetPawn()))
+    {
+        if(Walker->HeldItem()) Wynd::ClearImpacts(Walker);
+        Walker->EndSlide(); Walker->UnCrouch(); Walker->StopJumping(); Walker->ClearWater();
+    }
     ReturnTime=0.f;
     GetPawn()->GetMovementComponent()->StopMovementImmediately();
     SetControlRotation(Facing);
@@ -503,7 +511,10 @@ void ARoamController::PlayerTick(float Dt)
     auto* Walker = GetCharacter();
     if(!Walker) return;
     if (bSmoke && CheckWalk(++InspectionFrame)) return;
-    if(bChurchReview) InspectChurch();
+    if(Room()==EOrraRoom::Keep)
+        GetWorld()->GetAuthGameMode<AGroundsMode>()->UpdateKeep(Walker->GetActorLocation()/Survey::WorldScale-BlackKeep::Hall());
+    if(bKeepReview) InspectKeep();
+    else if(bChurchReview) InspectChurch();
     else if(bWyndReview) InspectWynd();
     else if (bInspect)
     {
@@ -565,6 +576,7 @@ void ARoamController::PlayerTick(float Dt)
             if (!InspectionPointer.IsSet() && !GetMousePosition(Click.X,Click.Y)) return;
             const bool bLanded = Map->OverlookLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Overlook)
                 : Map->OrraLabel.IsInside(Click) ? FinishTravel(Orra::Pin()*Survey::WorldScale,FRotator(14.,90.,0.))
+                : Map->KeepLabel.IsInside(Click) ? FinishTravel(BlackKeep::Pin()*Survey::WorldScale,FRotator(12.,0.,0.))
                 : Map->ArchLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Arch)
                 : Map->GroundsLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Grounds)
                 : Map->CrownLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Crown)
@@ -583,6 +595,11 @@ void ARoamController::PlayerTick(float Dt)
         return;
     }
     auto* OnFoot=Cast<AWalker>(Walker);
+    if(OnFoot && WasInputKeyJustPressed(EKeys::E))
+    {
+        const int32 Slot=PickupSlot();
+        if(Slot!=INDEX_NONE && OnFoot->CollectSidearm(Slot)) return;
+    }
     if (WasInputKeyJustPressed(EKeys::E) && DoorPrompt())
     {
         if(OnFoot) OnFoot->EndSlide();
@@ -593,7 +610,8 @@ void ARoamController::PlayerTick(float Dt)
             StartWyndDoor(*Door);
             return;
         }
-        if(FacingWestDoor())
+        bGateOpening=FacingGate();
+        if(bGateOpening || FacingWestDoor())
         {
             WestOpening=UE_SMALL_NUMBER;
             if(OnFoot) OnFoot->StartGateSound();
@@ -603,8 +621,10 @@ void ARoamController::PlayerTick(float Dt)
         if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(0.f,1.f,.19f,FLinearColor::Black,false,true);
         return;
     }
-    if(OnFoot && WasInputKeyJustPressed(EKeys::C))
-        OnFoot->ToggleCrouch(IsInputKeyDown(EKeys::LeftShift));
+    const bool CrouchHeld=IsInputKeyDown(EKeys::C);
+    const bool SprintHeld=IsInputKeyDown(EKeys::LeftShift);
+    if(OnFoot && SprintHeld && WasInputKeyJustPressed(EKeys::C))
+        OnFoot->TryStartSlide();
     if (WasInputKeyJustReleased(EKeys::SpaceBar)) Walker->StopJumping();
     if (WasInputKeyJustPressed(EKeys::SpaceBar) && Walker->GetCharacterMovement()->IsMovingOnGround() && Walker->CanJump())
         Walker->Jump();
@@ -618,20 +638,28 @@ void ARoamController::PlayerTick(float Dt)
     Look.Yaw += DX * Preferences.DegreesPerCount();
     Look.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Look.Pitch) + DY * Preferences.DegreesPerCount(), -82., 84.);
     SetControlRotation(Look);
+    if(OnFoot && OnFoot->HeldItem()) OnFoot->HeldItem()->Input(this);
     const auto Forward=FRotator(0,Look.Yaw,0).Vector();
-    const float Pace=Preferences.Pace(IsInputKeyDown(EKeys::LeftShift));
+    const float Pace=Preferences.Pace(SprintHeld);
     auto* Move=Walker->GetCharacterMovement();
     Move->MaxWalkSpeed = Room()==EOrraRoom::Wynd ? FMath::Min(Pace,265.f) :
         Pace*(OnFoot && OnFoot->InWater()?.59f:1.f);
     Move->MaxWalkSpeedCrouched=FMath::Min(220.f,Preferences.Pace(false)*.5f)*(OnFoot && OnFoot->InWater()?.59f:1.f);
-    if(OnFoot && OnFoot->IsSliding())
-    {
-        if(Move->IsMovingOnGround() && Move->Velocity.Size2D()>Move->MaxWalkSpeedCrouched && !OnFoot->InWater())
-            return; // Keep looking freely without adding thrust during the slide.
-        OnFoot->EndSlide();
-    }
     const int Ahead=int(IsInputKeyDown(EKeys::W))-int(IsInputKeyDown(EKeys::S));
     const int Right=int(IsInputKeyDown(EKeys::D))-int(IsInputKeyDown(EKeys::A));
+    if(OnFoot && OnFoot->IsSliding())
+    {
+        // A tap still carries through. Blend back into a held sprint before
+        // the slide slows to crouch speed, or coast to rest without input.
+        float ExitSpeed=0.f;
+        if(Ahead || Right)
+            ExitSpeed=CrouchHeld ? Move->MaxWalkSpeedCrouched : FMath::Min(Move->MaxWalkSpeed,OnFoot->SlideResumeSpeed());
+        if(Move->IsMovingOnGround() && Move->Velocity.Size2D()>ExitSpeed && !OnFoot->InWater())
+            return;
+        OnFoot->EndSlide();
+    }
+    if(!CrouchHeld && Move->bWantsToCrouch) Walker->UnCrouch();
+    if(CrouchHeld && !Move->bWantsToCrouch && Move->IsMovingOnGround()) Walker->Crouch();
     if(Move->IsMovingOnGround())
     {
         if(!Ahead && !Right) Move->StopMovementImmediately();
@@ -650,6 +678,43 @@ void ARoamController::Press(const FKey& Key,bool bDown)
 void ARoamController::Inspect()
 {
     const int32 Frame=++InspectionFrame;
+    static const bool Turns=FParse::Param(FCommandLine::Get(),TEXT("ValeTurns"));
+    if(Turns)
+    {
+        // Inject mouse counts after input processing. The next tick consumes
+        // them and the following tick observes the resulting control rotation.
+        constexpr int Count=360, Settle=36;
+        const int Index=Frame-150;
+        if(Index<0) return;
+        const int Phase=Index/(Count+Settle), Sample=Index%(Count+Settle);
+        static const float Steps[]={0.f,1.f,10.f,1.f,10.f};
+        if(Phase>=UE_ARRAY_COUNT(Steps)) return;
+        const float Step=Steps[Phase];
+        static double LastTime, LastYaw;
+        static FString Rows;
+        const double Now=FPlatformTime::Seconds(), Yaw=GetControlRotation().Yaw;
+        if(!Index) Rows=TEXT("phase,deg,delta,yaw,frame_ms,game_ms,render_ms,rhi_ms,gpu_ms\n");
+        if(Sample>=Settle)
+        {
+            const double Ms=FPlatformTime::GetSecondsPerCycle()*1000.;
+            Rows+=FString::Printf(TEXT("%d,%.1f,%.4f,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f\n"),Phase,Step,
+                FRotator::NormalizeAxis(Yaw-LastYaw),Yaw,(Now-LastTime)*1000.,
+                Ms*GGameThreadTime,Ms*GRenderThreadTime,Ms*GRHIThreadTime,Ms*RHIGetGPUFrameCycles());
+        }
+        LastTime=Now;
+        LastYaw=Yaw;
+        if(Step>0.f)
+            InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),EKeys::MouseX,
+                Step/Preferences.DegreesPerCount(),1.f/60.f,1,FPlatformTime::Cycles64()));
+        if(Index+1==UE_ARRAY_COUNT(Steps)*(Count+Settle))
+        {
+            const FString Path=FPaths::ProjectSavedDir()/TEXT("Turns.csv");
+            const bool Saved=FFileHelper::SaveStringToFile(Rows,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+            UE_LOG(LogTemp,Display,TEXT("VALE_TURNS %s %s"),Saved?TEXT("PASS"):TEXT("FAIL"),*Path);
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
     const auto SkyIs=[this](ESky Sky)
     {
         auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
@@ -909,6 +974,7 @@ void ARoamController::Inspect()
         {&ASurveyHUD::TownLabel,Survey::TownPin()},
         {&ASurveyHUD::ArchLabel,Survey::ArchSpawn()},
         {&ASurveyHUD::OrraLabel,Orra::Pin()*Survey::WorldScale},
+        {&ASurveyHUD::KeepLabel,BlackKeep::Pin()*Survey::WorldScale},
         {&ASurveyHUD::FordLabel,Survey::FordPin()}
     };
     const int32 MapFrame=Frame-Base-16;

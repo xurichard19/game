@@ -141,11 +141,9 @@ void ARoamController::CheckRoaming(int32 Frame)
             Press(EKeys::C,true);
         }
         if(Step==103) { OK &= Movement->IsCrouching(); Press(EKeys::C,false); }
-        if(Step==107) Press(EKeys::C,true);
         if(Step==110)
         {
             OK &= !Movement->IsCrouching();
-            Press(EKeys::C,false);
             Press(EKeys::W,true);
             Press(EKeys::LeftShift,true);
         }
@@ -162,12 +160,28 @@ void ARoamController::CheckRoaming(int32 Frame)
         if(Step==186)
         {
             const double Distance=FVector::Dist2D(P,SlideStart);
-            OK &= Distance>2.5 && Distance<4. && Speed<1. && Movement->IsCrouching() && !Walker->IsSliding();
+            OK &= Distance>2.5 && Distance<4. && Speed<1. && !Movement->IsCrouching() && !Walker->IsSliding();
             UE_LOG(LogTemp,Display,TEXT("VALE_SLIDE distance=%.2f m stopped=%.2f crouched=%d"),Distance,Speed,int(Movement->IsCrouching()));
+            Press(EKeys::W,true);
+            Press(EKeys::LeftShift,true);
+        }
+        if(Step==212) Press(EKeys::C,true);
+        if(Step==215) Press(EKeys::C,false);
+        if(Step==220) OK &= Walker->IsSliding() && Speed>750.;
+        if(Step==242)
+        {
+            OK &= !Walker->IsSliding() && !Movement->IsCrouching() && Speed>950.;
+            UE_LOG(LogTemp,Display,TEXT("VALE_RESUME speed=%.2f cm/s"),Speed);
             Press(EKeys::C,true);
         }
-        if(Step<190) return;
-        Press(EKeys::C,false);
+        if(Step==295)
+        {
+            OK &= !Walker->IsSliding() && Movement->IsCrouching() && Speed<225.;
+            Press(EKeys::C,false);
+            Press(EKeys::W,false);
+            Press(EKeys::LeftShift,false);
+        }
+        if(Step<300) return;
         OK &= !Movement->IsCrouching() && Movement->IsMovingOnGround();
         UE_LOG(LogTemp,Display,TEXT("VALE_STRIDE rise=%.2f m landed=%d"),Peak,int(Movement->IsMovingOnGround()));
         UE_LOG(LogTemp,Display,TEXT("VALE_ROAM %s"),OK?TEXT("PASS"):TEXT("FAIL"));

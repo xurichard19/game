@@ -321,9 +321,6 @@ namespace Wynd
                 Kit.Add(TEXT("ValeLongCase"),{4.598,-1.492,Height});
                 Kit.Add(TEXT("ValeCompact"),{4.598,0.,Height});
             }
-            for(int I=0;I<2;I++)
-                for(double Y:{1.17,1.814})
-                    Kit.Add(TEXT("ValeSidearm"),{4.606,Y,1.035+I*.398});
             for(int I=0;I<6;I++)
                 Kit.Add(TEXT("ValeKnife"),{4.618,1.492+(I-2.5)*.201,1.984});
             Block({4.70,0,0},{.66,5.28,2.93});
@@ -445,7 +442,7 @@ void AGroundsMode::PrepareWynd(FVector Where)
     if(Range>FMath::Square(112.*Survey::WorldScale)) { WyndAssets.Reset(); return; }
     if(WyndAssets || Range>FMath::Square(78.*Survey::WorldScale)) return;
     TArray<FSoftObjectPath> Paths;
-    for(const TCHAR* Key:{TEXT("Bothy"),TEXT("Armory"),TEXT("Stores"),TEXT("WyndFlame"),TEXT("ValePail"),TEXT("ValeSeaChest"),
+    for(const TCHAR* Key:{TEXT("Bothy"),TEXT("Armory"),TEXT("Stores"),TEXT("Gauntlet"),TEXT("WyndFlame"),TEXT("WyndImpact"),TEXT("ValePail"),TEXT("ValeSeaChest"),
                           TEXT("ValeOnion"),TEXT("ValeHamper")})
         Paths.Emplace(FString::Printf(TEXT("/Game/Materials/M_%s.M_%s"),Key,Key));
     for(const TCHAR* Key:{TEXT("RoomLeaf"),TEXT("RoomLeft"),TEXT("RoomMid"),TEXT("RoomRight"),
@@ -453,9 +450,12 @@ void AGroundsMode::PrepareWynd(FVector Where)
             TEXT("Hearth"),TEXT("HearthDress"),TEXT("Trestle"),TEXT("GarretStair"),TEXT("GarretDeck"),
             TEXT("GarretFront"),TEXT("Pail"),TEXT("Hamper"),TEXT("SeaChest"),TEXT("Onion"),
             TEXT("Armory"),TEXT("Cabinet"),TEXT("Display"),TEXT("Lockers"),TEXT("Console"),TEXT("TransitCase"),
-            TEXT("Knife"),TEXT("Sidearm"),TEXT("Compact"),TEXT("LongCase")})
+            TEXT("Knife"),TEXT("Sidearm"),TEXT("Compact"),TEXT("LongCase"),
+            TEXT("HandRight"),TEXT("HandLeft"),TEXT("HandInsert"),TEXT("VambraceLeft"),TEXT("VambraceRight")})
         Paths.Emplace(FString::Printf(TEXT("/Game/Workshop/Vale%s.Vale%s"),Key,Key));
-    Paths.Emplace(TEXT("/Game/Audio/WyndFire.WyndFire"));
+    for(const TCHAR* Key:{TEXT("Fire"),TEXT("Pickup"),TEXT("Reload"),TEXT("ShotA"),TEXT("ShotB"),TEXT("ShotC"),
+                          TEXT("Impact"),TEXT("Harness"),TEXT("Clasp")})
+        Paths.Emplace(FString::Printf(TEXT("/Game/Audio/Wynd%s.Wynd%s"),Key,Key));
     WyndAssets=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
 }
 
@@ -487,6 +487,26 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
     HouseMaterial->SetVectorParameterValue(TEXT("Dye"),Dye);
     Wynd::FRoom House{Interior,{}};
     HouseLeaf=House.Build(Door,LeafMesh,HouseMaterial);
+    DisplayItems.Reset();
+    if(Door.Home==EWyndHome::Armory)
+    {
+        // Keep the four loose items separate from the permanent brackets.
+        auto* Model=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Workshop/ValeSidearm.ValeSidearm"));
+        for(int I=0;I<2;I++)
+            for(double Y:{1.17,1.814})
+            {
+                const int32 Slot=DisplayItems.AddDefaulted();
+                if(Slot==EmptySlot || !Model) continue;
+                auto* Item=House.Part<UStaticMeshComponent>({4.606,Y,1.035+I*.398});
+                Item->SetMobility(EComponentMobility::Static);
+                Item->SetCanEverAffectNavigation(false);
+                Item->SetGenerateOverlapEvents(false);
+                Item->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Item->SetStaticMesh(Model);
+                Item->RegisterComponent();
+                DisplayItems[Slot]=Item;
+            }
+    }
     House.Kit.Prepare();
     House.Kit.Submit(Interior,HouseMaterial);
 #if WITH_EDITOR
@@ -497,6 +517,10 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
     for(auto* Mesh:Fittings)
         if(auto* Material=Mesh->GetMaterial(0); Material && Material!=HouseMaterial)
             Material->EnsureIsComplete();
+    // The held items and impact marks only acquire components after pickup.
+    if(Door.Home==EWyndHome::Armory)
+        for(const TCHAR* Path:{TEXT("/Game/Materials/M_Gauntlet.M_Gauntlet"),TEXT("/Game/Materials/M_WyndImpact.M_WyndImpact")})
+            if(auto* Surface=LoadObject<UMaterialInterface>(nullptr,Path)) Surface->EnsureIsComplete();
 #endif
     HouseDoor=&Door;
     Room=EOrraRoom::Wynd;
@@ -504,6 +528,40 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
     SkyLight->SetVisibility(false);
     LightWynd();
     UE_LOG(LogTemp,Display,TEXT("WYND_LOAD %d %.1f ms"),int(Door.Home),1000.*(FPlatformTime::Seconds()-Start));
+    return true;
+}
+
+int32 AGroundsMode::SidearmAt(FVector Eye,FVector Look) const
+{
+    if(!HouseDoor || HouseDoor->Home!=EWyndHome::Armory || EmptySlot!=INDEX_NONE) return INDEX_NONE;
+    // The cabinet has a single solid collision proxy in front of all bays.
+    // Intersect the display plane and choose the closest occupied bracket.
+    const double Facing=Look|-HouseDoor->Out;
+    if(Facing<.28) return INDEX_NONE;
+    double Best=1.;
+    int32 Found=INDEX_NONE;
+    for(int32 Slot=0;Slot<DisplayItems.Num();++Slot)
+    {
+        auto* Item=DisplayItems[Slot].Get();
+        if(!Item) continue;
+        const FVector Delta=(Item->GetComponentLocation()-Eye)/Survey::WorldScale;
+        if(Delta.SizeSquared()>FMath::Square(2.15)) continue;
+        const double Distance=(Delta|-HouseDoor->Out)/Facing;
+        if(Distance<=0.) continue;
+        const FVector Miss=Delta-Distance*Look;
+        const double Score=Miss.SizeSquared2D()/FMath::Square(.39)+FMath::Square(Miss.Z/.265);
+        if(Score<Best) { Found=Slot; Best=Score; }
+    }
+    return Found;
+}
+
+bool AGroundsMode::ClaimSidearm(int32 Slot,FTransform& Bracket)
+{
+    if(EmptySlot!=INDEX_NONE || !DisplayItems.IsValidIndex(Slot) || !DisplayItems[Slot].IsValid()) return false;
+    Bracket=DisplayItems[Slot]->GetComponentTransform();
+    EmptySlot=Slot;
+    DisplayItems[Slot]->DestroyComponent();
+    DisplayItems[Slot].Reset();
     return true;
 }
 
