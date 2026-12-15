@@ -61,11 +61,11 @@ def stile(m, x, y, z, d, w, h, material, bevel=.017):
             for level in (z, z+h)], material)
 
 
-def rail(m, x, y, z, d, w, h, material, bevel=.015):
+def rail(m, x, y, z, d, w, h, material, bevel=.015, spans=1):
     e = min(bevel, d*.4, h*.4)
     m.loft([[(x+u, v, z+t) for u, t in
              ((-d, 0), (-e, 0), (0, e), (0, h-e), (-e, h), (-d, h))]
-            for v in (y-w*.5, y+w*.5)], material)
+            for v in (y+w*(j/spans-.5) for j in range(spans+1))], material)
 
 
 def arch(r, h, n):
@@ -179,11 +179,26 @@ def jetty(m, x, z, rng):
     for j in range(-4, 5):
         y = j*1.155
         rail(m, x+.177, y, z-.338, x+.237, .23, .169, rng.choice(WOOD))
+        # Rain checks the exposed end grain. A dark iron strap keeps the
+        # most weathered outside joists together.
+        if j in (-4,-1,2,4):
+            rail(m,x+.122,y,z-.352,.082,.252,.203,IRON,.009)
+            m.tube([(x+.166,y,z-.257),(x+.198,y,z-.257)],.038,BLACK,7,axis=(0,1,0))
         if abs(j) in (0, 1, 3):
             continue
-        profile = [(-.07, -.993), (.078, -.992), (x*.12, -.816),
-                   (x*.43, -.587), (x*.89, -.425), (x*.96, -.312), (-.07, -.312)]
-        m.loft([[(a, y+s, z+h) for a,h in profile] for s in (-.113,.113)], OAK)
+        # A swept knee thins away from its seat and thickens at the shoulder.
+        # Cut a broad, uneven bevel on the face that catches the sky.
+        profile=[]
+        for i in range(8):
+            t=i/7
+            u=.057+(x-.027)*t**1.34
+            h=z-.989+.621*(1-(1-t)**1.62)
+            d=.101+.048*(2*t-1)**2
+            edge=.024+.011*sin(11*i+j)
+            profile.append([(u+a,y+b,h-a) for a,b in
+                           ((-d,-.112),(d-edge,-.112),(d,-.112+edge),
+                            (d,.112-edge),(d-edge,.112),(-d,.112))])
+        m.loft(profile,OAK)
         stile(m, .133, y, z-1.115, .15, .208, .809, BLACK)
         m.tablet(.08, y, z-1.19, .25, .27, .139, ASH, .028)
     # The soffit has its own narrow planks, visible on the uphill approach.
@@ -192,7 +207,8 @@ def jetty(m, x, z, rng):
 
 
 def oriel(m, x, z, boarded):
-    """Canted oak bay carried on two carved corbels."""
+    """Canted oak bay. The lower stone corbels clear the cooper's oilskin."""
+    first=len(m.p)
     outline = [(-.11,-1.332),(.637,-.892),(.637,.892),(-.11,1.332)]
     def profile(h, scale):
         return [(x+a*scale,b*scale,z+h) for a,b in outline]
@@ -202,18 +218,35 @@ def oriel(m, x, z, boarded):
     m.loft([profile(2.489,1.02),profile(2.578,1.07),profile(2.669,1.12)], OAK)
     m.loft([profile(2.662,1.145),profile(2.733,1.133),profile(3.17,.08)],SLATE)
     for y in (-.688,0,.688):
-        m.loft([[(x+u,y+d,z+h) for u,h in
-                 ((-.129,-.735),(.066,-.715),(.143,-.352),(.325,-.037),
-                  (.522,.158),(.559,.385),(-.129,.476))]
-                for d in (-.082,.082)], OAK)
-        m.tablet(x+.051,y,z-.771,.319,.22,.123,BLACK,.019)
+        if boarded:
+            # The projected storey sits 70 cm beyond the stone. Carry the
+            # knees inward to a plate above the arch, below the jetty floor.
+            knee=((-x,-.735),(.141-x,-.715),(.279-x,-.527),(.457-x,-.368),
+                  (.026,-.19),(.349,-.024),(.522,.158),(.559,.385),
+                  (.266,.419),(-.287,-.09),(-x,-.423))
+            m.tablet(.151,y,z-.771,.389,.22,.123,BLACK,.019)
+            m.tube([(.159,y+t,z-.559) for t in (-.103,.103)],.036,IRON,8)
+        else:
+            knee=((-.129,.104),(.129,.114),(.286,.153),(.453,.226),
+                  (.543,.316),(.565,.421),(-.129,.476))
+        m.loft([[(x+u,y+d,z+h) for u,h in knee]
+                for d in (-.082,.082)], OAK if boarded else ASH)
     for y in (-.426,.426):
         pane(m,x+.651,y,z+.643,.364,1.782,CLOUD,OAK,False)
+        for h in (.937,1.318,1.693):
+            rail(m,x+.714,y,z+h,.047,.742,.029,LEAD,.005)
+    # The drip edge wraps the exposed cheek rather than ending at the mitre.
+    m.loft([profile(2.624,1.11),profile(2.662,1.191),profile(2.702,1.194),
+            profile(2.735,1.12)],LEAD)
     for s in (-1,1):
         k=len(m.p)
         pane(m,.012,0,z+.643,.293,1.778,CLOUD,OAK,False)
         place(m,k,x+.264,s*1.118,s*1.038)
         stile(m,x+.705,s*.873,z+.562,.139,.144,1.942,BLACK)
+        for dz in (.681,2.345):
+            rail(m,x+.774,s*.873,z+dz,.193,.192,.082,IRON,.008)
+        # Twin upright seams on the two hips of the projecting roof.
+        m.tube([(x+.731,s*1.029,z+2.702),(x+.059,s*.076,z+3.181)],.031,LEAD,7)
     rail(m,x+.746,0,z+.606,.147,1.92,.093,OAK)
     rail(m,x+.793,0,z+2.5,.265,1.993,.094,OAK)
     if boarded:
@@ -226,6 +259,10 @@ def oriel(m, x, z, boarded):
             for y in (-.819,-.026):
                 m.tube([(x+.803,y,h+.103),(x+.822,y,h+.103)],
                        .014,IRON,6,axis=(0,1,0))
+    # The stone house carries a deeper bay than the jettied one. Let its
+    # outer corners drop a little, without opening the wall-side joint.
+    m.p[first:]=[(x+(u-x)*(1.13 if boarded else 1.53),v,
+                  h-max(0.,u-x)*(.077+.021*v)) for u,v,h in m.p[first:]]
 
 
 def shutter(m, x, y, z, left, width, opening, rng):
@@ -234,10 +271,19 @@ def shutter(m, x, y, z, left, width, opening, rng):
     k=len(m.p)
     for i in range(4):
         span=width*.25
-        stile(m,.055,-s*(i+.5)*span,z,.079,span-.004,1.246,rng.choice(WOOD),.009)
+        mat=rng.choice(WOOD)
+        bottom=z+.028*sin(y*2.31+i*6.88+z*5.)
+        mid=-s*(i+.5)*span
+        r=span*.5-.003
+        bow=.012*sin(i+y-z)+.022
+        m.loft([[(u+warp,mid+v,h) for u,v in
+                 ((-.024,-r),(.043,-r),(.055,.011-r),(.055,r-.011),(.043,r),(-.024,r))]
+                for h,warp in ((bottom,-.006),(z+.57,bow),(z+1.246,0.))],mat)
     for h in (.182,1.067):
         rail(m,.081,-s*.486*width,z+h,.052,width+.021,.072,IRON)
         m.turn(.046,0,z+h-.078,[(0,.029),(.192,.029)],IRON,7)
+    if left and z<5.:
+        truss(m,.098,-s*.069,z+.223,-s*(width-.07),z+1.063,.086,SALVAGE[2])
     place(m,k,x+.161,y+s*width,opening*s)
 
 
@@ -258,7 +304,9 @@ def upper(m, variant, levels, x, rng):
                 continue   # The stair turret covers this bay.
             pair = variant not in (2, 3) or (variant == 3 and not y)
             if i == 1 and ((variant == 1 and y == 0) or (variant == 0 and y < 0)):
+                k=len(m.p)
                 oriel(m,x,z,variant==1)
+                place(m,k,0,y,0.)
             elif variant == 4:
                 # Timber transoms below the loading loft.
                 k=len(m.p)
@@ -854,6 +902,40 @@ def passage_door(m, variant):
             (.234,-side*.476,1.214),(.14,-side*.476,1.214)],.019,PATINA,8,axis=(0,1,0))
 
 
+def stones_at_sill(m,y,pair,variant):
+    """Paired sill corbels and narrow stones cut against the jamb."""
+    half=.88 if pair else .515
+    rng=Random(70331+variant*197+int(pair))
+    for s in (-1,1):
+        u=y+s*(half-.161)
+        if variant not in (3,4,6):
+            m.loft([[(x,v,z) for x,z in
+                    ((.012,.311),(.127,.311),(.146,.389),(.195,.472),
+                     (.262,.517),(.267,.681),(.012,.681))]
+                    for v in (u-.082,u+.082)],rng.choice(QUOINS))
+        if variant==3:
+            continue
+        # Rotate the face stones outward against the shutter rebates.
+        a=.864
+        for j in range(5):
+            b=2.235 if j==4 else .864+(j+1)*.274+rng.uniform(-.056,.056)
+            w=rng.uniform(.167,.238)
+            depth=rng.uniform(.201,.239)
+            tip=rng.uniform(.025,.067)
+            rings=[]
+            for x,e in ((.095,.003),(depth-.024,.006),(depth,.022)):
+                rim=((e,a+e),(w-e,a+e),(w-e,b-tip),(w-tip,b-e),
+                     (.029,b-e),(e,b-.037))
+                rings.append([(x+.047*(z-a),y+s*(half-.064+v),z) for v,z in rim])
+            m.loft(rings,rng.choice(QUOINS))
+            a=b
+    # A saddle fixed into the reveals keeps the lead lights upright.
+    for offset in ((-.421,.421) if pair else (0,)):
+        w=.397 if pair else .498
+        for z in (1.267,1.828):
+            m.tube([(.109-RECESS,y+offset+v,z) for v in (-w,w)],.018,IRON,7)
+
+
 def street(m, variant):
     levels, x, _, door, scale = PLOTS[variant]
     rng = Random(3451+variant)
@@ -867,6 +949,7 @@ def street(m, variant):
         centre=2.4
     m.p[p:] = [(.012+xx,door+(y-centre)*scale,z*scale) for xx,y,z in m.p[p:]]
     for i,y in enumerate(GROUND_WINDOWS[variant]):
+        stones_at_sill(m,y,i==0,variant)
         for s in ((-1,1) if i == 0 and variant in (0,3) else (-1,)):
             k=len(m.p)
             InnBay.shutter(m,s,.86,2.32)
@@ -954,15 +1037,19 @@ def draper(m):
 def gallery(m):
     """Oak passage between two jetties. Its culvert-like soffit frames the keep."""
     rng=Random(308)
-    m.tablet(0,0,.083,6.8,2.767,2.857,BLACK,.042)
+    m.tablet(0,0,.083,6.8,2.426,2.857,BLACK,.042)
+    for s in (-1,1):
+        m.tablet(s*3.338,0,.083,.149,2.767,2.857,BLACK,.014)
     for i in range(21):
         m.tablet(-3.235+i*.3235,0,.058,.318,2.93,.133,rng.choice(WOOD),.011)
     for s in (-1,1):
         k=len(m.p)
-        rail(m,.155,0,0,.33,6.83,.29,BLACK,.028)
-        rail(m,.19,0,.253,.28,6.865,.097,OAK)
-        rail(m,.203,0,2.616,.346,6.92,.263,BLACK)
-        rail(m,.147,0,2.521,.238,6.887,.097,OAK)
+        rail(m,.155,0,0,.434,6.83,.29,BLACK,.028,14)
+        rail(m,.19,0,.253,.28,6.865,.097,OAK,spans=14)
+        rail(m,.203,0,2.616,.452,6.92,.263,BLACK,spans=14)
+        rail(m,.147,0,2.521,.462,6.887,.097,OAK,spans=14)
+        rail(m,-.014,0,.289,.21,6.731,.442,TAR,spans=14)
+        rail(m,-.014,0,2.291,.21,6.731,.284,TAR,spans=14)
         for j in range(-3,4):
             y=j*.94
             # The lower rail protects the split ends of the apron boards.
@@ -970,12 +1057,12 @@ def gallery(m):
                 stile(m,.072+.012*sin(11*i+9*j),y+i*.159,.338,.117,.153,
                       .303+.016*sin(7*i-j),WOOD[(i+3*j)%4],.008)
             rail(m,.126,y,.345,.169,.807,.054,TAR,.009)
+            # Fit the whole sash back inside the oak posts. The old lead
+            # diamonds stay against the glass behind the outside repairs.
+            sash=len(m.p)
             casement(m,y,.736,rng,1.545,.583,True)
             # Only the windward end of the passage lost its lower lights.
             # Lay short lengths of overlapping timber between the uprights.
-            if (s<0 and j in (-3,-2)) or (s>0 and j==2):
-                for n in range(5 if j==-3 else 3):
-                    rail(m,.142,y,.766+n*.193,.06,.832,.183,SALVAGE[(j+n)%4],.011)
             for d in (.347,.627,1.248):
                 rail(m,.063,y,.736+d,.028,.59,.024,LEAD,.004)
             # Lead cames across the fanlights and short saddle bars below.
@@ -986,12 +1073,21 @@ def gallery(m):
                     if b>a+.014:
                         m.tube([(.041,y+sign*t,z+1.37*t) for t in (a,b)],.011,LEAD,4)
                 stile(m,.046,y+sign*.133,.756,.036,.018,.912,LEAD,.004)
+            place(m,sash,-.133,0,0)
+            rail(m,.253,y,.591,.405,.935,.128,WOOD[(j+s)%4],.026)
+            rail(m,.185,y,2.331,.361,.929,.157,BLACK,.023)
+            for sign in (-1,1):
+                stile(m,.11,y+sign*.328,.684,.312,.144,1.681,OAK)
+            if (s<0 and j in (-3,-2)) or (s>0 and j==2):
+                for n in range(5 if j==-3 else 3):
+                    rail(m,.142,y,.766+n*.193,.06,.832,.183,SALVAGE[(j+n)%4],.011)
+                truss(m,.176,y-.344,.792,y+.344,1.233,.106,SALVAGE[1])
             # Slender crosses under the windows, riveted at the lap.
             truss(m,.152,y-.38,.335,y+.38,.578,.052,OAK)
             truss(m,.126,y-.38,.578,y+.38,.335,.061,OAK)
         for j in range(-4,4):
             y=(j+.5)*.94
-            stile(m,.193,y,.237,.237,.138,2.58,BLACK)
+            stile(m,.193,y,.237,.408,.172,2.58,BLACK)
             m.tablet(.105,y,.247,.238,.184,.162,OAK)
             for t in (-1,1):
                 truss(m,.179,y,2.307,y+t*.293,2.636,.097,OAK)
@@ -1011,6 +1107,13 @@ def gallery(m):
             relief(m,.063,.23,[(side*a,z) for a,z in bracket],OAK)
             m.tube([(.083,side*a,z+.089) for a,z in bracket[1:8]],.054,BLACK,8)
             rail(m,.136,3.301*side,-1.488,.375,.412,.312,ASH)
+            # A split at the spring has been stitched with a pair of
+            # forged straps fixed through to the returning end frame.
+            for y,h in ((2.784,-.746),(3.192,-1.264)):
+                stile(m,.11,y*side,h,.298,.113,.758-h,IRON,.011)
+                for level in (h+.091,-.158,.447):
+                    m.tube([(.092,y*side,level),(.146,y*side,level)],.042,
+                           PATINA,8,axis=(0,1,0))
         place(m,k,0,s*1.384,s*pi/2)
     for i in range(-3,4):
         m.tablet(i*.918,0,-.103,.21,2.954,.238,BLACK)
@@ -1025,11 +1128,11 @@ def gallery(m):
                     return (x,s*(1.661-y),2.826+y*1.075+h)
                 m.loft([[pos(x,y,h) for y,h in ((y0,-.082),(y1,-.057),(y1,.019),(y0,.089))]
                         for x in (a+.004,b-.004)],rng.choice(("27_77_81_82","27_97_98_96","27_67_73_79")))
-        m.tube([(x,1.68*s,2.788) for x in (-3.416,3.416)],.083,PATINA,9,axis=(0,0,1))
+        m.tube([(j*.488,1.68*s,2.788) for j in range(-7,8)],.083,PATINA,9,axis=(0,0,1))
     relief(m,3.415,6.83,[(-1.646,2.78),(1.646,2.78),(0,4.59)],BLACK)
     m.tube([(x,0,4.634) for x in (-3.428,3.428)],.116,LEAD,10,axis=(0,0,1))
     # Lower the pitch and settle the ridge slightly between the two houses.
-    m.p[:]=[(x,y,z*.885-.277*max(0.,z-2.79)-.037*(1.-(x/3.45)**2))
+    m.p[:]=[(x,y,z*.885-.277*max(0.,z-2.79)-(.079+.019*sin(x*1.36))*(1.-(x/3.45)**2))
             for x,y,z in m.p]
 
 

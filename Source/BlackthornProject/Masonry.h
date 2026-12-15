@@ -123,6 +123,7 @@ namespace Masonry
         TArray<Survey::FTownPlot>& Plots;
         TArray<FVector>& Lights;
         Batch Floor,Blockers,Trim;
+        TOptional<V> GalleryLight{};
         void Pave(V A,V B,double Width,bool Steps=false,bool Border=false);
         void WallRun(V A,V B,bool High=false);
         void Streets();

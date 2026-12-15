@@ -2,8 +2,13 @@
 // leaving V=1 on the branch and V=0 at the free end of the shoot.
 float3 p=Pos*.01;
 float tip=saturate(1.-Coord.y);
-float weight=tip*tip*(1.-smoothstep(28.,62.,length((Pos-Observer)*.01)));
-float gust=dot(p.xy,float2(-.41,.26))+TimeSec*1.37;
-float flutter=dot(p,float3(.91,-1.09,.76))+TimeSec*3.04;
-float push=sin(gust)+.42*sin(1.71*gust+p.z*.59)+.23*sin(flutter);
-return weight*float3(2.73*push,-1.59*push+.49*cos(flutter),.77*push-.58*sin(flutter));
+float3 delta=(Pos-Observer)*.01;
+float fade=1.-smoothstep(24.*24.,49.*49.,dot(delta,delta));
+[branch] if(fade*tip<=0.) return float3(0.,0.,0.);
+// A pressure front crosses several trees before dying back. Shoots flex in
+// gusts, with much smaller, faster lift at their free ends near the walker.
+float gust=dot(p.xy,float2(-.34,.18))+TimeSec*1.16;
+float swell=.62+.38*sin(.41*gust+.09*p.z);
+float push=swell*(.37+sin(gust+.12*p.z));
+float flick=sin(dot(p,float3(.79,-.94,.58))+TimeSec*3.13)*tip*fade;
+return fade*tip*tip*float3(3.14*push,-1.67*push+.43*flick,.86*push-.65*flick);

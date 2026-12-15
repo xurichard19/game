@@ -148,7 +148,13 @@ def charts(mesh):
     for f in bm.faces:
         if not f.tag:
             f.smooth=True
-            if kinds[f.material_index]!=49:
+            if kinds[f.material_index]==50:
+                # Drop from the peg line drives the wind weight on both
+                # sides of the folds. Project across the turned hems too.
+                for loop in f.loops:
+                    p=loop.vert.co
+                    loop[uv].uv=(p.y+.16*p.x,-p.z)
+            elif kinds[f.material_index]!=49:
                 project(f,uv)
     bm.to_mesh(mesh)
     bm.free()
@@ -196,8 +202,10 @@ def export(name,objects):
             if match:
                 code,r,g,b=map(int,match.groups())
                 slot="Moor"
+                if name=="WyndLantern" and code==37:
+                    slot="Glass"
                 if inn:
-                    slot="Inn"
+                    slot="Line" if code==50 else "Inn"
                 elif light:
                     slot="Supper"
                     r,g,b=code,r,255
@@ -207,6 +215,7 @@ def export(name,objects):
             for corner in reversed(face.loops):
                 k=mesh.loops[corner].vertex_index
                 if slot=="Moor": u,v=code,0.
+                elif slot=="Glass": u,v=code,(mesh.vertices[k].co.z-.065)/.294
                 else:
                     u,v=uv.data[corner].uv
                     if not light: v=1.-v
@@ -233,6 +242,10 @@ if "--vale" in sys.argv:
             assert name.startswith("Vale")
             export(name,objects)
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(module+".blend")),compress=True)
+    sys.exit(0)
+
+if "--lantern-only" in sys.argv:
+    export("WyndLantern",WyndMasonry.build()["WyndLantern"])
     sys.exit(0)
 
 if "--ivy-only" in sys.argv:

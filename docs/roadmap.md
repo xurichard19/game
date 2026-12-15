@@ -10,6 +10,8 @@ Start on Market Bridge. Cross west, climb High Wynd under the enclosed gallery, 
 
 Run the [camera study](architecture.md#targeted-checks). Compare the same PNGs after each change. Press **M** and click a gold label to travel. Use **H** to hide the minimap when checking a view by hand and **N** to switch the light.
 
+For the [overcast study of High Wynd](views/HighWyndOvercast.png), check the keep’s silhouette through the roof gap. Follow the reflection down the worn street and look for the drier strip under the gallery. Change the weather in Settings. Check the cloth at its pegs, rain on the paving and rings in the wheel ruts as you cross them. The corresponding overcast views are `WyndHaar`, `MarketHaar`, `CrownHaar` and `LedgeHaar`.
+
 | Map destination | Capture names | Check at walking height |
 | --- | --- | --- |
 | Market Bridge | [`Market`](views/ValeMarket.jpg), [`Moon`](views/ValeMoon.jpg) | Look upstream. Check the mill wheel on the left, the river channel below the pointed arch and separation between the forked keep and three cathedral spires. |

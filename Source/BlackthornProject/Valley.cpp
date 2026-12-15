@@ -69,10 +69,24 @@ namespace
         const auto& Ground=GroundSamples();
         const auto& Axis=Ground.Axis;
         const auto& Map=Ground.Map;
-        // Store wall proximity in ground alpha. Limit the work to a small
-        // rectangle around each plot instead of testing every tile per house.
+        // Alpha below 128 carries wall proximity. Above it, use the same
+        // woodland survey as the pines. Sample the slowly varying canopy at
+        // four metres and interpolate between stations on the two-metre bed.
         TArray<uint8> Exposure;
-        Exposure.Init(255,Size*Size);
+        Exposure.Init(128,Size*Size);
+        constexpr int Radius=264;
+        for(int I=Half-Radius;I<=Half+Radius;I+=2)
+        for(int J=Half-Radius;J<=Half+Radius;J+=2)
+        {
+            const double Crown=Survey::Canopy(V(Axis[I],Axis[J],0.));
+            Exposure[I*Size+J]+=uint8(127.*Crown*Survey::Fade(560.,500.,FMath::Max(FMath::Abs(Axis[I]),FMath::Abs(Axis[J]))));
+        }
+        for(int I=Half-Radius;I<=Half+Radius;I+=2)
+        for(int J=Half-Radius+1;J<Half+Radius;J+=2)
+            Exposure[I*Size+J]=(Exposure[I*Size+J-1]+Exposure[I*Size+J+1])/2;
+        for(int I=Half-Radius+1;I<Half+Radius;I+=2)
+        for(int J=Half-Radius;J<=Half+Radius;++J)
+            Exposure[I*Size+J]=(Exposure[(I-1)*Size+J]+Exposure[(I+1)*Size+J])/2;
         for(const auto& Plot:Plots)
         {
             const int N=Half+FMath::RoundToInt(.5*Plot.Origin.X);
@@ -85,7 +99,7 @@ namespace
                 const double Gap=FMath::Max(FMath::Abs(D|Plot.Face)-Plot.HalfDepth,
                     FMath::Abs(D|(Z^Plot.Face))-Plot.HalfWidth);
                 auto& Value=Exposure[I*Size+J];
-                Value=FMath::Min(Value,uint8(255.*Survey::Fade(-.6,2.91,Gap)));
+                if(Gap<3.36) Value=FMath::Min(Value,uint8(128.*Survey::Fade(-.6,3.36,Gap)));
             }
         }
         // The two wheel ruts need a signed lateral coordinate. Interpolating

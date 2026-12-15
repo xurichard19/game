@@ -4,11 +4,13 @@ Explore Greywater Vale, a deserted Scottish castle town built into both sides of
 
 ![Market Bridge and the upper wards](docs/views/ValeMarket.jpg)
 
-[Watch the 14-second walk](docs/views/GreywaterWalk.mp4) or [compare 24 views before and after the latest changes](docs/design/Compare.html). The gallery includes the four original paintings. The [interactive region map](docs/design/Greywater-Gothic.html) shows the original plan.
+[Watch the 14-second walk](docs/views/GreywaterWalk.mp4) or [compare 24 views from earlier builds](docs/design/Compare.html). The gallery includes the four original paintings. The [interactive region map](docs/design/Greywater-Gothic.html) shows the original plan.
 
-Follow the gold route on the [map](docs/views/ValeChart.jpg) west through [High Wynd](docs/views/ValeWynd.jpg). The old inn stands on the left below the covered gallery. Climb the hairpins to the keep and turn up the Crown Stair for [the view over the town](docs/views/ValeCrown.jpg). Continue north off the summit terrace and take the right fork at the saddle. The path curves under a rock overhang facing St Orra's. To go straight there, press **M**, choose **The Ledge** and switch to Day with **N** if needed.
+Follow the gold route on the [map](docs/views/ValeChart.jpg) west through [High Wynd](docs/views/ValeWynd.jpg). The old inn stands on the left below the covered gallery. Climb the hairpins to the keep and turn up the Crown Stair for [the view over the town](docs/views/ValeCrown.jpg). Continue north off the summit terrace and take the right fork at the saddle. The path curves under a rock overhang facing St Orra's. To go straight there, press **M**, choose **The Ledge** and press **N** to choose the light.
 
-![St Orra's spires rising through the mist from The Ledge](docs/views/ValeLedge.jpg)
+![High Wynd under overcast skies with the new gallery, recessed windows and lantern over the steps](docs/views/HighWyndOvercast.png)
+
+For this view, press **M**, select **High Wynd** and cycle **N** to Overcast. Walk up past the draper's cart and look back at the light on the wet paving. Switch to Night to see how the lamp under the gallery picks out the stair turn.
 
 Back in the castle ward, cross [High Arch](docs/views/ValeArch.jpg) to visit the cathedral. Take the old trail through [Fir Wood](docs/design/Compare.html#Forest) into the [eastern fields](docs/design/Compare.html#EastFields). Downstream, the channel widens into the shallows at [South Ford](docs/design/Compare.html#Shore).
 
@@ -23,14 +25,14 @@ Open **Play.cmd** to start fullscreen at your desktop resolution. Use `.\Play.cm
 | Mouse and WASD | Look and walk |
 | Left Shift | Sprint at twice walking speed |
 | Space | Jump from the ground, including over low walls and bridge parapets |
-| N | Switch between foggy sunrise and a clearer moonlit night |
+| N | Cycle through Sunrise, Night and Overcast |
 | H | Hide or restore the minimap |
 | M | Open or close the estate map |
 | Left click on the map | Travel to open ground or a gold destination |
 | Right click on the map | Close the map |
 | Esc | Open settings, resume, or close the map |
 
-In **Settings**, drag the sliders for sensitivity (10-300%) and walking speed (2-8 m/s). Choose **Day** or **Night** and set the weather to **After rain**, **Light rain** or **Downpour**. Tab and the arrow keys also work. **Resume** or **Esc** saves settings. **Defaults** restores 100% sensitivity, 5 m/s, Day and After rain.
+In **Settings**, drag the sliders for sensitivity (10-300%) and walking speed (2-8 m/s). Choose **Sunrise**, **Night** or **Overcast** and set the weather to **After rain**, **Light rain** or **Downpour**. Tab and the arrow keys also work. **Resume** or **Esc** saves settings. **Defaults** restores 100% sensitivity, 5 m/s, Sunrise and After rain.
 
 The sun and moon stay fixed. Preferences persist between launches. Position resets to Market Bridge. All eight named destinations are accessible on foot. Both bridges are walkable and the buildings remain closed.
 

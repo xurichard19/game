@@ -1,7 +1,11 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "UObject/StrongObjectPtr.h"
 #include "UObject/Object.h"
 #include "Workshop.generated.h"
+
+class UMaterialInstanceDynamic;
+class UStaticMesh;
 
 namespace Masonry
 {
@@ -17,7 +21,11 @@ namespace Masonry
         {
             Models.FindOrAdd(Name).Emplace(Rotation.Quaternion(),Centre*100.,Scale);
         }
-        void Submit(AActor* Owner);
+        void Prepare();
+        void Submit(AActor* Owner, UMaterialInstanceDynamic* StoneMaterial);
+    private:
+        TMap<FName,TStrongObjectPtr<UStaticMesh>> Loaded;
+        UStaticMesh* Resolve(FName Key);
     };
 }
 

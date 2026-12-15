@@ -99,6 +99,8 @@ def seam(m):
 
 
 def lantern(m):
+    # A tapered opal sleeve fits just inside the eight copper seams.
+    m.turn(0,0,.065,[(0,.093),(.129,.099),(.294,.105)],"37_255_203_106",8)
     for profile, mat in [
             ([(0,.064),(.008,.085),(.016,.086),(.024,.069),(.047,.102)],BRONZE),
             ([(.044,.101),(.051,.113),(.061,.113),(.072,.105),(.078,.1)],BRASS),

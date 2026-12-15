@@ -198,6 +198,28 @@ def gutter(m, seed):
             blade(m,root+lean*.46,lean*.52+Z*height*rng.uniform(.68,1.),
                   ray(a+tau*.25)*rng.uniform(.003,.009),rng.choice(stems),
                   lean*.54-Z*(lean.length*.69))
+    # The wash traps splinters and broken rushes lengthwise against the kerb.
+    for x0 in (-.66,.41):
+        for i in range(12):
+            p=V((x0+rng.uniform(-.18,.18),rng.uniform(-.28,-.113),.006))
+            d=ray(rng.uniform(-.6,.6))*rng.uniform(.069,.29)
+            m.tube([p-d*.5-Z*.016,p+Z*rng.uniform(.005,.029),
+                    p+d*.5+Z*rng.uniform(-.012,.02)],
+                   [.003,.007,.002],rng.choice(("33_90_66_39","33_132_102_67",
+                                                "33_110_84_54")),4,axis=Z)
+    # Shards of a broken earthenware rim, the curve visible at foot level.
+    if seed==6617:
+        for x,y,angle,span in ((.19,-.24,.79,.46),(.36,-.32,-.44,.32),(.58,-.21,1.7,.23)):
+            sideways=ray(angle)
+            along=ray(angle+tau*.25)
+            rings=[]
+            for i in range(6):
+                a=(i*.4-1.)*span
+                broken=rng.uniform(-.072,-.028)
+                rings.append([V((x,y,.012))+sideways*u+along*(r*sin(a))+Z*(.17-r*cos(a)+.21*u)
+                              for u,r in ((broken,.161),(.018,.161),(.024,.157),(.033,.16),
+                                          (.034,.175),(.02,.177),(.016,.173),(broken,.174))])
+            m.loft(rings,rng.choice(("40_131_72_47","40_104_61_42")))
 
 
 def tread(m, seed):

@@ -20,6 +20,17 @@ namespace Survey
         double Half;
     };
     const TArray<FStreet>& Streets();
+    // The western loop passes above the castle. Only the upper section
+    // of the older path approaching from Fir Wood is paved.
+    inline bool UpperWalk(const FStreet& S) { return S.Type==Ledge && S.A.Y<50.; }
+    inline bool OnLedge(const FStreet& S)
+    {
+        return UpperWalk(S) || (S.Type==Ledge && S.A.X<=241. && S.A.Y<=126.);
+    }
+    inline bool HasPaving(const FStreet& S)
+    {
+        return S.Type==Main || S.Type==LaneWay || (S.Type==Close && FMath::Abs(S.A.Y)<266.) || OnLedge(S);
+    }
     double Canopy(FVector P);
     double Elevation(double X,double Y);
     double RoadDistance(double X,double Y);

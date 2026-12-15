@@ -1,16 +1,34 @@
 #include "Workshop.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/Actor.h"
 
-void Masonry::FWorkshop::Submit(AActor* Owner)
+UStaticMesh* Masonry::FWorkshop::Resolve(FName Key)
+{
+    if(const auto* Found=Loaded.Find(Key)) return Found->Get();
+    const FString Name=Key.ToString();
+    const FString Path=FString::Printf(TEXT("/Game/Workshop/%s.%s"),*Name,*Name);
+    auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
+    Loaded.Emplace(Key,TStrongObjectPtr<UStaticMesh>(Mesh));
+    return Mesh;
+}
+
+void Masonry::FWorkshop::Prepare()
+{
+    // Let Unreal finish mesh compilation while the valley and plants are
+    // generated. Don't read render data or material slots until Submit.
+    Loaded.Reserve(Models.Num());
+    for(const auto& Group:Models) Resolve(Group.Key);
+}
+
+void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMaterial)
 {
     int Count=0,Missing=0;
     for(auto& Group:Models)
     {
         const FString Name=Group.Key.ToString();
-        FString Path=FString::Printf(TEXT("/Game/Workshop/%s.%s"),*Name,*Name);
-        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
+        auto* Mesh=Resolve(Group.Key);
         if(!Mesh)
         {
             UE_LOG(LogTemp,Error,TEXT("BLACKTHORN_MISSING %s"),*Name);
@@ -24,10 +42,14 @@ void Masonry::FWorkshop::Submit(AActor* Owner)
         Parts->SetGenerateOverlapEvents(false);
         Parts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Parts->SetStaticMesh(Mesh);
-        if(Name.StartsWith(TEXT("Pine")))
+        // One instance shares the weather state across the whole town.
+        for(int32 Slot=0; Slot<Mesh->GetStaticMaterials().Num(); ++Slot)
+            if(Mesh->GetMaterial(Slot)==StoneMaterial->Parent)
+                Parts->SetMaterial(Slot,StoneMaterial);
+        if(Name.StartsWith(TEXT("Pine")) || Name==TEXT("ValeFaceDyeLine") || Name==TEXT("ValeFaceHouseLine"))
         {
-            // Only the needle sprays flex. Keep the rigid trunk and limb
-            // shadows cached, and stop evaluating wind past the fade.
+            // Keep the shadows of trunks and pinned lines cached. Only
+            // needle sprays and loose cloth move near the camera.
             Parts->SetWorldPositionOffsetDisableDistance(7500);
             Parts->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Rigid;
         }
@@ -40,21 +62,28 @@ void Masonry::FWorkshop::Submit(AActor* Owner)
                              Name==TEXT("ValeRoots") || Name==TEXT("ValeDuff") ||
                              Name==TEXT("ValeSward") || Name==TEXT("ValeBogMyrtle");
         if(Gutter || Underwood || Name==TEXT("WyndTuft") || Name==TEXT("WyndLeaves") || Name==TEXT("ValeGravel"))
+        {
             Parts->SetCastShadow(false);
+            Parts->SetAffectDistanceFieldLighting(false);
+        }
+        // Keep close fronds, omit the mass of small cards from the
+        // distance field used for indirect lighting in the forest.
+        if(Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge")))
+            Parts->SetAffectDistanceFieldLighting(false);
         if(Underwood)
-            Parts->SetCullDistances(4700,7100);
+            Parts->SetCullDistances(4400,6400);
         else if(Name.StartsWith(TEXT("ValeFace")))
             Parts->SetCullDistances(8100,10800);
         else if(Name.StartsWith(TEXT("ValePave")))
             Parts->SetCullDistances(10100,13900);
         else if(Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge")))
-            Parts->SetCullDistances(7500,11900);
+            Parts->SetCullDistances(6500,9800);
         else if(Name==TEXT("ValeCart") || Name==TEXT("ValeStall") || Name==TEXT("ValeWell") ||
                 Name==TEXT("ValeSkiff") || Name==TEXT("ValeLanding") || Name==TEXT("ValeDavit"))
             Parts->SetCullDistances(16700,22000);
         else if(Name==TEXT("ValeWoodpile") || Name==TEXT("ValeCooper") || Name==TEXT("ValeTrough"))
             Parts->SetCullDistances(8200,11800);
-        else if(Name==TEXT("ValeDrift") || Name==TEXT("ValeSnag"))
+        else if(Name==TEXT("ValeDrift") || Name==TEXT("ValeSnag") || Name==TEXT("ValeNurseLog"))
             Parts->SetCullDistances(9600,14800);
         else if(Name==TEXT("ValeRush"))
             Parts->SetCullDistances(6900,11100);
@@ -189,7 +218,7 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         Desc.CreateTriangle(Groups[Slot],MakeArrayView(Instances));
     }
     if(HasFinish && (Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeFace")) ||
-                    Name.StartsWith(TEXT("ValeOrra")) || Name==TEXT("ValeGallery")))
+                    Name.StartsWith(TEXT("ValeOrra")) || Name==TEXT("ValeGallery") || Name==TEXT("MoonInn")))
     {
         // Keep weighted normals continuous over bevels, but split deep jambs
         // and folded lead where one face's tangent can become the next normal.
@@ -205,6 +234,15 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         }
     }
     const bool Pine=Name.StartsWith(TEXT("Pine"));
+    // The cartway is assembled from hundreds of individually chipped stones.
+    // Keep their finish IDs discrete when collapsing clusters at a distance.
+    auto& Cluster=Mesh->GetNaniteSettings();
+    Cluster.bEnabled=Name.StartsWith(TEXT("ValePave")) || Name==TEXT("ValeWyndSteps");
+    if(Cluster.bEnabled)
+    {
+        Cluster.bLerpUVs=false;
+        Cluster.bExplicitTangents=true;
+    }
     const bool Small=Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge"));
     const int Lods=Pine?4:(Faces>500?3:1);
     Mesh->SetNumSourceModels(Lods);

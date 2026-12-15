@@ -143,7 +143,7 @@ void ASurveyHUD::DrawHUD()
     const bool Full=PC->IsMapOpen();
     if (PC->IsSettingsOpen() || (!Full && !PC->IsMinimapVisible()))
     {
-        DrawMist(PC->BoundaryMist(),PC->Controls().bNight);
+        DrawMist(PC->BoundaryMist(),PC->Controls().Sky);
         if (PC->IsSettingsOpen()) DrawSettings(*PC);
         return;
     }
@@ -182,7 +182,7 @@ void ASurveyHUD::DrawHUD()
         Label(TEXT("BLACKTHORN      /      THE TWO BRIDGES WALK"),W*.5,T-26*S,.86f,Gold);
         const bool Bad=PC->RejectedUntil>GetWorld()->TimeSeconds;
         Label(Bad?TEXT("Choose open ground away from walls and trees"):TEXT("Click open ground or a gold destination to travel"),W*.5,T+Size+32*S,1.08f,Ivory);
-        Label(TEXT("M   /   ESC    Close map           H    Toggle minimap           N    Day / Night"),W*.5,T+Size+57*S,.86f,Gold);
+        Label(TEXT("M   /   ESC    Close map           H    Toggle minimap           N    Cycle sky"),W*.5,T+Size+57*S,.86f,Gold);
 
         // Dock labels in clear margins of the chart. The leader ends track
         // the actual spawns, including the west end of the upper bridge.
@@ -252,7 +252,7 @@ void ASurveyHUD::DrawHUD()
         DrawLine(Tip.X,Tip.Y,End.X,End.Y,k?Ivory:Dark,(k?3:6)*S);
         DrawLine(P.X,P.Y,End.X,End.Y,k?Ivory:Dark,(k?3:6)*S);
     }
-    DrawMist(PC->BoundaryMist(),PC->Controls().bNight);
+    DrawMist(PC->BoundaryMist(),PC->Controls().Sky);
 }
 
 void ASurveyHUD::DrawSettings(const ARoamController& PC)
@@ -334,40 +334,18 @@ void ASurveyHUD::DrawSettings(const ARoamController& PC)
         Rect(Pad-16,SkyY-30,Panel.Rail+32,60,FLinearColor(.085f,.066f,.036f,.55f));
         Rect(Pad-16,SkyY-30,2,60,Gold);
     }
-    Label(TEXT("Time of day"),Pad,SkyY,1.31f,Ivory,0);
-    Rect(Pad+111,SkyY-10,22,20,Brass);
-    Rect(Pad+112,SkyY-9,20,18,Dark);
-    Label(TEXT("N"),Pad+122,SkyY,.95f,Gold);
-    Rect(Panel.SwitchLeft,Panel.SwitchTop,Panel.Segment*2,Panel.SwitchHeight,SkyFocus?Gold:Brass);
-    for (int I=0;I<2;I++)
+    Label(TEXT("Sky"),Pad,SkyY,1.31f,Ivory,0);
+    Rect(Pad+54,SkyY-10,22,20,Brass);
+    Rect(Pad+55,SkyY-9,20,18,Dark);
+    Label(TEXT("N"),Pad+65,SkyY,.95f,Gold);
+    Rect(Panel.SwitchLeft,Panel.SwitchTop,Panel.Segment*3,Panel.SwitchHeight,SkyFocus?Gold:Brass);
+    const TCHAR* Skies[] = {TEXT("Sunrise"),TEXT("Night"),TEXT("Overcast")};
+    for (int I=0;I<3;I++)
     {
-        const bool Active = Controls.bNight == bool(I);
+        const bool Active = int32(Controls.Sky)==I;
         const float X = Panel.SwitchLeft + Panel.Segment*I;
-        const FLinearColor Mark = Active?Ink:Muted;
         Rect(X+1,Panel.SwitchTop+1,Panel.Segment-2,Panel.SwitchHeight-2,Active?Gold:Dark);
-        Label(I?TEXT("Night"):TEXT("Day"),X+Panel.Segment*.5f+10,SkyY,1.18f,Mark);
-        // A crescent and a rayed sun keep the two states distinct at a glance.
-        const float CX = X + 28.f;
-        for (int J=-6;J<=6;J++)
-        {
-            const float Half = FMath::Sqrt(42.25f-J*J);
-            if (I)
-            {
-                const float Cut = FMath::Sqrt(FMath::Max(0.f,39.f-(J+2)*(J+2)));
-                const float Right = Cut>0 ? FMath::Clamp(3.5f-Cut,-Half,Half) : Half;
-                Rect(CX-Half,SkyY+J,Half+Right,1.1f,Mark);
-            }
-            else if (FMath::Abs(J)<=3)
-            {
-                const float Radius = FMath::Sqrt(15.f-J*J);
-                Rect(CX-Radius,SkyY+J,2*Radius,1.1f,Mark);
-            }
-        }
-        if (!I) for (int J=0;J<8;J++)
-        {
-            const float A=J*UE_PI*.25f, DX=FMath::Cos(A), DY=FMath::Sin(A);
-            Line(CX+DX*5,SkyY+DY*5,CX+DX*8,SkyY+DY*8,Mark,1.3f);
-        }
+        Label(Skies[I],X+Panel.Segment*.5f,SkyY,1.04f,Active?Ink:Muted);
     }
 
     const float WeatherY = Panel.WeatherTop + Panel.SwitchHeight*.5f;

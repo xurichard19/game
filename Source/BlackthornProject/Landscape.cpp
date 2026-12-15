@@ -271,7 +271,7 @@ namespace Masonry
             {
                 return FMath::Clamp(FMath::RoundToInt((Coord+Survey::Edge)*.5),0,Side-1);
             }
-            void Reserve(V Origin,V Face,double Depth,double Width)
+            void Reserve(V Origin,V Face,double Depth,double Width,uint8 Mask=1)
             {
                 const double R=Depth+Width;
                 const V Across=Z^Face;
@@ -280,7 +280,7 @@ namespace Masonry
                 {
                     const V D=V(2.*I-Survey::Edge,2.*J-Survey::Edge,0.)-Origin;
                     if(FMath::Abs(D|Face)<Depth && FMath::Abs(D|Across)<Width)
-                        Occupied[I*Side+J]=1;
+                        Occupied[I*Side+J]|=Mask;
                 }
             }
             GardenMask(const TArray<Survey::FTownPlot>& Plots,const FWorkshop& Kit)
@@ -295,11 +295,11 @@ namespace Masonry
                 for(const auto& Wall:*Walls)
                 {
                     const V Axis=Wall.GetScaledAxis(EAxis::X);
-                    Reserve(Wall.GetLocation()*.01,Axis.GetSafeNormal2D(),2.*Axis.Size2D()+1.6,2.);
+                    Reserve(Wall.GetLocation()*.01,Axis.GetSafeNormal2D(),2.*Axis.Size2D()+1.6,2.,2);
                 }
                 if(const auto* Towers=Kit.Models.Find(FName(TEXT("ValeTurret"))))
                     for(const auto& Tower:*Towers)
-                        Reserve(Tower.GetLocation()*.01,X,3.72*Tower.GetScale3D().X+1.6,3.72*Tower.GetScale3D().Y+1.6);
+                        Reserve(Tower.GetLocation()*.01,X,3.72*Tower.GetScale3D().X+1.6,3.72*Tower.GetScale3D().Y+1.6,2);
             }
             bool OffRoad(V P,double Margin) const
             {
@@ -321,15 +321,17 @@ namespace Masonry
         {
             FWorkshop& Kit;
             GardenMask Site;
+            const TArray<Survey::FTownPlot>& Buildings;
             Flora Canopy{1620},Bracken{5021},Minerals{808},Crofts{4211},Fallow{7661},Winds{10862};
             Flora Turf{58132},Storm{25004};
             Batch Obstacles,FieldWalls,Thorns,Branches;
-            Batch Litter[100],Sprays[100];
+            Batch Litter[100],Sprays[100],LowBrush[100];
+            TArray<V> Trunks[100];
             TArray<FTransform> Bent,FrondFans,Heather,Duff,Roots,Sward;
             int Trees=0,Ferns=0,Rocks=0,Tufts=0;
 
             Woodland(FWorkshop& InKit,const TArray<Survey::FTownPlot>& Plots)
-                :Kit(InKit),Site(Plots,InKit) {}
+                :Kit(InKit),Site(Plots,InKit),Buildings(Plots) {}
 
             static int Patch(V P)
             {
@@ -451,7 +453,7 @@ namespace Masonry
                 if(NearTrack && Bracken.Unit()<.42 && Site.Clear(P,.75))
                 {
                     P.Z=FloorAt(P.X,P.Y)-.1;
-                    Bracken.Bush(Sprays[Patch(P)],P,.7,.65,Size*.65,18);
+                    Bracken.Bush(LowBrush[Patch(P)],P,.7,.65,Size*.65,18);
                 }
             }
 
@@ -660,7 +662,7 @@ namespace Masonry
                     Root.Z=FloorAt(Root.X,Root.Y,&N)-.035;
                     if(N.Z<.78) continue;
                     const double H=Height*Spread*Fallow.Range(.74,1.13);
-                    Batch& Growth=Sprays[Patch(Root)];
+                    Batch& Growth=LowBrush[Patch(Root)];
                     for(int I=0;I<4;++I)
                     {
                         const V Face=Radial(1.571*I+Fallow.Range(-.41,.41));
@@ -744,7 +746,7 @@ namespace Masonry
                             if(Heath>.26)
                                 Fronds(P,Bracken.Range(.37,1.34));
                             else if(Site.Clear(P,.63))
-                                Bracken.Bush(Sprays[Patch(P)],V(P.X,P.Y,FloorAt(P.X,P.Y)-.08),
+                                Bracken.Bush(LowBrush[Patch(P)],V(P.X,P.Y,FloorAt(P.X,P.Y)-.08),
                                     .69,.54,Bracken.Range(.32,.76),15);
                         }
                     }
@@ -877,10 +879,102 @@ namespace Masonry
                 UE_LOG(LogTemp,Display,TEXT("VALE_FLOODPLAIN %d sweet gale shrubs"),Shrubs);
             }
 
+            // The four-metre reserve keeps trees and thickets back from the
+            // tenements. Inside it, check each short grass mat against actual
+            // footprints, including neighbouring doorsteps and raised walks.
+            bool Yard(V P,double R) const
+            {
+                if(Site.Occupied[GardenMask::Cell(P.X)*GardenMask::Side+GardenMask::Cell(P.Y)]!=1 ||
+                   Survey::RoadDistance(P.X,P.Y)<R+.18 || Survey::RiverDistance(P.X,P.Y)<4.+R ||
+                   Survey::Court(P.X,P.Y) || Survey::InCastle(P.X,P.Y,4.) || Survey::OnBridge(P.X,P.Y))
+                    return false;
+                for(const auto& Plot:Buildings)
+                {
+                    const V D=P-Plot.Origin;
+                    if(D.SizeSquared2D()>1296.) continue;
+                    const double U=D|Plot.Face;
+                    if(U> -Plot.HalfDepth-R && U<Plot.HalfDepth+1.34+R &&
+                       FMath::Abs(D|(Z^Plot.Face))<Plot.HalfWidth+R) return false;
+                }
+                return true;
+            }
+
+            void Backyards()
+            {
+                Flora Garden(74013);
+                int Patches=0;
+                for(const auto& Plot:Buildings)
+                {
+                    if(Plot.HalfDepth>5.3) continue;
+                    const V Right=Z^Plot.Face;
+                    for(V Out:{Right,-Right,-Plot.Face})
+                    {
+                        const bool Rear=(Out|Plot.Face)<-.9;
+                        const double Reach=Rear?Plot.HalfWidth:Plot.HalfDepth;
+                        const V Wall=Plot.Origin+Out*(Rear?Plot.HalfDepth:Plot.HalfWidth);
+                        const V Along=Z^Out;
+                        for(double T=Garden.Range(-Reach,-Reach+2.);T<Reach;T+=Garden.Range(2.,4.7))
+                        {
+                            const V Seed=Wall+Along*T;
+                            const double Cover=Noise(Seed.X,Seed.Y,8.)+.36*Garden.Unit();
+                            if(Cover<-.19) continue;
+                            const double Spread=Garden.Range(1.31,3.62);
+                            for(int K=0;K<7;++K)
+                            {
+                                const bool Wash=K<2;
+                                const double Gap=Wash?Garden.Range(.45,.92):Garden.Range(.91,Spread);
+                                V P=Seed+Along*Garden.Range(-1.48,1.48)+Out*Gap;
+                                const double R=Wash?.42:Garden.Range(.49,.87);
+                                if(!Yard(P,R)) continue;
+                                V Up;
+                                P.Z=FloorAt(P.X,P.Y,&Up);
+                                if(Up.Z<.79 || FMath::Abs(P.Z-Wall.Z)>5.) continue;
+                                const auto Frame=FRotationMatrix::MakeFromZX(Up,Along+Out*Garden.Range(-.52,.52));
+                                if(Wash)
+                                {
+                                    if(!Seat(P,Frame,.36,.27,.014)) continue;
+                                    if(K==0) Kit.Slope(TEXT("ValeGravel"),P-Z*.005,Frame.Rotator(),V(.59,.31,.68));
+                                    else Duff.Emplace(Frame.ToQuat(),P*100.,V(.59,.87,.83));
+                                }
+                                else
+                                {
+                                    const double Height=Garden.Range(.48,.89)*(.91+.52*Cover);
+                                    if(!Seat(P,Frame,1.09*R,.48*R,.048*Height)) continue;
+                                    if(K==2 && Cover>.26)
+                                        Bent.Emplace(Frame.ToQuat(),P*100.,V(R,R,Height*.72));
+                                    else Sward.Emplace(Frame.ToQuat(),P*100.,V(.88*R,.86*R,Height));
+                                }
+                                ++Patches;
+                            }
+                        }
+                    }
+                }
+                UE_LOG(LogTemp,Display,TEXT("VALE_YARDS %d patches below tenements"),Patches);
+            }
+
+            // Check only the cells a stem or fallen bough can reach. This
+            // includes the young trees and distant pines just over the rim.
+            bool NearTrunk(V P,double RadiusSquared) const
+            {
+                const int Cell=Patch(P);
+                for(int I=FMath::Max(0,Cell/10-1);I<=FMath::Min(9,Cell/10+1);++I)
+                for(int J=FMath::Max(0,Cell%10-1);J<=FMath::Min(9,Cell%10+1);++J)
+                for(const V& Tree:Trunks[I*10+J])
+                    if(V::DistSquared2D(Tree,P)<RadiusSquared) return true;
+                return false;
+            }
+
             // Storm damage along exposed stretches of forest path. Keep the
             // broken trunk, shadow and narrow blocker on the same tilted axis.
             void Windfall()
             {
+                for(const TCHAR* Name:{TEXT("PineA"),TEXT("PineB"),TEXT("PineC"),TEXT("PineD")})
+                if(const auto* TreesOfKind=Kit.Models.Find(FName(Name)))
+                for(const FTransform& Tree:*TreesOfKind)
+                {
+                    const V P=Tree.GetLocation()*.01;
+                    Trunks[Patch(P)].Add(P);
+                }
                 int Count=0;
                 for(const auto& S:Survey::Streets())
                 {
@@ -897,15 +991,7 @@ namespace Masonry
                         P.Z=FloorAt(P.X,P.Y,&Up)-.063;
                         if(Up.Z<.91) continue;
                         // A snapped stem needs a gap in the surviving stand.
-                        bool Crowded=false;
-                        for(const TCHAR* PineName:{TEXT("PineA"),TEXT("PineB"),TEXT("PineC"),TEXT("PineD")})
-                        {
-                            const auto* Trunks=Kit.Models.Find(FName(PineName));
-                            if(Trunks && Trunks->ContainsByPredicate([&](const FTransform& Tree) {
-                                return V::DistSquared2D(Tree.GetLocation()*.01,P)<1.6;
-                            })) { Crowded=true; break; }
-                        }
-                        if(Crowded) continue;
+                        if(NearTrunk(P,1.6)) continue;
                         const V Wind=Radial(Storm.Range(-.51,1.2));
                         const auto Frame=FRotationMatrix::MakeFromZX(Up,Wind);
                         const double R=Storm.Range(.63,1.21),Height=Storm.Range(.34,1.34);
@@ -933,11 +1019,76 @@ namespace Masonry
                 UE_LOG(LogTemp,Display,TEXT("VALE_WINDFALL %d broken pines"),Count);
             }
 
+            // A low, half-buried bole leaves a damp pocket for young fronds.
+            // Test the splintered end as well as the middle before placing a
+            // log across a crease in the ground or beside a bend in the path.
+            void FallenPines()
+            {
+                Flora Decay(38971);
+                int Logs=0;
+                auto Settle=[&](V P,V Axis,double Scale)
+                {
+                    V Up;
+                    P.Z=FloorAt(P.X,P.Y,&Up)-.018;
+                    if(Up.Z<.87 || OpenView(P)) return;
+                    const auto Frame=FRotationMatrix::MakeFromZX(Up,Axis);
+                    const V Along=Frame.GetUnitAxis(EAxis::X),Side=Frame.GetUnitAxis(EAxis::Y);
+                    if(!Seat(P,Frame,1.51*Scale,.31*Scale,.084*Scale)) return;
+                    for(double T:{-1.88,-1.21,-.55,.0,.68,1.43})
+                    {
+                        const V Q=P+Along*(T*Scale);
+                        if(!Site.Clear(Q,.74) || NearTrunk(Q,.68) ||
+                           FMath::Abs(Q.Z-FloorAt(Q.X,Q.Y))>.155*Scale) return;
+                    }
+                    const double Width=Decay.Range(.76,1.14);
+                    Kit.Slope(TEXT("ValeNurseLog"),P,Frame.Rotator(),V(Scale,Width,Width*.85));
+                    ++Logs;
+                    for(int J=0;J<7;++J)
+                    {
+                        V Q=P+Along*(Scale*Decay.Range(-1.68,.94))+Side*Decay.Range(-.95,-.24);
+                        if(!Site.Clear(Q,.55)) continue;
+                        V N;
+                        Q.Z=FloorAt(Q.X,Q.Y,&N);
+                        if(N.Z<.82) continue;
+                        const auto Root=FRotationMatrix::MakeFromZX(N,Along+Side*Decay.Range(-.66,.66));
+                        const double Size=Decay.Range(.42,.9);
+                        if(J<2) FrondFans.Emplace(Root.ToQuat(),(Q-Z*.035)*100.,V(Size));
+                        else if(Seat(Q,Root,.61*Size,.33*Size,.012))
+                            Duff.Emplace(Root.ToQuat(),Q*100.,V(Size));
+                    }
+                };
+                // Index stumps before adding any new key to the model map.
+                if(const auto* Stumps=Kit.Models.Find(TEXT("ValeSnag")))
+                for(const FTransform& Stump:*Stumps)
+                {
+                    const V Base=Stump.GetLocation()*.01;
+                    Trunks[Patch(Base)].Add(Base);
+                }
+                for(const auto& Way:Survey::Streets())
+                {
+                    if(Way.Type!=Survey::Trail && Way.Type!=Survey::Cart &&
+                       !(Way.Type==Survey::Ledge && Way.A.Y>126.)) continue;
+                    const V Along=(Way.B-Way.A).GetSafeNormal2D(),Side=Z^Along;
+                    const double Length=V::Dist2D(Way.A,Way.B);
+                    for(double T=Decay.Range(3.,12.);T<Length;T+=Decay.Range(9.,21.))
+                    {
+                        const V Out=Decay.Unit()<.5?Side:-Side;
+                        const V P=Way.A+Along*T+Out*(Way.Half+Decay.Range(1.22,3.9));
+                        if(Survey::Canopy(P)<.39) continue;
+                        const V Axis=Along*FMath::Sign(Decay.Unit()-.5)+Out*Decay.Range(-.5,.59);
+                        Settle(P,Axis,Decay.Range(.68,1.28));
+                    }
+                }
+                UE_LOG(LogTemp,Display,TEXT("VALE_DECAY %d fallen pines"),Logs);
+            }
+
             void Underwood()
             {
                 Pasture();
                 Floodplain();
                 Windfall();
+                FallenPines();
+                Backyards();
                 // Break up the mown shoulder. A grazed inner strip follows the
                 // wheel track, backed by taller fans in the hollows beyond it.
                 for(const auto& S:Survey::Streets())
@@ -1167,6 +1318,9 @@ namespace Masonry
                 Thorns.Submit(Owner,Surface,true);
                 // At a cell corner, the nearest batch centre can still be 71 m away.
                 for(auto& Brush:Sprays) Brush.Submit(Owner,Leaves,false,true,false,false,21200.f);
+                // Keep shadows on the crowns and taller shrubs. Ground-level
+                // shoots have baked dark roots and disappear with the sward.
+                for(auto& Brush:LowBrush) Brush.Submit(Owner,Leaves,false,false,false,false,14500.f);
                 for(auto& Grass:Litter) Grass.Submit(Owner,Surface,false,false,false,false,12700.f);
                 UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_WOODS %d conifers, %d ferns, %d boulders, %d tufts in %.0f ms"),
                        Trees,Ferns,Rocks,Tufts,(FPlatformTime::Seconds()-Begin)*1000.);

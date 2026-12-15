@@ -1,6 +1,22 @@
 // Metre-scale grain and relief on the High Wynd inn's joinery, masonry and fittings.
 // A second UV set carries finish ID and local visibility from the workshop.
 struct Surface {
+    float2 stepWave(float3 p,float4 foot,float time) {
+        float age=time-foot.w;
+        float3 d=p-foot.xyz;
+        if(age<0. || age>.64 || abs(d.z)>.115 || dot(d.xy,d.xy)>.48) return 0.;
+        float r=length(d.xy);
+        float x=r-.08-age*.83;
+        float ridge=sin(x*63.)*exp(-246.*x*x);
+        return d.xy/max(.054,r)*ridge*(1.-smoothstep(.05,.64,age));
+    }
+    float2 drop(float2 cell,float seed,float time) {
+        float t=frac(time*(1.22+seed*.92)+seed*27.);
+        float2 d=frac(cell)-.5+.32*(frac(seed*float2(19.,71.))-.5);
+        float r=length(d);
+        float x=r-.34*t;
+        return d/max(.025,r)*(x*exp(-490.*x*x)*(1.-t));
+    }
     float hash(float2 p) {
         float3 a=frac(p.xyx*float3(.1031,.1030,.0973));
         a+=dot(a,a.yzx+33.33);
@@ -67,9 +83,10 @@ Occlusion=ao;
     Rough=lerp(.63+.22*strata,.164+.11*value,wet)+.12*moss;
     Spec=.27+.14*wet-.12*moss;
     Bump=normalize(float3(grain*1.46,1.));
-    // The thin film on exposed ridges picks up the grey sky at a grazing angle.
-    float rim=1.-saturate(dot(mul(Parameters.TangentToWorld,Eye),Bump));
-    Glow=float3(.012,.014,.016)*rim*rim*rim*wet*ao;
+    // Granite darkens on the open faces in driving rain.
+    float exposed=RainStrength*saturate(normal.z+.46)*(1.-moss);
+    col*=1.-.26*exposed;
+    Rough=lerp(Rough,.244,exposed*.73);
     return col*(.29+.71*ao);
 }
 float nearDetail=1.-smoothstep(.001,.0075,px);
@@ -157,7 +174,11 @@ Spec=.29;
         float rain=smoothstep(.76,1.34,seep);
         float bloom=saturate(1.-abs(seep-.78)*5.)*smoothstep(.12,.31,growth.r);
         float foot=1.-smoothstep(-.08,1.48,uv.y+.39*(weather-.5)+.23*m);
-        float damp=saturate(.37*foot+.77*rain);
+        // Water collects on the top of a course before trailing down the
+        // exposed face. Leave a lighter mineral line at the drying front.
+        float channel=smoothstep(.53,.82,streak+.095*m+.16*(1.-ao));
+        float flush=RainStrength*(.16+.41*channel)*(.37+.63*ao);
+        float damp=saturate(.38*foot+.72*rain+flush);
         float mat=moss*saturate(.105+.64*damp+.81*(1.-ao));
         col*=lerp(float3(.96,.99,1.),float3(.42,.483,.452),damp);
         col=lerp(col,growth*float3(.37,.43,.28),mat)+float3(.042,.038,.028)*bloom;
@@ -165,23 +186,43 @@ Spec=.29;
         // Dry colonies mute glints while narrow runnels remain reflective.
         float spores=basin+.34*streak+.24*weather+.18*m+.22*moss+.51*(1.-ao);
         float colony=wall*smoothstep(1.24,1.59,spores+.42*foot);
-        col*=lerp(1.,float3(.16,.20,.15),colony);
+        float wash=wall*channel*smoothstep(.24,.81,damp)*(1.-.72*colony);
+        col*=lerp(1.,float3(.16,.20,.15),colony)*(1.-.24*wash);
+        col+=float3(.025,.023,.017)*wall*(1.-RainStrength)*channel*saturate(1.-abs(damp-.45)*10.);
         Rough=clamp(.69-.45*damp+.18*mat+.105*m+.13*n+.29*colony,.21,.93);
-        Spec=.29+.16*damp-.12*mat-.21*colony;
+        Rough=lerp(Rough,.216,.56*wash);
+        Spec=max(.08,.29+.12*damp-.12*mat-.21*colony);
     }
     if(flags) {
         // Broad hollows collect a film of water. Keep the pores in the
         // surface normal without cutting a sharp puddle edge around each one.
         float tide=.71*f.noise(p.xy*float2(.64,1.05)+.14*weather)+.29*f.noise(p.xy*.224+.031*m);
         float fall=.78*tide+.22*weather+.29*pore+.12*(1.-ao)-.16*growth.g;
-        float pool=smoothstep(.33,.69,fall)*smoothstep(.58,.94,abs(Parameters.TangentToWorld[2].z));
-        col*=lerp(.34,.18,pool);
+        float up=smoothstep(.58,.94,abs(Parameters.TangentToWorld[2].z));
+        // The covered passage crosses the lane 21 metres uphill from the inn.
+        // Its lee stays pale while water runs off the broken west gutter.
+        float2 lane=p.xy-float2(-61.,-191.);
+        float2 local=float2(dot(lane,float2(.99705,.07670)),dot(lane,float2(-.07670,.99705)));
+        float shelter=1.-smoothstep(1.18,2.04,max(abs(local.x-21.),abs(local.y)*.46)+.25*m);
+        float drip=1.-smoothstep(.16,.76,length(local-float2(19.32,-2.89))+.1*m);
+        float open=up*(1.-.85*shelter);
+        float pool=smoothstep(.335,.702,fall+.13*RainStrength+.23*drip)*open;
+        col*=lerp(.36,.18,pool)*(1.+.26*shelter);
         col=lerp(col,growth*float3(.24,.29,.14),moss*(.13+.49*(1.-ao)));
         // Water reflects the actual sky, lamps and surrounding stone.
         // Broaden distant highlights as the normal detail falls below a pixel.
         Spec=lerp(.31,.27,pool);
-        Rough=lerp(.418+.095*pore,.102+.045*weather,pool)+.045*(1.-high);
+        Rough=lerp(.449+.105*pore+.16*shelter,.096+.051*weather,pool)+.06*(1.-high);
         slope*=1.-.81*pool;
+        // Small, expanding impacts affect the normal alone. Fade before
+        // aliasing, and skip the cell hash entirely after the shower.
+        [branch] if(RainStrength>0. && px<.016 && pool>.16) {
+            float2 cell=p.xy*3.65;
+            float seed=f.hash(floor(cell));
+            float show=step(seed,.19+.73*RainStrength)*smoothstep(.16,.76,pool);
+            float3 normal=mul(Parameters.TangentToWorld,float3(f.drop(cell,seed,TimeSec),0.));
+            slope+=normal.xy*1.64*show*(1.-smoothstep(.003,.016,px));
+        }
     }
     if(id==27) {
         col=tint*(.44+.43*cut)*(.83+.31*weather);
@@ -271,32 +312,26 @@ else if(id==23 || id==42) {
     // A single low rushlight behind the inn's shop glass.
     if(id==42) glow*=low?.46:.24;
     if(low) {
-        float2 shelf=glass+ray*.16+ripple;
-        float bottle=frac(shelf.x*5.8)-.5;
-        float pick=f.hash(floor(shelf.x*5.8).xx);
-        float fromBase=shelf.y-.229;
-        float h=fromBase/(.24+.125*pick);
-        float r=lerp(.275,.092,smoothstep(.35,.64,h));
-        float obscured=(1.-smoothstep(r-.11,r+.16,abs(bottle)))*(1.-smoothstep(.89,1.04,h))
-                       *smoothstep(-.065,.025,fromBase)*smoothstep(.18,.46,pick);
-        float plank=1.-smoothstep(.008,.067,abs(fromBase+.026));
-        float shadow=1.-.78*max(plank,obscured);
         float vignette=1.-.5*smoothstep(.47,.91,length(glass-float2(.88,.775)));
         float2 pool=through-float2(-2.079,1.747);
         flame=.48*flame+.89*exp(-dot(pool,pool)*5.7);
-        glow*=shadow*vignette*(.62+.458*uneven);
+        glow*=vignette*(.62+.458*uneven);
     }
     float3 reflected=reflect(-Eye,Parameters.TangentToWorld[2]);
     float glancing=pow(1.-saturate(abs(localEye.z)),4.);
     float skyward=smoothstep(.08,.68,reflected.z+.12*(uneven-.5));
-    float3 sky=float3(.017,.025,.033)*(.17+skyward+.37*bevel+glancing*1.47);
+    float3 skylight=lerp(float3(.026,.025,.023),float3(.004,.007,.012),Moonlight);
+    float3 sky=lerp(skylight,float3(.034,.043,.05),Overcast)*(.17+skyward+.37*bevel+glancing*1.47);
     // A deeper row of dark beams only interrupts lamplit panes.
     float lintel=smoothstep(.38,.47,abs(frac(through.y*.93)-.5));
-    glow*=1.-.32*lintel*wick;
+    // A second set of uprights behind the lead moves more slowly than
+    // the near casement. Leave the inn's real shelf unobstructed.
+    float post=1.-smoothstep(.035,.106,abs(frac(through.x*.72+.25)-.5));
+    glow*=1.-.46*max(lintel,post)*wick;
     Glow=glow*(room+.89*flame+.113*m+.062*n)*(1.-.267*bevel)+sky;
     col=float3(.037,.031,.023);
     slope+=float2(m*.07,uneven*.062);
-    Rough=.158+.16*weather;
+    Rough=.158+.16*weather-.066*RainStrength;
     Spec=.455;
     ao=1.;
 }
@@ -321,10 +356,18 @@ else if(id==49) {
     Spec=.214;
 }
 else if(id==41) {
-    // Still water just inside the fired clay rim.
-    Rough=.085;
+    // Puddles in the ruts and water left in bowls and troughs.
+    Rough=.085+.067*RainStrength;
     Spec=.32;
     slope=grit*.004;
+    [branch] if(px<.024) {
+        float2 wave=.104*(f.stepWave(p,StepLeft,TimeSec)+f.stepWave(p,StepRight,TimeSec));
+        if(RainStrength>0.) {
+            float2 cell=p.xy*3.22;
+            wave+=f.drop(cell,f.hash(floor(cell)),TimeSec)*RainStrength*3.7;
+        }
+        slope+=mul(Parameters.TangentToWorld,float3(wave,0.)).xy*(1.-smoothstep(.006,.024,px));
+    }
     col*=.46;
 }
 else if(id==35 || id==40) {

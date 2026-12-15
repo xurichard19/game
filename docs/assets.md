@@ -4,7 +4,7 @@
 
 The [Gothic map](design/Greywater-Gothic.html) establishes the layout and four intended views. The [concept gallery](design/README.md) preserves the four original AI-generated PNGs as visual references. They stay outside Unreal's content directory. The player sees three-dimensional models and terrain built by the project.
 
-Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) generate 75 Vale meshes. The model names below map to packages under `Content/Workshop`.
+Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) generate 80 Vale meshes. The model names below map to packages under `Content/Workshop`.
 
 | Module | Exports | Details |
 | --- | --- | --- |
@@ -15,18 +15,20 @@ Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) genera
 | [ValeStreet.py](../Tools/ValeStreet.py) | `ValePaveA`, `ValePaveB`, `ValeTreadA`, `ValeTreadB`, `ValeWall`, `ValeWallHigh`, `ValeGutterA`, `ValeGutterB`, `ValeWyndSteps` | Cambered paving with shallow ruts, kerb debris, coping stones and a seven-step course for the steepest climb. |
 | [ValeWynd.py](../Tools/ValeWynd.py) | `ValeFace` with suffixes `Canopy`, `Crescent`, `Flax`, `Billets`, `Creel` | Stitched oilskin, drying flax, bound firewood and a woven basket. The crescent sign stays in the asset library and has no placement on High Wynd. |
 | [ValeLanding.py](../Tools/ValeLanding.py) | `ValeLanding`, `ValeSkiff`, `ValeDavit`, `ValeLouver` | Timber landings, clinker boats, rope hoist and a louvred mill roof. |
-| [ValeUnderwood.py](../Tools/ValeUnderwood.py) | `ValeBent`, `ValeBracken`, `ValeHeather`, `ValeDuff`, `ValeRoots`, `ValeSward`, `ValeSnag`, `ValeBogMyrtle` | Wind-bent grass, bracken, heather, woodland litter, exposed roots, short fescue, broken pine trunks and sweet gale. |
+| [ValeUnderwood.py](../Tools/ValeUnderwood.py) | `ValeBent`, `ValeBracken`, `ValeHeather`, `ValeDuff`, `ValeRoots`, `ValeSward`, `ValeSnag`, `ValeBogMyrtle`, `ValeNurseLog` | Wind-bent grass, bracken, heather, woodland litter, exposed roots, short fescue, broken pine trunks and sweet gale. |
 | [ValeBridges.py](../Tools/ValeBridges.py) | `ValeMarketBridge`, `ValeHighArch`, `ValeMill` | Low crossing, Gothic span and wheel mill. The mill origin is at the waterline. |
 | [ValeIron.py](../Tools/ValeIron.py) | `ValeRail`, `ValeMooring` | Forged rails along Crown Stair and iron-bound oak moorings fitted to quay height. |
 | [ValeCrags.py](../Tools/ValeCrags.py) | `ValeCragA`, `ValeCragB`, `ValeCragC` | Original basalt outcrops. Blender joins fractured blocks and reduces the eroded surface before export. |
-| [ValeTrade.py](../Tools/ValeTrade.py) | `ValeCart`, `ValeStall`, `ValeWell`, `ValeCooper`, `ValeWoodpile`, `ValeTrough`, `ValeShingle` | Carts, covered pitches, wells, barrels, log stores, water troughs and hanging signs. |
+| [ValeTrade.py](../Tools/ValeTrade.py) | `ValeCart`, `ValeStall`, `ValeWell`, `ValeCooper`, `ValeWoodpile`, `ValeTrough`, `ValeShingle`, `ValeFaceDyeLine`, `ValeFaceHouseLine`, `ValeFaceWashday`, `ValeFaceRiddles` | Carts, covered pitches, wells, barrels, log stores, water troughs and hanging signs. |
 | [ValeBanks.py](../Tools/ValeBanks.py) | `ValeRush`, `ValeDrift`, `ValeGravel` | Reed stands, fallen branches and shingle. Place at grade and align gravel with the terrain normal. |
 
-[River shading](../Tools/M_River.hlsl) uses the scene's lighting and screen-space reflections. The lower half of red stores bridge shade, green tracks the open channel and blue stores the influence of the bank rocks. The upper half of red marks spray particles, with the three colour channels carrying their normals.
+[River shading](../Tools/M_River.hlsl) uses the scene's lighting and Lumen reflections. The lower half of red stores bridge shade, green tracks the open channel and blue stores the influence of the bank rocks. The upper half of red marks spray particles, with the three colour channels carrying their normals.
 
 [Drifting mist](../Tools/M_Haar.hlsl) uses the volume texture `/Engine/EngineSky/VolumetricClouds/T_VolumeNoiseShape64` supplied with Unreal Engine 5.9.
 
 The Vale kit uses [M_Inn.hlsl](../Tools/M_Inn.hlsl). Finishes 32 and 45 use vertical wall UVs for splash height and world coordinates for mould. Finish 45 also traces the rubble height map at close range. Finish 39 accumulates streaks on limewash. Finish 43 controls wet flags. Individual turret slates use 27. Large roof slopes use the scanned courses in 46. Finish 48 projects fractured rock across the cliffs in world space. Adjacent instances weather differently. The inn door, shutters and lantern also supply reusable modelling routines for the houses.
+
+Finish 50 uses [M_Line](../Tools/M_Line.hlsl) and the existing inn twill. [LineWind](../Tools/LineWind.hlsl) reads the distance below the pegs, leaving the rope fixed. The separate material keeps vertex motion off the surrounding beams and walls. The dyed wool, sieves, washstand fittings and fallen pine use original geometry and existing textures.
 
 ## Landscape textures
 
@@ -71,7 +73,7 @@ The original High Wynd house still uses `MoonInn`, `InnDoor`, `InnRoof`, `InnGar
 | [InnGarden.py](../Tools/InnGarden.py) and [InnStores.py](../Tools/InnStores.py) | `InnGarden`, `InnStores` | Firewood, kindling pail, oak cask, hemp coil and tied sack |
 | [Finery.py](../Tools/Finery.py) | `Crescent`, `Banner` | Tavern sign and Blackthorn standard |
 | [WyndArch.py](../Tools/WyndArch.py) | `WyndArch`, `WyndRail` | Vaulted crossing and stone balustrade |
-| [WyndMasonry.py](../Tools/WyndMasonry.py) | `WyndPost`, `WyndLantern` | Pierced brass lantern and carved stone post |
+| [WyndMasonry.py](../Tools/WyndMasonry.py) | `WyndPost`, `WyndLantern` | Pierced brass lantern with opal glass and carved stone post |
 | [WyndGarden.py](../Tools/WyndGarden.py) | `WyndIvy`, `WyndUrn`, `WyndTuft`, `WyndLeaves` | Ivy, heather, urn, gutter flowers and fallen leaves |
 
 The archived inn table uses original geometry from [SupperLinen.py](../Tools/SupperLinen.py), [SupperSilver.py](../Tools/SupperSilver.py) and [SupperOrchard.py](../Tools/SupperOrchard.py). Blender generates a 1024 x 1024 wool repeat and a 1024 x 512 mask for the blush, pores and roughness of apple skin. The chairs reuse the existing Poly Haven oak maps. [M_Supper.hlsl](../Tools/M_Supper.hlsl) supplies the finishes, including the cobalt pattern on the plate.

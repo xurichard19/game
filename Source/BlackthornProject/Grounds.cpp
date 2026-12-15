@@ -55,6 +55,7 @@ void AGroundsMode::BuildWorld()
     Vale.Crossings();
     Vale.Landmarks();
     Vale.Houses();
+    Kit.Prepare();
     ValeTerrain(Estate,Surface,Water,Kit,Plots);
     Vale.StreetLife();
     // The sculpted crags have a common eight-by-fourteen metre footprint.
@@ -89,7 +90,10 @@ void AGroundsMode::BuildWorld()
     Vale.Blockers.Submit(Estate,Surface,true,false,false,true);
     Vale.Trim.Submit(Estate,Surface,false);
     Wilds(Estate,Surface,Leaves,Kit,Plots);
-    Kit.Submit(Estate);
+    StoneMaterial=UMaterialInstanceDynamic::Create(
+        LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Inn.M_Inn")),Estate);
+    check(StoneMaterial);
+    Kit.Submit(Estate,StoneMaterial);
     UE_LOG(LogTemp,Display,TEXT("VALE_LOAD %.3f seconds including asset loads"),FPlatformTime::Seconds()-Began);
     // Sculpted banks occupy the hollows below the skyline. Back faces give
     // each pixel one ray exit, including when walking inside the cloud.
@@ -112,6 +116,7 @@ void AGroundsMode::BuildWorld()
     Bank({129,-89,90},64,36,109);
     Bank({78,-174,89},77,33,246);
     Bank({-23,-188,53},28,15,215);
+    Bank({-3,-182,65},41,17,135);
     Bank({-84,31,16},79,14,51);
     Bank({-151,-67,36},69,17,88);
     Bank({-251,22,27},130,24,192);
@@ -202,7 +207,7 @@ void AGroundsMode::BuildWorld()
         Gap->RegisterComponent();
         SkylightGaps.Add(Gap);
     };
-    RoofGap({-53.1,-190.3,51.7},4.4f,2.75f,11.f);
+    RoofGap({-55.6,-190.6,51.7},4.4f,2.75f,13.f);
     RoofGap({-36.,-189.,55.5},4.4f,3.8f,7.2f);
     RoofGap({-78.,155.,37.4},-15.f,4.f,11.f);
     // Skylight reflected from the forecourts rakes across the deep portals.
@@ -260,7 +265,22 @@ void AGroundsMode::BuildWorld()
         Lanterns.Add(Light);
         Light->RegisterComponent();
     }
-    SetNight(bMoonlit);
+    // Keep a pool of warm light on the turn under the gallery. Its
+    // position is relative to the joist in the actual passage instance.
+    if(Vale.GalleryLight)
+    {
+        GalleryLamp=Place<UPointLightComponent>(Estate,*Vale.GalleryLight);
+        GalleryLamp->SetIntensityUnits(ELightUnits::Lumens);
+        GalleryLamp->SetSourceRadius(14.f);
+        GalleryLamp->SetAttenuationRadius(635.f);
+        GalleryLamp->SetLightColor(FLinearColor(1.f,.507f,.208f),false);
+        GalleryLamp->SetVolumetricScatteringIntensity(.34f);
+        GalleryLamp->SetMaxDrawDistance(7800.f);
+        GalleryLamp->SetMaxDistanceFadeRange(1800.f);
+        GalleryLamp->SetCastShadows(false);
+        GalleryLamp->RegisterComponent();
+    }
+    SetSky(CurrentSky);
     auto* Camera=Place<UPostProcessComponent>(Estate,V(0,0,0));
     Camera->bUnbound=true;
     auto& Grade=Camera->Settings;
@@ -292,62 +312,90 @@ void AGroundsMode::BuildWorld()
     UE_LOG(LogTemp,Display,TEXT("DUN_WORLD Greywater Vale ready"));
 }
 
-void AGroundsMode::SetNight(bool bNight)
+void AGroundsMode::SetRain(int32 Rain)
 {
-    bMoonlit=bNight;
+    if(StoneMaterial) StoneMaterial->SetScalarParameterValue(TEXT("RainStrength"),Rain*.5f);
+}
+
+void AGroundsMode::Footfall(FVector Foot,bool Right)
+{
+    // Only the shallow water material reads the two most recent steps.
+    // The Z test keeps a step on a landing from disturbing the street below.
+    static const FName Feet[]={TEXT("StepLeft"),TEXT("StepRight")};
+    if(StoneMaterial) StoneMaterial->SetVectorParameterValue(Feet[Right],
+        FLinearColor(Foot.X,Foot.Y,Foot.Z,GetWorld()->GetTimeSeconds()));
+}
+
+void AGroundsMode::SetSky(Roam::ESky Sky)
+{
+    CurrentSky=Sky;
+    const bool bNight=Sky==Roam::ESky::Night;
+    const bool Grey=Sky==Roam::ESky::Overcast;
     if (!SkyMaterial || !SkyLight || !Sun || !Haze) return;
 
     // The sun clears the High Arch when seen from Market Bridge. Use one
     // direction for its disc, the lit banks of mist and cast shadows.
-    const FVector ToLight=(bNight?FVector(-.807,.359,.469):FVector(.959,.12,.256)).GetSafeNormal();
+    const FVector ToLight=(Grey?FVector(.54,.30,.79):
+                           bNight?FVector(-.807,.359,.469):FVector(.959,.12,.256)).GetSafeNormal();
     const FLinearColor Direction(ToLight.X,ToLight.Y,ToLight.Z,0.f);
     for(UMaterialInstanceDynamic* Material:{SkyMaterial.Get(),MistMaterial.Get()})
     {
         Material->SetVectorParameterValue(TEXT("ToLight"),Direction);
-        Material->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
     }
-    GlassMaterial->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
+    for(UMaterialInstanceDynamic* Material:{SkyMaterial.Get(),MistMaterial.Get(),GlassMaterial.Get(),StoneMaterial.Get()})
+    {
+        Material->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
+        Material->SetScalarParameterValue(TEXT("Overcast"),Grey?1.f:0.f);
+    }
     // Keep a narrow reflection between the roofs to pick out the wet
     // stairs at night. Let the lamps carry the light below the eaves.
     for(URectLightComponent* Gap:SkylightGaps)
     {
-        Gap->SetIntensity(bNight?126.f:730.f);
-        Gap->SetLightColor(bNight?FLinearColor(.65f,.8f,1.f):FLinearColor(1.f,.76f,.39f),false);
+        Gap->SetIntensity(Grey?965.f:bNight?174.f:1050.f);
+        Gap->SetLightColor(Grey?FLinearColor(.81f,.91f,1.f):
+                           bNight?FLinearColor(.55f,.75f,1.f):FLinearColor(1.f,.84f,.61f),false);
     }
     for(URectLightComponent* Bounce:CourtyardLight)
     {
-        Bounce->SetIntensity(bNight?105.f:1000.f);
-        Bounce->SetLightColor(bNight?FLinearColor(.56f,.72f,1.f):FLinearColor(1.f,.76f,.53f),false);
+        Bounce->SetIntensity(Grey?1810.f:bNight?135.f:1160.f);
+        Bounce->SetLightColor(Grey?FLinearColor(.77f,.87f,.96f):
+                              bNight?FLinearColor(.56f,.72f,1.f):FLinearColor(1.f,.76f,.53f),false);
     }
     for(USpotLightComponent* Beam:Sunbreaks)
     {
-        Beam->SetIntensity(bNight?1870.f:18400.f);
-        Beam->SetLightColor(bNight?FLinearColor(.38f,.61f,1.f):FLinearColor(1.f,.57f,.22f),false);
+        Beam->SetIntensity(Grey?5500.f:bNight?1870.f:18400.f);
+        Beam->SetLightColor(Grey?FLinearColor(.78f,.86f,.93f):
+                            bNight?FLinearColor(.38f,.61f,1.f):FLinearColor(1.f,.57f,.22f),false);
     }
     FRandomStream Brightness(753);
+    if(GalleryLamp) GalleryLamp->SetIntensity(bNight?211.f:Grey?142.f:92.f);
     for(UPointLightComponent* Lamp:Lanterns)
-        Lamp->SetIntensity(Brightness.FRandRange(.51f,1.38f)*(bNight?99.f:31.f));
+        Lamp->SetIntensity(Brightness.FRandRange(.51f,1.38f)*(Grey?78.f:bNight?103.f:39.f));
     Sun->SetWorldRotation((-ToLight).Rotation());
-    Sun->SetLightSourceAngle(bNight?2.65f:2.3f);
-    Sun->SetIntensity(bNight?.96f:4.35f);
-    Sun->SetLightColor(bNight?FLinearColor(.55f,.76f,1.f):FLinearColor(1.f,.60f,.19f),false);
+    Sun->SetLightSourceAngle(Grey?9.f:bNight?2.65f:2.3f);
+    Sun->SetIntensity(Grey?1.12f:bNight?.96f:4.35f);
+    Sun->SetLightColor(Grey?FLinearColor(1.f,.98f,.92f):
+                       bNight?FLinearColor(.55f,.76f,1.f):FLinearColor(1.f,.60f,.19f),false);
     // The sunlit horizon fills much of the capture. Cool the indirect
     // light so walls facing away from the sunrise retain their slate tones.
-    SkyLight->SetLightColor(bNight?FLinearColor(.97f,1.f,1.f):FLinearColor(.63f,.82f,1.f));
-    SkyLight->SetIntensity(bNight?3.04f:2.26f);
+    SkyLight->SetLightColor(Grey?FLinearColor(.89f,.95f,1.f):
+                            bNight?FLinearColor(.97f,1.f,1.f):FLinearColor(.61f,.82f,1.f));
+    SkyLight->SetIntensity(Grey?1.12f:bNight?3.04f:2.26f);
 
     // Ground mist hugs the banks while a thinner veil softens the skyline.
     Haze->SetRelativeLocation(FVector(0,0,7400.));
-    Haze->SetSecondFogDensity(bNight?.015f:.022f);
+    Haze->SetSecondFogDensity(Grey?.031f:bNight?.015f:.022f);
     Haze->SetSecondFogHeightOffset(-5920.f);
-    Haze->SetVolumetricFogAlbedo(bNight?FColor(189,209,222):FColor(236,222,193));
+    Haze->SetVolumetricFogAlbedo(Grey?FColor(210,220,225):bNight?FColor(189,209,222):FColor(236,222,193));
     Haze->SetVolumetricFogScatteringDistribution(bNight?.25f:.24f);
     Haze->SetVolumetricFogExtinctionScale(bNight?.63f:.56f);
     SetBoundaryMist(Mist);
-    Haze->SetFogInscatteringColor(bNight?FLinearColor(.016f,.029f,.046f):FLinearColor(.187f,.169f,.141f));
-    Haze->SetDirectionalInscatteringColor(bNight?FLinearColor(.023f,.033f,.061f):FLinearColor(.44f,.254f,.058f));
+    Haze->SetFogInscatteringColor(Grey?FLinearColor(.176f,.218f,.241f):
+                                 bNight?FLinearColor(.016f,.029f,.046f):FLinearColor(.187f,.169f,.141f));
+    Haze->SetDirectionalInscatteringColor(Grey?FLinearColor(.26f,.27f,.27f):
+                                         bNight?FLinearColor(.023f,.033f,.061f):FLinearColor(.44f,.254f,.058f));
     SkyLight->RecaptureSky();
-    UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_SKY %s"),bNight?TEXT("Night"):TEXT("Sunrise"));
+    UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_SKY %s"),Grey?TEXT("Overcast"):bNight?TEXT("Night"):TEXT("Sunrise"));
 }
 
 void AGroundsMode::SetBoundaryMist(float Amount)
@@ -356,6 +404,7 @@ void AGroundsMode::SetBoundaryMist(float Amount)
     if(!Haze) return;
     // Lift the bank up the hills before the close veil reaches the camera.
     Haze->SetFogHeightFalloff(FMath::Lerp(.024f,.004f,Mist));
-    Haze->SetFogDensity(FMath::Lerp(bMoonlit?.020f:.0265f,.34f,Mist*Mist));
+    const float Density=CurrentSky==Roam::ESky::Overcast?.036f:CurrentSky==Roam::ESky::Night?.020f:.0265f;
+    Haze->SetFogDensity(FMath::Lerp(Density,.34f,Mist*Mist));
     Haze->SetStartDistance(700.f*(1.f-Mist));
 }

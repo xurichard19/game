@@ -367,11 +367,194 @@ def shingle(m):
                            [.019,.006],COPPER,6,axis=(0,1,0))
 
 
+def washday(m):
+    """A throwing jug and the herbs drying over the inn's wash stand."""
+    rng=Random(511)
+    # MoonInn.yard sets the oak boards exactly .798 m above the sill.
+    # Pinch the pourer out of the rim and fold the clay back into the hollow.
+    slip="40_87_107_87"
+    with place(m,.422,.482,.797,.27):
+        rings=[]
+        for z,r in ((0,.079),(.006,.086),(.018,.086),(.025,.074),(.053,.098),
+                    (.117,.127),(.162,.128),(.211,.112),(.257,.073),(.283,.064),
+                    (.344,.069),(.352,.077),(.364,.077),(.366,.065),(.347,.058),
+                    (.283,.053),(.246,.062),(.214,.081),(.184,.093),(.141,.091)):
+            ring=[]
+            for a in circle(44):
+                pull=max(0.,-sin(a))**17*max(0.,(z-.283)/.083)**2
+                rr=r+.0019*sin(3*a+7*z)+.001*sin(9*a+z)
+                ring.append((rr*cos(a),rr*sin(a)-.048*pull,
+                             z+.017*pull+.004*sin(4*a+.7)*z))
+            rings.append(ring)
+        m.loft(rings,slip)
+        m.turn(0,0,.151,[(0,.102),(.008,.105)],WATER,24)
+        for z,r in ((.162,.13),(.175,.128),(.279,.067),(.31,.069)):
+            m.turn(0,0,z,[(0,r-.005),(.004,r+.002),(.008,r-.005)],"35_152_126_83",32)
+        m.tube([(0,y,z) for y,z in ((.051,.325),(.112,.343),(.158,.336),
+                (.197,.306),(.203,.262),(.197,.217),(.156,.161),(.108,.136))],
+               [.028,.022,.019,.017,.017,.016,.021,.026],slip,10)
+    # Oak-backed rush brush lying bristles-down beside the bowl.
+    with place(m,.645,.493,.797,-.21):
+        m.tablet(0,0,.032,.081,.176,.034,OAK[1],.012)
+        m.tube([(0,y,z) for y,z in ((-.066,.056),(-.039,.091),(.039,.09),(.062,.056))],
+               .013,TAR,7)
+        for i in range(4):
+            for j in range(9):
+                x,y=(i-1.5)*.018,(j-4)*.018
+                m.tube([(x,y,.036),(x*1.16,y*1.04,.003)],[.006,.011],rng.choice(WILLOW),5)
+    with place(m,.722,.134,.003,.047,.862):
+        bucket(m)
+        m.turn(0,0,.183,[(0,.166),(.013,.168)],WATER,27)
+    # Broken-leaf stems are tied to a peg rail with a loop of hemp.
+    m.tablet(.092,-.088,1.921,.118,1.046,.128,OAK[2],.012)
+    for y in (-.529,.358):
+        m.tube([(.13,y,1.986),(.17,y,1.986)],.024,IRON,8,axis=(0,0,1))
+    for i,y in enumerate((-.424,-.079,.247)):
+        m.tube([(.093,y,1.975),(.226,y,1.991),(.242,y,2.031)],
+               [.018,.02,.024],OAK[0],8,axis=(0,1,0))
+        m.tube([(.209,y+.019*cos(a),1.908+.103*sin(a)) for a in circle(19)],
+               .006,CORD,5,True)
+        length=(.532,.384,.482)[i]
+        for a in circle(13):
+            span=rng.uniform(.044,.123)
+            h=length*rng.uniform(.67,1.12)
+            def stem(t):
+                return .212+span*cos(a)*t,y+span*sin(a)*t,1.817-t*h
+            m.tube([stem(t) for t in (-.12,0.,.36,1.)],[.003,.005,.004,.002],WILLOW[2],5)
+            for t in (.28,.47,.68,.89):
+                x,v,z=stem(t)
+                k=a+t*6.
+                l=rng.uniform(.064,.13)
+                col=rng.choice(("30_89_99_60","30_59_74_42","30_114_117_72"))
+                m.loft([[(x+l*(u*cos(k)-d*sin(k)),v+l*(u*sin(k)+d*cos(k)),
+                         z-l*f+th) for d,th in ((-w,0),(0,.005),(w,0),(0,-.004))]
+                        for u,f,w in ((0,0,.01),(.39,.26,.139),(.7,.88,.01))],col)
+            x,v,z=stem(1.)
+            col=("30_121_91_105","30_140_112_66","30_158_136_99")[i]
+            m.turn(x,v,z-.059,[(0,.002),(.017,.011),(.045,.013),(.071,.006)],col,6)
+        for z in (1.794,1.806,1.818):
+            m.turn(.212,y,z,[(0,.023),(.006,.026),(.011,.022)],CORD,10)
+
+
+def riddles(m):
+    """Thin steamed-oak sieves, the last one propped against the stack."""
+    rng=Random(7634)
+    def sieve(r):
+        m.loft([[((r+d)*cos(a),(r+d)*sin(a),z) for d,z in
+                ((-.013,0.),(.001,0.),(.004,.012),(.01,.106),(.007,.112),
+                 (-.003,.112),(-.008,.103))] for a in circle(34)],rng.choice(OAK),True)
+        for h in (.016,.089):
+            m.loft([[((r+d)*cos(a),(r+d)*sin(a),h+z) for d,z in
+                    ((.001,0),(.013,.001),(.014,.014),(.001,.016))]
+                    for a in circle(27)],COPPER,True)
+        for j in range(-9,10):
+            u=j*r*.101
+            edge=(r*r-u*u)**.5
+            m.tube([(-edge,u,.022),(edge,u,.022)],.004,WILLOW[0],4,axis=(0,0,1))
+            m.tube([(u,-edge,.029),(u,edge,.029)],.004,WILLOW[2],4,axis=(0,0,1))
+    for i in range(3):
+        with place(m,.011*sin(i),-.238+i*.009,i*.108):
+            sieve(.253-i*.016)
+    first=len(m.p)
+    sieve(.209)
+    tilt=1.23
+    for j in range(first,len(m.p)):
+        x,y,z=m.p[j]
+        m.p[j]=(x,.05+cos(tilt)*y+sin(tilt)*z,.21*sin(tilt)-sin(tilt)*y+cos(tilt)*z)
+    for j in range(4):
+        with place(m,.112,.425,.001+j*.036,-.14+j*.22):
+            m.tablet(0,0,0,.327,.057,.036,OAK[j],.006)
+
+
+def drying_line(m,dyer):
+    """Pegged undyed linen or freshly fulled wool. The wall is local X=0."""
+    rng=Random(248 if dyer else 102)
+    def cord(y):
+        # Wet cloth pulls the line down between the two oak outriggers.
+        return 1.57+.214*y,y,-.113*(1.-(y/2.42)**2)
+
+    m.tube([cord(j*2.42/24) for j in range(-24,25)],.015,CORD,7)
+    for s in (-1,1):
+        x,y,z=cord(s*2.42)
+        m.tablet(.014,y,-.799,.189,.167,1.072,TAR,.024)
+        m.tablet(x*.49,y,-.119,x+.238,.112,.095,OAK[0],.017)
+        m.tube([(.085,y,-.731),(x*.78,y,-.106)],.063,OAK[3],7,axis=(0,1,0))
+        for h in (-.659,-.231,.081):
+            m.tablet(.041,y,h,.191,.182,.071,SCALE,.008)
+            m.tube([(.116,y,h+.035),(.161,y,h+.035)],.024,IRON,7,axis=(0,1,0))
+        m.turn(x,y,-.168,[(0,.039),(.216,.033),(.228,.048),(.261,.041)],SCALE,10)
+        for j in range(3):
+            m.tube([(x+.06*cos(a),y+.06*sin(a),-.044+.028*j) for a in circle(14)],
+                   .015,CORD,5,True,axis=(0,0,1))
+        m.tube([(x,y,.021),(x+.079,y,.026),(x+.153,y,-.059),
+                (x+.184,y,-.267),(x+.177,y,-.337-.085*s)],.012,CORD,5,axis=(0,1,0))
+
+    rust,indigo,linen,gold="50_124_57_41","50_49_65_77","50_174_157_124","50_160_113_61"
+    if dyer:
+        pieces=((-2.21,-1.52,.773,rust,gold),(-1.33,-.232,1.327,linen,indigo),
+                (.214,1.57,1.131,indigo,linen),(1.724,2.21,.882,gold,rust))
+    else:
+        pieces=((-2.12,-.616,1.23,"50_154_147_125",rust),(-.407,.341,.748,indigo,gold),
+                (.899,1.817,1.12,"50_137_126_99",linen))
+    for lo,hi,length,ground,selvedge in pieces:
+        phase=rng.uniform(0,tau)
+        panels=round((hi-lo)*24.)
+        rows=[]
+        for i in range(panels+1):
+            u=i/panels
+            x,y,z=cord(lo+(hi-lo)*u)
+            v=sin(pi*u)
+            cut=length*(.915+.069*v+.074*(u-.5)*cos(phase))+.023*sin(18*u+phase)
+            cut+=rng.uniform(-.008,.008)
+            # A short return folds behind the line. The front opens into
+            # deep flutes below each peg and a softer bowed centre.
+            section=[(-.067+.023*sin(21*u),-.233-.129*v),(-.051,-.091)]
+            section.extend((.035*cos(a*pi/6),.035*sin(a*pi/6)) for a in range(6,-1,-1))
+            for t in (.054,.14,.25,.36,.5,.65,.78,.866,.892,.92,.963,.989,1.):
+                wave=sin(33*u+phase+t*2.2)+.39*sin(61*u-3.04*t+phase)
+                bulge=.144*v*sin(3.2*t)+.08*t*sin(7.1*u+phase)+.033*t*t
+                section.append((.035+bulge+(.015+.06*t)*wave,-t*(cut+.029*wave)))
+            back=[]
+            for j,(a,b) in enumerate(section):
+                left,down=section[max(0,j-1)]
+                right,up=section[min(len(section)-1,j+1)]
+                d=.009/((right-left)**2+(up-down)**2)**.5
+                back.append((a+d*(up-down),b-d*(right-left)))
+            rows.append([(x+a,y-.124*a+.026*b*sin(6*u+phase),z+b)
+                         for a,b in section+back[::-1]])
+        first=len(m.faces)
+        m.loft(rows,ground)
+        if selvedge not in m.materials:
+            m.materials.append(selvedge)
+        size=len(rows[0])
+        for i in range(panels):
+            for j in range(size):
+                # The two coloured woven bands share the actual cloth vertices.
+                k=min(j,size-2-j)
+                if k in (16,19) or (i in (1,panels-2) and k>8):
+                    m.paint[first+i*size+j]=m.materials.index(selvedge)
+        for y in (lo+.055,hi-.073):
+            px,py,pz=cord(y)
+            for s in (-1,1):
+                m.tablet(px+.047*s,py,pz-.091,.024,.037,.176,OAK[1],.005)
+            m.tablet(px,py,pz+.051,.117,.041,.046,OAK[0],.008)
+        for row in rows:
+            if rng.random()<.16:
+                continue
+            x,y,z=row[size//2-1]
+            m.tube([(x,y,z+.005),(x+.007,y-.006,z-.023),
+                    (x+.011,y+.002,z-rng.uniform(.034,.074))],
+                   [.005,.004,.001],ground,4)
+
+
 def build():
     models={}
     for name,make in (("ValeCart",cart),("ValeWoodpile",woodpile),("ValeCooper",cooper),
                       ("ValeStall",stall),("ValeWell",well),("ValeTrough",trough),
-                      ("ValeShingle",shingle)):
+                      ("ValeShingle",shingle),
+                      ("ValeFaceWashday",washday),("ValeFaceRiddles",riddles),
+                      ("ValeFaceDyeLine",lambda m:drying_line(m,True)),
+                      ("ValeFaceHouseLine",lambda m:drying_line(m,False))):
         m=Carving()
         make(m)
         models[name]=[m.finish(name)]

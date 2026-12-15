@@ -247,11 +247,86 @@ def snag(m, rng):
         m.loft(shelf,"30_129_105_77" if i%3 else "30_103_82_52")
 
 
+def nurse_log(m, rng):
+    # A fallen pine lying along X. The softer centre has rotted away from
+    # the torn end. Individual strands of bark run through the whole bend.
+    along, across = ray(0), ray(tau/4)
+    bark = ("33_64_55_46","33_80_66_53","33_73_59_44","33_58_52_47")
+    wood = "33_125_98_67"
+    n = 36
+    grain = [rng.choice(bark) for _ in range(n)]
+    flute = [rng.uniform(.89,1.09) for _ in range(n)]
+    tear = [rng.uniform(-.14,.14)+.11*cos(j*.54) for j in range(n)]
+
+    def core(x):
+        return along*x+across*(.042*sin(2.3*x))+Z*(.114-.027*x+.034*cos(x*3.))
+
+    def radius(x):
+        return .178-.026*x
+
+    rings = []
+    for x,scale,fray in ((-.96,.24,0.),(-1.32,.57,.42),(-1.49,.77,1.),(-1.49,1.,1.),
+                         (-1.06,1.,0.),(-.64,1.,0.),(-.27,1.,0.),(.18,1.,0.),(.57,1.,0.),
+                         (.95,1.,0.),(1.36,1.,-.56),(1.36,.85,-.56),(1.32,.42,-.36)):
+        ring = []
+        for j in range(n):
+            a = j*tau/n+x*.073
+            r = scale*radius(x)*flute[j]*rng.uniform(.96,1.04)
+            ring.append(core(x)+along*(fray*tear[j])+r*(across*cos(a)+Z*sin(a)))
+        rings.append(ring)
+    start = len(m.paint)
+    m.loft(rings,wood)
+    for k in range(10):
+        for j in range(n):
+            if k==2:
+                continue
+            colour = grain[j] if k>=3 else "33_48_38_30"
+            if colour not in m.materials:
+                m.materials.append(colour)
+            m.paint[start+k*n+j] = m.materials.index(colour)
+    for j in (1,3,6,17,19,32):
+        p = rings[3][j]
+        m.tube([p+along*.16,p,p-along*rng.uniform(.12,.32)],
+               [.029,.021,.002],wood,5,axis=Z)
+    for x,a in ((-.91,.39),(-.68,2.5),(.17,2.98),(.61,.89),(.94,.12)):
+        out = across*cos(a)+Z*sin(a)
+        p = core(x)+out*radius(x)
+        end = p+out*rng.uniform(.14,.27)+along*.12
+        m.tube([p-out*.096,p,p.lerp(end,.51),end],[.081,.069,.041,.024],
+               rng.choice(bark),9,axis=along)
+        m.tube([end,end+(end-p)*.08],[.023,.011],wood,7,axis=along)
+    # Moss cushions catch rain along the upper ridge. Leave runs of exposed
+    # bark between colonies and a small shelf of fungi in the lee.
+    moss = ("30_66_78_39","30_77_84_47","30_86_96_50","30_60_69_42")
+    for x0,a0 in ((-.88,1.24),(-.23,1.81),(.05,1.98),(.79,1.14)):
+        for _ in range(21):
+            x = x0+rng.uniform(-.31,.31)
+            a = a0+rng.uniform(-.62,.62)
+            out = across*cos(a)+Z*sin(a)
+            side = out.cross(along)
+            p = core(x)+out*radius(x)
+            size = rng.uniform(.046,.093)
+            pad = []
+            for h,r in ((-.61,.57),(.07,1.),(.45,.69),(.58,.23)):
+                pad.append([p+size*(out*h+r*(along*1.44*cos(t)+side*.76*sin(t)))
+                            for t in (j*tau/8 for j in range(8))])
+            m.loft(pad,rng.choice(moss))
+    for i in range(8):
+        x = -.56+.057*i
+        p = core(x)-across*radius(x)+Z*(.041+.03*sin(2.*i))
+        r = rng.uniform(.064,.128)
+        m.loft([[p+r*(Z*z+w*(along*cos(t)+across*.81*sin(t)))
+                 for t in (j*tau/13 for j in range(13))]
+                for z,w in ((-.14,.61),(.0,1.),(.08,.95),(.21,.39))],
+               "30_144_121_86" if i%2 else "30_98_75_48")
+
+
 def build():
     result = {}
     for name, grow in (("ValeBent",bent), ("ValeBracken",bracken), ("ValeHeather",heather),
                        ("ValeDuff",duff), ("ValeRoots",roots), ("ValeSward",sward),
-                       ("ValeBogMyrtle",myrtle), ("ValeSnag",snag)):
+                       ("ValeBogMyrtle",myrtle), ("ValeSnag",snag),
+                       ("ValeNurseLog",nurse_log)):
         m = Carving()
         grow(m,Random(65943))
         result[name] = [m.finish(name)]

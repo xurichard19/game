@@ -302,8 +302,9 @@ void FVale::Houses()
             // Fill the recess beside the jamb with a waist-high wood shelter.
             // Scale around the shelter's centre to keep the pail on the verge.
             Kit.Add(TEXT("InnGarden"),P-R*2.395,Yaw.Yaw,V(1.24,1.57,1.61));
-            // This facade previously shared a party wall. Close the exposed back.
-            Trim.Block(Plot.Origin-Face*.08-Z*Cellar,Face*3.98,R*4.99,Cellar+7.1,Stone,13);
+            // Close the exposed back. The face sits 29 cm inside the stone,
+            // behind the recessed shop glass and shelf in MoonInn::lights.
+            Trim.Block(Plot.Origin-Face*.175-Z*Cellar,Face*3.885,R*4.99,Cellar+7.1,Stone,13);
             Lights.Add(P+Face*.84+R*.9+Z*2.49);
             for(double Y0:{-4.3,4.26})
                 Kit.Add(TEXT("WyndIvy"),P+Face*.068+R*Y0+Z*3.8,Yaw.Yaw,V(1.,1.13,1.3));
@@ -364,6 +365,13 @@ void FVale::Houses()
     const V Passage=Street(21.,0.,6.18);
     Kit.Add(TEXT("ValeGallery"),Passage,R.Rotation().Yaw,V(1.12,1.,1.));
     Blockers.Block(Passage,R*3.62,D*1.53,3.66,Stone);
+    // Hang the lamp from the first joist left of centre. Leave the
+    // middle of the arch open so the continuation of the stair is visible.
+    const V Hook=Passage-D*1.32-R*(.918*1.12)-Z*.093;
+    const V Pendant=Hook-Z*.79;
+    Trim.Rod(Hook,Pendant+Z*.68,.018,.019,Iron,34,6);
+    Kit.Add(TEXT("WyndLantern"),Pendant,0.,V(1.26));
+    GalleryLight=Pendant+Z*.28-D*.18;
     // A pitched cloth shelters the cooper's stacks and a rack of drying flax.
     const V Rack=Street(3.18,3.56,.15);
     Kit.Add(TEXT("ValeFaceCanopy"),Rack+Z*.137,(-R).Rotation().Yaw);

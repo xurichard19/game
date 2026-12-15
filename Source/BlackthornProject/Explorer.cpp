@@ -21,6 +21,8 @@
 #include "UnrealClient.h"
 #include "InputKeyEventArgs.h"
 
+using Roam::ESky;
+
 namespace
 {
     constexpr const TCHAR* ControlSection = TEXT("CastleGrounds.Controls");
@@ -83,34 +85,69 @@ void AWalker::Tick(float Dt)
     auto* Movement=GetCharacterMovement();
     const float Falling=Movement->IsFalling() ? FMath::Clamp(float(-GetVelocity().Z/340.),0.f,1.f) : 0.f;
     Movement->GravityScale=1.5f+.55f*Falling;
-    if(LandingAge<.38f)
+    float Dip=0.f;
+    const bool Landing=LandingAge<.38f;
+    if(Landing)
     {
         LandingAge=FMath::Min(.38f,LandingAge+Dt);
         const float T=LandingAge/.38f;
-        const float Dip=LandingDrop*FMath::Sin(UE_PI*T)*FMath::Square(1.f-T)*2.55f;
-        View->SetRelativeLocation(FVector(0,0,77.-Dip));
+        Dip=LandingDrop*FMath::Sin(UE_PI*T)*FMath::Square(1.f-T)*2.55f;
     }
     const auto* PC=Cast<ARoamController>(GetController());
     const int32 Rain=PC ? PC->Controls().Rain : 0;
+    if(Rain!=LastRain)
+    {
+        if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>()) Mode->SetRain(Rain);
+        LastRain=Rain;
+    }
     UpdateRiver(Dt,Rain);
     if (Rain || RainMesh) UpdateRain(Rain);
     const float RainNoise=(Rain==2?.092f:Rain?.038f:0.f)*(1.f-.68f*Shelter);
     RainVolume=FMath::FInterpTo(RainVolume,RainNoise,Dt,4.f);
-    if (!Wind) return;
-    // Filtered wind and short gravel/stone transients. No music or external sound packs.
-    // Keep rapid footfalls out of the dry mix when entering the river.
+    // Couple the camera and footfall to distance travelled, including
+    // when sound is disabled. Do not rotate the aim or move the capsule.
     const bool Wet=InWater();
+    const double Speed=!Wet && Movement->IsMovingOnGround() ? GetVelocity().Size2D() : 0.;
     if(Wet) { StepFraction=0.; Impact=0.f; }
-    // Lengthen the stride with pace, so faster movement doesn't sound like a flurry of taps.
-    if (!Wet && GetCharacterMovement()->IsMovingOnGround())
+    const double Next=StepFraction+Speed*Dt/(76.+.218*Speed);
+    if(int32(Next)!=int32(StepFraction))
     {
-        const double Speed = GetVelocity().Size2D();
-        StepFraction += Speed * Dt / (76. + .218 * Speed);
-        if (StepFraction >= 1.) { StepFraction = FMath::Frac(StepFraction); Impact = 1; }
+        Impact=1.f;
+        const bool Right=int32(Next)%2!=0;
+        const FVector Foot=(GetActorLocation()+GetActorRightVector()*(Right?11.:-11.)-
+            FVector::UpVector*GetCapsuleComponent()->GetScaledCapsuleHalfHeight())/Survey::WorldScale;
+        bStoneStep=Survey::Court(Foot.X,Foot.Y) || Survey::OnBridge(Foot.X,Foot.Y);
+        if(!bStoneStep && Survey::RoadDistance(Foot.X,Foot.Y)<.45)
+        {
+            // The cart roads and woodland paths are earth. Resolve a stone
+            // sound once on contact, not every time the audio queue runs low.
+            for(const auto& S:Survey::Streets())
+            {
+                if(!Survey::HasPaving(S)) continue;
+                if(FMath::PointDistToSegmentSquared(Foot,S.A,S.B)<FMath::Square(S.Half+.35))
+                {
+                    bStoneStep=true;
+                    break;
+                }
+            }
+        }
+        if(bStoneStep && FApp::CanEverRender())
+            if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>()) Mode->Footfall(Foot,Right);
     }
+    StepFraction=FMath::Fmod(Next,2.);
+    const float Target=FMath::Min(1.45f,float(Speed*.002));
+    if(Gait>0.f || Target>0.f || Landing)
+    {
+        Gait=FMath::FInterpTo(Gait,Target,Dt,13.f);
+        if(Gait<.001f) Gait=0.f;
+        const float Phase=UE_PI*StepFraction;
+        View->SetRelativeLocation(FVector(0,.63f*Gait*FMath::Sin(Phase),
+                                           77.f-Dip-.82f*Gait*FMath::Cos(2*Phase)));
+    }
+    if (!Wind) return;
+    // Filtered wind and short gravel/stone transients.
     if (Wind->GetAvailableAudioByteCount()>1920) return;
-    const auto P = GetActorLocation()*.01;
-    const bool bStone = Impact>.0001f && (Survey::Court(P.X,P.Y) || Survey::OnBridge(P.X,P.Y) || Survey::RoadDistance(P.X,P.Y)<0.);
+    const bool bStone = bStoneStep;
     // Linear interpolation is sufficient for the two sub-hertz wind envelopes.
     int16 Samples[960];
     auto GustAt=[](double T){return .68f+.16f*FMath::Sin(T*.86)+.13f*FMath::Sin(T*1.59);};
@@ -166,18 +203,30 @@ void ARoamController::LoadControls()
             Preferences.Sensitivity.Set(Value);
         if (GConfig->GetInt(ControlSection, TEXT("WalkSpeedCm"), Value, ControlsIni))
             Preferences.Speed.Set(Value);
-        GConfig->GetBool(ControlSection, TEXT("Night"), Preferences.bNight, ControlsIni);
+        if(GConfig->GetInt(ControlSection,TEXT("Sky"),Value,ControlsIni))
+            Preferences.Sky=ESky(FMath::Clamp(Value,0,2));
+        else
+        {
+            bool Night=false; // Profiles written before the overcast preset.
+            GConfig->GetBool(ControlSection,TEXT("Night"),Night,ControlsIni);
+            if(Night) Preferences.Sky=ESky::Night;
+        }
         if (GConfig->GetInt(ControlSection, TEXT("Rain"), Value, ControlsIni))
             Preferences.Rain=FMath::Clamp(Value,0,2);
     }
-    SetLighting(Preferences.bNight);
+    SetLighting(Preferences.Sky);
 }
 
-void ARoamController::SetLighting(bool bNight)
+void ARoamController::SetLighting(ESky Sky)
 {
-    Preferences.bNight = bNight;
-    if (auto* Mode = GetWorld()->GetAuthGameMode<AGroundsMode>(); Mode && Mode->IsNight()!=bNight)
-        Mode->SetNight(bNight);
+    Preferences.Sky=Sky;
+    if (auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>(); Mode && Mode->GetSky()!=Sky)
+        Mode->SetSky(Sky);
+}
+
+void ARoamController::CycleSky()
+{
+    SetLighting(ESky((int32(Preferences.Sky)+1)%3));
 }
 
 void ARoamController::SaveControls() const
@@ -185,7 +234,7 @@ void ARoamController::SaveControls() const
     if (!GConfig || ControlsIni.IsEmpty()) return;
     GConfig->SetInt(ControlSection, TEXT("SensitivityPercent"), Preferences.Sensitivity.Value, ControlsIni);
     GConfig->SetInt(ControlSection, TEXT("WalkSpeedCm"), Preferences.Speed.Value, ControlsIni);
-    GConfig->SetBool(ControlSection, TEXT("Night"), Preferences.bNight, ControlsIni);
+    GConfig->SetInt(ControlSection, TEXT("Sky"), int32(Preferences.Sky), ControlsIni);
     GConfig->SetInt(ControlSection, TEXT("Rain"), Preferences.Rain, ControlsIni);
     GConfig->Flush(false, ControlsIni);
 }
@@ -247,7 +296,7 @@ void ARoamController::TickSettings(float Dt)
                     bDragging = FMath::Abs(Y - Panel.TrackY(Hit)) <= 18.f;
                 else if (Focused == EItem::Lighting)
                 {
-                    SetLighting(X >= Panel.SwitchLeft + Panel.Segment);
+                    SetLighting(ESky(FMath::Clamp(int32((X-Panel.SwitchLeft)/Panel.Segment),0,2)));
                     return;
                 }
                 else if (Focused == EItem::Weather)
@@ -287,8 +336,8 @@ void ARoamController::TickSettings(float Dt)
     }
     else if (Focused == EItem::Lighting)
     {
-        if (bActivate) SetLighting(!Preferences.bNight);
-        else if (Delta && Preferences.bNight != (Delta > 0)) SetLighting(Delta > 0);
+        if (bActivate) CycleSky();
+        else if (Delta) SetLighting(ESky(FMath::Clamp(int32(Preferences.Sky)+Delta,0,2)));
         return;
     }
     else if (Focused == EItem::Weather)
@@ -306,7 +355,7 @@ void ARoamController::TickSettings(float Dt)
     if (Focused == EItem::Reset)
     {
         Preferences = Roam::FControls{};
-        SetLighting(Preferences.bNight);
+        SetLighting(Preferences.Sky);
     }
     else if (Focused == EItem::Quit)
     {
@@ -409,7 +458,7 @@ void ARoamController::PlayerTick(float Dt)
     }
     if (WasInputKeyJustPressed(EKeys::N))
     {
-        SetLighting(!Preferences.bNight);
+        CycleSky();
         if (!IsSettingsOpen()) SaveControls();
     }
     if (IsSettingsOpen())
@@ -476,11 +525,12 @@ void ARoamController::Press(const FKey& Key,bool bDown)
 void ARoamController::Inspect()
 {
     const int32 Frame=++InspectionFrame;
-    const auto LightingIs=[this](bool Night)
+    const auto SkyIs=[this](ESky Sky)
     {
         auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
-        return Mode && Mode->IsNight()==Night && Preferences.bNight==Night;
+        return Mode && Mode->GetSky()==Sky && Preferences.Sky==Sky;
     };
+    const auto LightingIs=[&](bool Night){ return SkyIs(Night?ESky::Night:ESky::Sunrise); };
     static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("ValeAudit"));
     if(Audit)
     {
@@ -490,7 +540,8 @@ void ARoamController::Inspect()
         if(Frame==1)
         {
             bMinimap=false;
-            SetLighting(FParse::Param(FCommandLine::Get(),TEXT("AuditNight")));
+            if(FParse::Param(FCommandLine::Get(),TEXT("AuditOvercast"))) SetLighting(ESky::Overcast);
+            else SetLighting(FParse::Param(FCommandLine::Get(),TEXT("AuditNight")));
             FFileHelper::LoadFileToStringArray(Stops,*(FPaths::ProjectDir()/TEXT("Tools/ReviewRoute.txt")));
         }
         static int32 Next=0, Start=15;
@@ -618,56 +669,60 @@ void ARoamController::Inspect()
     struct FShot
     {
         ELandmark Where;
-        bool Night;
+        ESky Sky;
         const TCHAR* Name;
         FVector2D Station=FVector2D::ZeroVector;
         FRotator Look=FRotator::ZeroRotator;
     };
     static const FShot Views[]={
-        {ELandmark::Grounds,false,TEXT("Market")},
-        {ELandmark::Wynd,false,TEXT("Wynd")},
-        {ELandmark::Crown,false,TEXT("Stair")},
-        {ELandmark::Overlook,false,TEXT("Ledge")},
-        {ELandmark::Grounds,true,TEXT("Moon")},
-        {ELandmark::Arch,false,TEXT("Arch")},
-        {ELandmark::Wynd,true,TEXT("Tenement")},
-        {ELandmark::Crown,true,TEXT("Crown")},
-        {ELandmark::Town,false,TEXT("Close")},
-        {ELandmark::Forest,false,TEXT("Forest")},
-        {ELandmark::Wynd,false,TEXT("Door"),{-56.,-189.6},{1.,-80.,0.}},
-        {ELandmark::Arch,true,TEXT("ArchNight")},
-        {ELandmark::Overlook,false,TEXT("Spire"),{221.,77.09},{8.,156.,0.}},
-        {ELandmark::Arch,false,TEXT("Saint"),{123.,114.},{24.,90.,0.}},
-        {ELandmark::Arch,true,TEXT("Kirkyard"),{130.5,243.},{0.,44.,0.}},
-        {ELandmark::Crown,false,TEXT("Gate"),{207.,-166.},{28.,-2.,0.}},
-        {ELandmark::Grounds,false,TEXT("Glen"),{-334.,-185.},{11.,30.,0.}},
-        {ELandmark::Grounds,true,TEXT("Quay"),{-156.,34.73},{5.,-10.,0.}},
-        {ELandmark::Wynd,false,TEXT("WyndTop"),{-26.,-188.3},{-11.,185.,0.}},
-        {ELandmark::Arch,false,TEXT("Crossing"),{118.,10.},{-6.,183.,0.}},
-        {ELandmark::Arch,false,TEXT("ArchRoad"),{131.,69.},{23.,83.,0.}},
-        {ELandmark::Overlook,true,TEXT("Gorge")},
-        {ELandmark::Forest,true,TEXT("Pines")},
-        {ELandmark::Crown,true,TEXT("Descent"),{289.,-114.55},{-22.,166.,0.}},
-        {ELandmark::Wynd,false,TEXT("Gallery"),{-66.,-191.6},{17.,5.,0.}},
-        {ELandmark::Crown,true,TEXT("WestRidge"),{206.,-250.},{-4.,-147.,0.}},
-        {ELandmark::Crown,false,TEXT("WestHills"),{206.,-250.},{-4.,-147.,0.}},
-        {ELandmark::Crown,true,TEXT("NorthPass"),{223.,-323.},{-3.,-116.,0.}},
-        {ELandmark::Town,false,TEXT("CartRoad"),{-269.,-173.},{4.,-29.,0.}},
-        {ELandmark::Ford,false,TEXT("Shore")},
-        {ELandmark::Forest,false,TEXT("WestWood"),{249.,-370.},{-5.,134.,0.}},
-        {ELandmark::Town,false,TEXT("SouthCroft"),{-291.,-261.},{-6.,113.,0.}},
-        {ELandmark::Town,false,TEXT("EastFields"),{-353.,251.},{-5.,-110.,0.}},
-        {ELandmark::Town,false,TEXT("WestMarket"),{-178.,-24.},{0.,-149.,0.}},
-        {ELandmark::Town,false,TEXT("Well"),{-82.,154.},{3.,85.,0.}},
-        {ELandmark::Town,false,TEXT("Stores"),{217.,-146.},{2.,66.,0.}},
-        {ELandmark::Town,false,TEXT("Cloister"),{156.,158.},{6.,98.,0.}},
-        {ELandmark::Forest,false,TEXT("WestTrack"),{-164.,-165.},{-5.,-28.,0.}},
-        {ELandmark::Arch,false,TEXT("KeepBank"),{182.,-192.},{24.,23.,0.}}
+        {ELandmark::Grounds,ESky::Sunrise,TEXT("Market")},
+        {ELandmark::Wynd,ESky::Sunrise,TEXT("Wynd")},
+        {ELandmark::Crown,ESky::Sunrise,TEXT("Stair")},
+        {ELandmark::Overlook,ESky::Sunrise,TEXT("Ledge")},
+        {ELandmark::Grounds,ESky::Night,TEXT("Moon")},
+        {ELandmark::Arch,ESky::Sunrise,TEXT("Arch")},
+        {ELandmark::Wynd,ESky::Night,TEXT("Tenement")},
+        {ELandmark::Crown,ESky::Night,TEXT("Crown")},
+        {ELandmark::Wynd,ESky::Overcast,TEXT("WyndHaar")},
+        {ELandmark::Grounds,ESky::Overcast,TEXT("MarketHaar")},
+        {ELandmark::Crown,ESky::Overcast,TEXT("CrownHaar")},
+        {ELandmark::Overlook,ESky::Overcast,TEXT("LedgeHaar")},
+        {ELandmark::Town,ESky::Sunrise,TEXT("Close")},
+        {ELandmark::Forest,ESky::Sunrise,TEXT("Forest")},
+        {ELandmark::Wynd,ESky::Sunrise,TEXT("Door"),{-56.,-189.6},{1.,-80.,0.}},
+        {ELandmark::Arch,ESky::Night,TEXT("ArchNight")},
+        {ELandmark::Overlook,ESky::Sunrise,TEXT("Spire"),{221.,77.09},{8.,156.,0.}},
+        {ELandmark::Arch,ESky::Sunrise,TEXT("Saint"),{123.,114.},{24.,90.,0.}},
+        {ELandmark::Arch,ESky::Night,TEXT("Kirkyard"),{130.5,243.},{0.,44.,0.}},
+        {ELandmark::Crown,ESky::Sunrise,TEXT("Gate"),{207.,-166.},{28.,-2.,0.}},
+        {ELandmark::Grounds,ESky::Sunrise,TEXT("Glen"),{-334.,-185.},{11.,30.,0.}},
+        {ELandmark::Grounds,ESky::Night,TEXT("Quay"),{-156.,34.73},{5.,-10.,0.}},
+        {ELandmark::Wynd,ESky::Sunrise,TEXT("WyndTop"),{-26.,-188.3},{-11.,185.,0.}},
+        {ELandmark::Arch,ESky::Sunrise,TEXT("Crossing"),{118.,10.},{-6.,183.,0.}},
+        {ELandmark::Arch,ESky::Sunrise,TEXT("ArchRoad"),{131.,69.},{23.,83.,0.}},
+        {ELandmark::Overlook,ESky::Night,TEXT("Gorge")},
+        {ELandmark::Forest,ESky::Night,TEXT("Pines")},
+        {ELandmark::Crown,ESky::Night,TEXT("Descent"),{289.,-114.55},{-22.,166.,0.}},
+        {ELandmark::Wynd,ESky::Sunrise,TEXT("Gallery"),{-66.,-191.6},{17.,5.,0.}},
+        {ELandmark::Crown,ESky::Night,TEXT("WestRidge"),{206.,-250.},{-4.,-147.,0.}},
+        {ELandmark::Crown,ESky::Sunrise,TEXT("WestHills"),{206.,-250.},{-4.,-147.,0.}},
+        {ELandmark::Crown,ESky::Night,TEXT("NorthPass"),{223.,-323.},{-3.,-116.,0.}},
+        {ELandmark::Town,ESky::Sunrise,TEXT("CartRoad"),{-269.,-173.},{4.,-29.,0.}},
+        {ELandmark::Ford,ESky::Sunrise,TEXT("Shore")},
+        {ELandmark::Forest,ESky::Sunrise,TEXT("WestWood"),{249.,-370.},{-5.,134.,0.}},
+        {ELandmark::Town,ESky::Sunrise,TEXT("SouthCroft"),{-291.,-261.},{-6.,113.,0.}},
+        {ELandmark::Town,ESky::Sunrise,TEXT("EastFields"),{-353.,251.},{-5.,-110.,0.}},
+        {ELandmark::Town,ESky::Sunrise,TEXT("WestMarket"),{-178.,-24.},{0.,-149.,0.}},
+        {ELandmark::Town,ESky::Sunrise,TEXT("Well"),{-82.,154.},{3.,85.,0.}},
+        {ELandmark::Town,ESky::Sunrise,TEXT("Stores"),{217.,-146.},{2.,66.,0.}},
+        {ELandmark::Town,ESky::Sunrise,TEXT("Cloister"),{156.,158.},{6.,98.,0.}},
+        {ELandmark::Forest,ESky::Sunrise,TEXT("WestTrack"),{-164.,-165.},{-5.,-28.,0.}},
+        {ELandmark::Arch,ESky::Sunrise,TEXT("KeepBank"),{182.,-192.},{24.,23.,0.}}
     };
     if(Frame==2){ bMinimap=false; SetLighting(false); }
     const int32 Delay=Study?29:42;
     static const bool Concepts=FParse::Param(FCommandLine::Get(),TEXT("ValeConcepts"));
-    const int32 Base=61+(Concepts?8:UE_ARRAY_COUNT(Views))*Delay;
+    const int32 Base=61+(Concepts?12:UE_ARRAY_COUNT(Views))*Delay;
     if(Frame==54)
     {
         bVisitsCheck=GetPawn()->GetActorLocation().Equals(Survey::MarketSpawn(),34.) &&
@@ -680,7 +735,7 @@ void ARoamController::Inspect()
         const auto& S=Views[I];
         if((Frame-61)%Delay==0)
         {
-            if(Preferences.bNight!=S.Night) SetLighting(S.Night);
+            if(Preferences.Sky!=S.Sky) SetLighting(S.Sky);
             const bool Pin=S.Station.IsZero();
             const bool Moved=Pin ? JumpToLandmark(S.Where) : Travel(Survey::ToUV(S.Station.X,S.Station.Y));
             if(!Pin && Moved) SetControlRotation(S.Look);
@@ -691,7 +746,7 @@ void ARoamController::Inspect()
         {
             const bool InPlace=S.Station.IsZero() ||
                 (FVector2D(GetPawn()->GetActorLocation())/Survey::WorldScale-S.Station).Size()<.65;
-            const bool OK=InPlace && GetCharacter()->GetCharacterMovement()->IsMovingOnGround() && LightingIs(S.Night);
+            const bool OK=InPlace && GetCharacter()->GetCharacterMovement()->IsMovingOnGround() && SkyIs(S.Sky);
             bVisitsCheck&=OK;
             UE_LOG(LogTemp,Display,TEXT("VALE_VIEW %s %s %s"),S.Name,OK?TEXT("PASS"):TEXT("FAIL"),*GetPawn()->GetActorLocation().ToString());
             FScreenshotRequest::RequestScreenshot(FString(S.Name)+TEXT(".png"),false,false);
@@ -851,10 +906,10 @@ void ARoamController::Inspect()
         if (bSmoke && Test==118) Press(EKeys::Left,false);
         if (Test==119) { bLightingCheck &= LightingIs(false); Press(EKeys::Right,true); }
         if (Test==121) { bLightingCheck &= LightingIs(true); Press(EKeys::Right,false); Press(EKeys::Enter,true); }
-        if (Test==123) { bLightingCheck &= LightingIs(false); Press(EKeys::Enter,false); Press(EKeys::SpaceBar,true); }
+        if (Test==123) { bLightingCheck &= SkyIs(ESky::Overcast); Press(EKeys::Enter,false); Press(EKeys::SpaceBar,true); }
         if (Test==125)
         {
-            bLightingCheck &= LightingIs(true) && IsSettingsOpen() && GetCharacter()->GetCharacterMovement()->IsMovingOnGround();
+            bLightingCheck &= LightingIs(false) && IsSettingsOpen() && GetCharacter()->GetCharacterMovement()->IsMovingOnGround();
             Press(EKeys::SpaceBar,false);
             Press(EKeys::Left,true);
         }

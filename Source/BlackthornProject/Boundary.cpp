@@ -86,7 +86,7 @@ void ARoamController::FindReturnPath()
         *(GetPawn()->GetActorLocation()/Survey::WorldScale).ToString(),int(Found));
 }
 
-void ASurveyHUD::DrawMist(float Weight,bool Night)
+void ASurveyHUD::DrawMist(float Weight,Roam::ESky Sky)
 {
     if(Weight<=0.f) return;
     if(!Cloud)
@@ -120,10 +120,13 @@ void ASurveyHUD::DrawMist(float Weight,bool Night)
     }
     const float W=Canvas->SizeX,H=Canvas->SizeY, T=GetWorld()->TimeSeconds;
     const float U=.54f*W/H;
-    FLinearColor Air=Night ? FLinearColor(.016f,.031f,.062f) : FLinearColor(.526f,.374f,.239f);
+    const bool Night=Sky==Roam::ESky::Night, Grey=Sky==Roam::ESky::Overcast;
+    FLinearColor Air=Grey ? FLinearColor(.274f,.321f,.352f) :
+        Night ? FLinearColor(.016f,.031f,.062f) : FLinearColor(.526f,.374f,.239f);
     Air.A=Weight*Weight;
     DrawRect(Air,0,0,W,H);
-    FLinearColor Wisps=Night ? FLinearColor(.047f,.077f,.139f) : FLinearColor(.704f,.552f,.391f);
+    FLinearColor Wisps=Grey ? FLinearColor(.415f,.472f,.501f) :
+        Night ? FLinearColor(.047f,.077f,.139f) : FLinearColor(.704f,.552f,.391f);
     Wisps.A=.58f*Weight;
     DrawTexture(Cloud,0,0,W,H,T*.023f,T*.006f,U,.54f,Wisps);
     Wisps.A=.38f*Weight;

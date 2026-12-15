@@ -17,6 +17,21 @@ void FVale::StreetLife()
         Well{TEXT("ValeWell"),2.1,2.15,3.4}, Basin{TEXT("ValeTrough"),.68,1.5,.68};
     FRandomStream Rng(61373);
     TArray<Survey::FTownPlot> Occupied;
+    // Use the actual front walls of the three fixed High Wynd plots.
+    // The jug sits on the inn washstand, the sieves on the cooper's wood
+    // shelter and the dyer's timber sockets on the projecting floor above.
+    const V Wynd(-61.,-191.,40.),Uphill=V(13.,1.,0.).GetSafeNormal(),East=Z^Uphill;
+    for(const auto& Plot:Plots)
+    {
+        const V Sill=Plot.Origin+Plot.Face*Plot.HalfDepth;
+        const double Yaw=Plot.Face.Rotation().Yaw;
+        if(V::DistSquared2D(Sill,Wynd+Uphill*5.9-East*3.55)<.01)
+            Kit.Add(TEXT("ValeFaceWashday"),Sill,Yaw);
+        else if(V::DistSquared2D(Sill,Wynd+Uphill*5.95+East*3.56)<.01)
+            Kit.Add(TEXT("ValeFaceRiddles"),Sill-Uphill*.81-East*.451+Z*(.942*.92),Yaw);
+        else if(V::DistSquared2D(Sill,Wynd+Uphill*16.05+East*3.46)<.01)
+            Kit.Add(TEXT("ValeFaceDyeLine"),Sill-East*.36+Z*4.85,Yaw);
+    }
     auto Clear=[&](V P,V Face,double Depth,double Width)
     {
         const V Right=Z^Face;
@@ -47,7 +62,11 @@ void FVale::StreetLife()
     {
         const V Right=Z^Face;
         const double D=G.Depth*.5*Size,W=G.Width*.5*Size;
-        Kit.Slope(G.Model,P,FRotationMatrix::MakeFromZX(Up,Face).Rotator(),V(Size));
+        const FRotator Facing=FRotationMatrix::MakeFromZX(Up,Face).Rotator();
+        Kit.Slope(G.Model,P,Facing,V(Size));
+        if(G.Model==Booth.Model && Occupied.Num()%3!=2)
+            Kit.Slope(TEXT("ValeFaceRiddles"),P+Facing.RotateVector(V(.726,-.292,.923)*Size),
+                      Facing,V(.81*Size));
         Occupied.Add({P,Face,W,D});
         // The shafts have open space under them. Keep the wide blocker over
         // the bed, with a lower narrow one between the two handles.
@@ -289,6 +308,8 @@ void FVale::StreetLife()
     // Leave a line of weathering below the returns of exposed gables.
     // Plant in drifts and interrupt them where the lane is trodden bare.
     FRandomStream Verge(3021);
+    FRandomStream Laundry(74426);
+    TArray<V> Lines;
     int Returns=0;
     for(const auto& Plot:Plots)
     {
@@ -299,6 +320,26 @@ void FVale::StreetLife()
             const V Seed=C+F*Verge.FRandRange(-2.85f,2.9f);
             if(!Clear(Seed+A*.51,A,.32,.58) || Survey::RiverDistance(Seed.X,Seed.Y)<3.)continue;
             ++Returns;
+            // Shallow brackets fit exposed gable walls. Check both ends
+            // against the slope and leave adjacent roofs and lines clear.
+            if(Plot.HalfDepth==4.5 && C.Z<58. && V::DistSquared2D(C,Wynd)>900. &&
+               Laundry.FRand()<.28 && Clear(C+A*1.19,A,1.,2.55) &&
+               !Lines.ContainsByPredicate([&](const V& Other){ return V::DistSquared2D(C,Other)<841.; }))
+            {
+                const V Rail=C+Z*4.46;
+                bool HighEnough=true;
+                for(double T:{-2.4,0.,2.4})
+                {
+                    const V Q=Rail+A*1.61+F*T;
+                    if(Q.Z-Understory::FloorAt(Q.X,Q.Y)<4.04) HighEnough=false;
+                }
+                if(HighEnough)
+                {
+                    Kit.Add(Laundry.FRand()<.74?TEXT("ValeFaceHouseLine"):TEXT("ValeFaceDyeLine"),
+                            Rail,A.Rotation().Yaw,V(.88,Laundry.FRandRange(.72f,.99f),.91));
+                    Lines.Add(C);
+                }
+            }
             if(Verge.FRand()<.53)
             {
                 const double Base=Understory::FloorAt(Seed.X,Seed.Y);

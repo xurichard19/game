@@ -1,5 +1,5 @@
 """Leaded oriel, shuttered casements and pegged joinery on High Wynd."""
-from math import ceil
+from math import ceil, cos, sin
 from random import Random
 from mathutils import Vector as V
 from Keep import pointed
@@ -183,6 +183,85 @@ def brackets(m):
         m.tube([(x,y,3.76) for x in (1.28,1.301,1.306)],[.037,.034,.027],PEG,8,axis=(0,1,0))
 
 
+def counting_room(m):
+    """The narrow counting room added above the wash bench. Its end light
+    faces the door, and the wall plate bears on three curved oak knees."""
+    rng=Random(13179)
+    first=len(m.p)
+    tar="33_54_43_36"
+    patch=("33_69_55_47","33_83_71_61","33_99_81_66",HEART)
+    # A recessed, closed shell behind both leaded lights. The three-sided
+    # boarded apron overhangs the floor and protects its end grain.
+    m.tablet(.456,-2.24,3.863,1.08,2.612,3.075,tar,.028)
+    for j in range(13):
+        y=-3.558+j*.219
+        m.tablet(.577,y,3.803,1.25,.214,.084,rng.choice(patch),.011)
+    for z,w,span,h,mat in ((3.863,1.247,2.999,.239,tar),(4.063,1.294,3.069,.079,OAK),
+                          (4.461,1.259,2.994,.122,HEART),(6.603,1.281,3.039,.182,tar),
+                          (6.776,1.33,3.104,.103,OAK)):
+        m.tablet(.568,-2.24,z,w,span,h,mat,.017)
+    for y in (-3.603,-2.14,-.911):
+        m.tablet(.571,y,3.575,1.398,.208,.269,HEART,.024)
+        m.tablet(.148,y,2.947,.222,.223,.747,tar,.019)
+        m.tablet(.154,y,2.868,.337,.313,.174,SHADE,.027)
+        rings=[]
+        for i in range(10):
+            t=i/9
+            h=3.014+.687*(1-(1-t)**2.24)
+            shoulder=.094+.061*(2*t-1)**4
+            rings.append([(.113+t*.997,y+u,h+v) for u,v in
+                ((-.113,-shoulder+.033),(-.081,-shoulder),(.081,-shoulder),(.113,-shoulder+.033),
+                 (.113,shoulder-.026),(.09,shoulder),(-.09,shoulder),(-.113,shoulder-.026))])
+        m.loft(rings,OAK)
+        for x,z in ((.226,3.193),(.925,3.654)):
+            m.tube([(x,y+v,z) for v in (-.128,.126)],.033,PEG,9)
+        m.tablet(1.152,y,3.548,.113,.248,.33,IRON,.013)
+        m.tube([(1.142,y,3.691),(1.294,y,3.691)],.058,WORN,8,axis=(0,1,0))
+    # The front is carried by a pair of pegged corner posts. Short boards
+    # follow both exposed returns, overlapping the split ends of the apron.
+    for s in (-1,1):
+        y=-2.24+s*1.385
+        m.tablet(1.111,y,4.073,.225,.182,2.593,tar,.016)
+        m.tablet(.172,y,4.052,.183,.167,2.626,HEART)
+        for j in range(6):
+            x=.27+j*.134
+            m.tablet(x,y,4.077,.129,.098,.426,rng.choice(patch),.011)
+            if s<0:
+                m.tablet(x,y,4.497,.13,.096,2.163,rng.choice(patch),.009)
+        for z in (4.182,4.509,6.489):
+            m.tablet(1.108,y,z,.257,.219,.081,IRON,.006)
+            m.tube([(1.111,y,z+.04),(1.111,y+s*.136,z+.04)],.022,WORN,8)
+    for i in range(16):
+        y=-3.47+.164*i
+        m.tablet(1.094,y,4.099,.108,.159,.391,rng.choice(patch),.009)
+        if i in (0,1,14,15):
+            m.tablet(1.089,y,4.506,.114,.158,2.117,rng.choice(patch),.012)
+    # Narrow side glazing, set back from the mullions by a palm's breadth.
+    framed(m,(1.083,-.806),(.151,-.806),4.63,6.534,2)
+    m.tablet(.609,-.871,4.571,.932,.035,2.003,"42_51_48_41",.004)
+    framed(m,(1.112,-3.307),(1.112,-1.173),4.626,6.528,3)
+    m.tablet(1.032,-2.24,4.567,.042,2.163,2.007,"42_37_42_47",.004)
+    # A repair over one broken light, with an unpaired board and bent strap.
+    for i in range(5):
+        y=-3.255+i*.131
+        m.tablet(1.213,y,4.631,.081,.127,1.177+rng.uniform(-.041,.023),rng.choice(patch),.006)
+    for z in (4.789,5.62):
+        m.tablet(1.261,-2.973,z,.034,.771,.069,IRON,.007)
+        for y in (-3.246,-2.691):
+            m.tube([(1.218,y,z+.034),(1.292,y,z+.034)],.017,WORN,7,axis=(0,1,0))
+
+    # Folded lead over a shallow pitch, with a rolled drip and standing seams.
+    section=[(.023,7.179),(1.29,6.916),(1.333,6.904),(1.335,6.821),
+             (1.303,6.798),(1.278,6.869),(.023,7.113)]
+    m.loft([[(x,y,z) for x,z in section] for y in (-3.808,-.672)],LEAD)
+    for j in range(6):
+        y=-3.762+j*.608
+        m.tube([(.083,y,7.165),(1.293,y,6.922),(1.326,y,6.88)],.023,IRON,7,axis=(0,1,0))
+    # Settle the entire projected corner as one piece, including lead and glass.
+    m.p[first:]=[(x+.016*sin(2.01*z+y)*x,y+.022*x*sin(2.13*z),
+                  z-.065*x-.049*x*cos(y+2.24)) for x,y,z in m.p[first:]]
+
+
 def bay(m):
     outline=[(0,-.29),(1.08,.47),(1.08,2.73),(0,3.49)]
     for y in (-4.74,-.372,3.69,4.82):
@@ -193,8 +272,8 @@ def bay(m):
     for z in (3.76,6.68):
         m.tablet(.058,0,z,.283,10.,.237,HEART)
         m.tablet(.192,0,z+.026,.047,10.,.043,OAK,.008)
-    for low,high in ((.92,2.56),(4.69,6.59)):
-        lancets(m,low,high)
+    lancets(m,.92,2.56)
+    counting_room(m)
     brackets(m)
     # Each course follows all three facets, keeping the mitres closed.
     def course(mat,profile):

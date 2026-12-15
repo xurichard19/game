@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "Survey.h"
+#include "Controls.h"
 #include "GroundsMode.generated.h"
 
 class UMaterialInstanceDynamic;
@@ -14,20 +15,24 @@ class AGroundsMode : public AGameModeBase
 public:
     AGroundsMode();
     virtual void StartPlay() override;
-    void SetNight(bool bNight);
+    void SetSky(Roam::ESky Sky);
+    void SetRain(int32 Rain);
+    void Footfall(FVector Foot,bool Right);
     void SetBoundaryMist(float Amount);
-    bool IsNight() const { return bMoonlit; }
+    Roam::ESky GetSky() const { return CurrentSky; }
     UMaterialInstanceDynamic* RainMaterial() const { return GlassMaterial; }
     const TArray<Survey::FTownPlot>& TownPlots() const { return Plots; }
 private:
     TArray<Survey::FTownPlot> Plots;
     void BuildWorld();
-    bool bMoonlit = false;
+    Roam::ESky CurrentSky = Roam::ESky::Sunrise;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> StoneMaterial;
     float Mist = 0.f;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> SkyMaterial;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> GlassMaterial;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> MistMaterial;
     UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> Lanterns;
+    UPROPERTY() TObjectPtr<class UPointLightComponent> GalleryLamp;
     UPROPERTY() TArray<TObjectPtr<class URectLightComponent>> SkylightGaps;
     UPROPERTY() TArray<TObjectPtr<class URectLightComponent>> CourtyardLight;
     UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> Sunbreaks;

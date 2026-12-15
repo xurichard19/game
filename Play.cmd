@@ -37,7 +37,7 @@ if /I "%CHECK%"=="concepts" set "TEST=%TEST% -ValeStudy"
 for %%M in (walk reverse) do if /I "%CHECK%"=="%%M" set "TEST=-nullrhi -DunSmoke -Vale%CHECK%"
 "%UE59_ROOT%\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "%CD%\BlackthornProject.uproject" %OPTIONS% "-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=%CD%\DerivedDataCache" -NoZenAutoLaunch -NoSound -NoLogTimes -NoAssetRegistryCache -NoAnalytics -NoCrashDialog -NoShaderWorkerDebug -NoVSync %TEST% -UseFixedTimeStep -FPS=60 -unattended -ForceRes "-UserDir=%CD%\Saved\Dev\Vale%CHECK%" "-abslog=%LOG%"
 if errorlevel 1 goto :testfail
-findstr /I /C:"Failed to compile Material /Game/" /C:"Ensure condition failed" /C:"Fatal error" /C:"BLACKTHORN_MISSING" /C:"VALE_LANDING" /C:"VALE_LEG FAIL" "%LOG%" >nul && goto :testfail
+findstr /I /C:"Failed to compile Material /Game/" /C:"missing usage flag Nanite" /C:"Ensure condition failed" /C:"Fatal error" /C:"BLACKTHORN_MISSING" /C:"VALE_LANDING" /C:"VALE_LEG FAIL" "%LOG%" >nul && goto :testfail
 findstr /C:"BLACKTHORN_KIT " "%LOG%" >nul || goto :testfail
 for %%M in (walk reverse) do if /I "%CHECK%"=="%%M" (
     findstr /C:"VALE_WALK PASS" "%LOG%" || goto :testfail
@@ -65,7 +65,7 @@ if /I "%CHECK%"=="film" (
 findstr /C:"BLACKTHORN_START PASS" "%LOG%" >nul || goto :testfail
 if /I "%CHECK%"=="concepts" (
     findstr /R /C:"VALE_VIEW .* FAIL" "%LOG%" >nul && goto :testfail
-    findstr /C:"VALE_VIEW Crown PASS" "%LOG%" >nul || goto :testfail
+    findstr /C:"VALE_VIEW LedgeHaar PASS" "%LOG%" >nul || goto :testfail
     goto :passed
 )
 findstr /C:"BLACKTHORN_VISITS PASS" "%LOG%" >nul || goto :testfail

@@ -11,13 +11,14 @@ if(abs(Style.x-37.)<.45)
 {
     // Opal glass, bright in the centre and sooted inside the metal cage.
     float spot=saturate(1.-2.*abs(Style.y-.46));
-    float variation=.92+.057*sin(p.z*52.+p.y*24.)+.018*sin(TimeSec*6.);
-    return float3(1.,.39,.072)*variation*(.94+8.1*spot*spot);
+    float phase=dot(floor(p.xy),float2(1.17,3.71));
+    float variation=.92+.057*sin(p.z*52.+p.y*24.)+.048*sin(TimeSec*6.+phase);
+    return float3(1.,.44,.126)*variation*(.62+4.83*spot*spot);
 }
 // A tapered rain streak covers a fraction of a pixel. The exposed leading
 // edge picks up the sky, fading to a dimmer tail in the direction of fall.
 if(abs(Style.x-29.)<.45)
-    return Paint.rgb*lerp(float3(.74,.55,.32),float3(.089,.138,.224),saturate(Moonlight));
+    return Paint.rgb*lerp(lerp(float3(.74,.55,.32),float3(.089,.138,.224),Moonlight),float3(.42,.52,.6),Overcast);
 // Dirt and uneven candle light across individual panes, without animated emissive flicker.
 if (Style.x>15.5 && Style.x<16.5) return .10*pow(saturate(Paint.rgb),2.2);
 if (Style.x>14.5 && Style.x<15.5) {

@@ -100,8 +100,10 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         mat.set_editor_property("tangent_space_normal", tangent)
     else:
         mat.set_editor_property("tangent_space_normal", tangent)
-    if not unlit:
+    if not unlit or name=="M_Glass":
         edit.set_base_material_usage(mat,ue.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    if name=="M_Inn":
+        edit.set_base_material_usage(mat,ue.MaterialUsage.MATUSAGE_NANITE)
     if name == "M_Sky":
         mat.set_editor_property("is_sky", True)
     shader = edit.create_material_expression(mat, ue.MaterialExpressionCustom, -450, 0)
@@ -143,11 +145,12 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
     assert edit.connect_material_property(shader, "", mp.MP_EMISSIVE_COLOR if unlit else mp.MP_BASE_COLOR)
     for label, _, prop in extra:
         assert edit.connect_material_property(shader, label, prop), label
-    if name == "M_Branch":
+    if name in ("M_Branch","M_Line"):
         # Keep vertex motion separate from the pixel shader's opacity lookup.
         sway=edit.create_material_expression(mat,ue.MaterialExpressionCustom,-450,-670)
-        sway.set_editor_property("description","Fir tips in the wind")
-        sway.set_editor_property("code",(ROOT/"FirWind.hlsl").read_text())
+        wind="FirWind" if name=="M_Branch" else "LineWind"
+        sway.set_editor_property("description",wind)
+        sway.set_editor_property("code",(ROOT/(wind+".hlsl")).read_text())
         sway.set_editor_property("output_type",kind.CMOT_FLOAT3)
         wind_inputs={"Coord":ue.MaterialExpressionTextureCoordinate,
                      "Pos":ue.MaterialExpressionWorldPosition,
@@ -174,19 +177,22 @@ build("M_Haar", {"TimeSec": ue.MaterialExpressionTime, "Observer":ue.MaterialExp
                  "Range":ue.MaterialExpressionTextureCoordinate,"Paint":ue.MaterialExpressionVertexColor,
                  "Depth":ue.MaterialExpressionSceneDepth, "Surface":ue.MaterialExpressionPixelDepth,
                  "ToLight":ue.MaterialExpressionVectorParameter,
-                 "Moonlight":ue.MaterialExpressionScalarParameter,"Cloud":ue.MaterialExpressionTextureObject},
+                 "Moonlight":ue.MaterialExpressionScalarParameter,"Overcast":ue.MaterialExpressionScalarParameter,
+                 "Cloud":ue.MaterialExpressionTextureObject},
       [("Density", kind.CMOT_FLOAT1,mp.MP_OPACITY)], unlit=True)
 del scans["Cloud"]
 build("M_Sky", {"TimeSec": ue.MaterialExpressionTime, "Eye": ue.MaterialExpressionCameraVectorWS,
                 "Observer": ue.MaterialExpressionCameraPositionWS,
                 "ToLight": ue.MaterialExpressionVectorParameter,
                 "Storm": ue.MaterialExpressionTextureObject,
+                "Overcast": ue.MaterialExpressionScalarParameter,
                 "Moonlight": ue.MaterialExpressionScalarParameter,
                 "SkyMap": ue.MaterialExpressionTextureObject}, unlit=True)
 build("M_Glass", {"Paint": ue.MaterialExpressionVertexColor,
                   "Style": ue.MaterialExpressionTextureCoordinate,
                   "TimeSec": ue.MaterialExpressionTime,
                   "Moonlight": ue.MaterialExpressionScalarParameter,
+                  "Overcast": ue.MaterialExpressionScalarParameter,
                   "Pos": ue.MaterialExpressionWorldPosition}, unlit=True)
 build("M_River", {"Paint": ue.MaterialExpressionVertexColor,
                   "TrackColor": ue.MaterialExpressionTextureObject,
@@ -249,7 +255,13 @@ finishes=[("Bump",kind.CMOT_FLOAT3,mp.MP_NORMAL),("Occlusion",kind.CMOT_FLOAT1,m
 timber={"Coord":coord,"OakColor":obj,"OakNormal":obj,"Paint":ue.MaterialExpressionVertexColor,
         "Pos":ue.MaterialExpressionWorldPosition}
 build("M_Supper", {**timber,"Peel":obj,"Twill":obj},finishes,tangent=True)
+build("M_Line", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,"Twill":obj},
+      [("Bump",kind.CMOT_FLOAT3,mp.MP_NORMAL),("Rough",kind.CMOT_FLOAT1,mp.MP_ROUGHNESS),
+       ("Spec",kind.CMOT_FLOAT1,mp.MP_SPECULAR)],tangent=True)
 build("M_Inn", {"Coord":coord,"Paint":ue.MaterialExpressionVertexColor,"Pos":ue.MaterialExpressionWorldPosition,
+                "Moonlight":ue.MaterialExpressionScalarParameter,"Overcast":ue.MaterialExpressionScalarParameter,
+                "RainStrength":ue.MaterialExpressionScalarParameter,"TimeSec":ue.MaterialExpressionTime,
+                "StepLeft":ue.MaterialExpressionVectorParameter,"StepRight":ue.MaterialExpressionVectorParameter,
                 "Finish":coord,"RockColor":obj,"RockNormal":obj,
                 "LichenColor":obj,"LimeColor":obj,"LimeNormal":obj,
                 **{key:obj for key in scans if key.startswith(("Rubble","Strata","Beam","Slate"))},

@@ -14,21 +14,28 @@ LEAD = "34_42_40_39"
 def courses(m):
     # Local whinstone. A broken arris exposes the mortar between courses.
     rng=Random(991)
-    m.tablet(-.027,0,-.108,.065,9.997,7.26,"32_91_85_75",.009)
+    # A pocket behind the shop glass allows real depth at an oblique angle.
+    for a,b,base,top in ((-5.,5.,-.108,.911),(-5.,-3.119,.911,2.582),
+                         (-1.361,5.,.911,2.582),(-5.,5.,2.582,7.152)):
+        m.tablet(-.154,(a+b)*.5,base,.32,b-a,top-base,"32_91_85_75",.008)
     palette=("32_112_114_115","32_119_118_113","32_96_98_96",
              "32_126_122_115","32_109_110_107","32_116_118_120")
     def stone(y0,y1,z0,z1):
-        x=rng.uniform(.031,.061)
-        e=rng.uniform(.008,.022)
-        c=[rng.uniform(.012,.043) for _ in range(4)]
+        x=rng.uniform(.027,.073)
+        narrow=min(y1-y0,z1-z0)
+        e=min(narrow*.096,rng.uniform(.008,.022))
+        c=[min(narrow*.225,rng.uniform(.012,.067)) for _ in range(4)]
+        pitch=rng.uniform(-.078,.076)
+        slide=rng.uniform(-.013,.013)
         rings=[]
         for depth,b in ((-.06,0.),(x-e,0.),(x,e),(x+.002,e+.014)):
             l,r=y0+b,y1-b
             f,t=z0+b,z1-b
             ring=((l+c[0],f),(r-c[1],f),(r,f+c[1]),(r,t-c[2]),
                   (r-c[2],t),(l+c[3],t),(l,t-c[3]),(l,f+c[0]))
-            rings.append([(depth+rng.uniform(-.0025,.0025),y+rng.uniform(-.003,.003),
-                           z+rng.uniform(-.003,.003)) for y,z in ring])
+            rings.append([(depth+(z-z0)*pitch+rng.uniform(-.006,.006),
+                           y+rng.uniform(-.003,.003),z+rng.uniform(-.003,.003)+
+                           slide*((y-y0)/(y1-y0)-.5)) for y,z in ring])
         # A chipped corner occasionally breaks through the hammer-dressed edge.
         if rng.random()<.65:
             corner=rng.randrange(8)
@@ -47,9 +54,14 @@ def courses(m):
             if lo==4.59: spans[-1:]=[(-1.315,-.28),(3.48,5.)]
             for a,b in spans:
                 while b-a>.13:
-                    end=a+rng.uniform(.384,.81)
+                    end=a+rng.uniform(.274,.864)
                     if end>b-.238: end=b
-                    stone(a+.003,end-.003,z+.003,top-.003)
+                    if top-z>.258 and end-a>.375 and rng.random()<.18:
+                        bed=rng.uniform(z+.114,top-.114)
+                        stone(a+.004,end-.004,z+.004,bed-.004)
+                        stone(a+.004,end-.004,bed+.004,top-.004)
+                    else:
+                        stone(a+.004,end-.004,z+.004,top-.004)
                     a=end
             z=top
 
@@ -59,7 +71,8 @@ def courses(m):
     for i in range(25):
         a=0.
         while a<2.35:
-            b=min(2.48,a+rng.uniform(.46,.85))
+            b=a+rng.uniform(.46,.85)
+            if b>2.24: b=2.48
             stone(a+.004,b-.004,.286*i-.043,.286*i+.237)
             a=b
     for i in range(first,len(m.p)):
@@ -70,14 +83,26 @@ def courses(m):
 def lights(m):
     # Only the ground floor and one side of the oriel catch the hearth light.
     def pane(a,b,bottom,top,material):
-        k=len(m.p)
-        m.p.extend([(*a,bottom),(*b,bottom),(*b,top),(*a,top)])
-        m.face((k,k+1,k+2,k+3),material)
-    for h,z in ((.92,2.56),(4.69,6.59)):
-        pane((.009,-3.12),(.009,-1.36),h,z,"42_134_92_53" if h<1 else "42_38_44_48")
-    bay=[(-.014,-.29),(1.066,.47),(1.066,2.73),(-.014,3.49)]
+        u,v=b[0]-a[0],b[1]-a[1]
+        m.loft([[(a[0]+s*u-d*v,a[1]+s*v+d*u,z) for s,d in
+                 ((0,0),(1,0),(1,.012),(0,.012))] for z in (bottom,top)],material)
+    pane((-.242,-3.166),(-.242,-1.313),.884,2.619,"42_126_85_49")
+    for z in (.905,2.56):
+        m.tablet(-.063,-2.24,z,.379,1.829,.043,WALNUT,.006)
+    for s in (-1,1):
+        m.tablet(-.088,-2.24+s*.872,.899,.363,.075,1.719,WALNUT,.007)
+    # A physical shelf can occlude different lights as the player passes.
+    m.tablet(-.122,-2.24,1.086,.203,1.773,.038,WALNUT,.005)
+    for i,(y,r,h) in enumerate(((-2.539,.074,.246),(-2.372,.062,.33),
+                               (-1.873,.086,.224),(-1.567,.063,.315))):
+        m.turn(-.123,y,1.124,[(0,r*.8),(.019,r),(.48*h,r),(.61*h,r*.86),
+                           (.69*h,r*.34),(.91*h,r*.31),(.932*h,r*.431),(h,r*.407)],
+               "35_53_57_42" if i%2 else "35_72_49_34",12)
+    bay=[(-.014,-.242),(1.012,.485),(1.012,2.713),(-.014,3.438)]
     for a,b in zip(bay,bay[1:]):
-        pane(a,b,4.69,6.59,"42_116_75_43" if a[1]>.4 else "42_54_53_49")
+        pane(a,b,4.617,6.625,"42_74_53_39" if a[1]>.4 else "42_41_45_47")
+    for x,y in bay[1:3]:
+        m.tablet(x+.051,y,4.582,.139,.161,2.057,WALNUT,.014)
 
     # The inn lantern uses the same pierced shell as the street lamps but
     # with a hand forged bracket and blackened fittings.
@@ -112,6 +137,26 @@ def drain(m):
         m.tablet(p-.09,y,h+.012,.18,.038,.046,IRON)
     m.tube([(.478,y,.094),(.49,y,.093),(.509,y,.09)],[.063,.076,.075],metal,16,axis=(0,1,0))
     m.tube([(.51,y,.09),(.512,y,.09)],.058,LEAD,16,axis=(0,1,0))
+
+    # Cast shoe and patched joints below the little counting-room roof.
+    # The shoe turns out beside the wash bench, away from the doorway.
+    y=-.848
+    path=[(.566,y,.128),(.481,y,.148),(.361,y,.208),(.282,y,.307),
+          (.267,y,.417),(.248,y,1.899),(.255,y,2.55),(.294,-.643,2.842),
+          (.338,-.598,3.341),(.955,-.574,3.827),(1.087,-.593,4.041),
+          (1.107,-.609,6.579),(1.251,-.713,6.809)]
+    m.tube(path,.084,LEAD,14,axis=(0,1,0))
+    for x,v,z in ((.267,y,.49),(.252,y,1.423),(.255,y,2.451),(.331,-.606,3.215),
+                  (1.087,-.594,4.215),(1.102,-.604,5.941)):
+        m.turn(x,v,z,[(0,.082),(.017,.103),(.04,.111),(.062,.094),(.126,.096),
+                       (.132,.107),(.15,.107),(.169,.083)],metal,14)
+        if z<3.5:
+            m.tablet(x*.5,v,z+.074,x,.069,.067,IRON,.006)
+        else:
+            m.tablet(x,v-.114,z+.058,.067,.241,.07,IRON,.007)
+    for off in (0,.042):
+        m.tube([(.456+off,y,.159),(.481+off,y,.15)],.102,IRON,12,axis=(0,1,0))
+    m.tube([(.563,y,.128),(.571,y,.126)],.067,"34_17_18_17",14,axis=(0,1,0))
 
 
 def yard(m):

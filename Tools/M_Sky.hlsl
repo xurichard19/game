@@ -1,4 +1,4 @@
-// Both fixed skies share a photographed cloud dome. Directions match the light in Grounds.cpp.
+// All three skies share a photographed cloud dome. Directions match the light in Grounds.cpp.
 float3 v=-normalize(Eye);
 float angle=atan2(v.y,v.x);
 float pitch=asin(clamp(v.z,-1.,1.));
@@ -27,6 +27,17 @@ float broken=saturate(silver*.73+veil*.25+.33*dot(cloud-rain,float3(.22,.68,.1))
 float3 edge=float3(.033,.064,.104)+float3(.225,.32,.47)*broken+
             float3(.94,1.04,1.12)*pow(broken,4.);
 highSky=lerp(highSky,edge,hill);
+[branch] if(Overcast>.5)
+{
+    // Low strata, with a soft shaft of light through a break over the gorge.
+    // Use a continuous longitude at the seam and hide the base in sea mist.
+    float thin=saturate(.52*veil+.35*silver+.13*broken);
+    float opening=pow(saturate(dot(v,ToLight.xyz)),9.);
+    float3 strata=lerp(float3(.081,.109,.147),float3(.75,.81,.85),thin*thin);
+    strata+=opening*(.22+1.74*thin*thin*thin)*float3(1.,.961,.853);
+    float3 horizon=float3(.484,.555,.604)*(.6+.75*thin);
+    return lerp(horizon,strata,smoothstep(-.029,.323,h+.126*(broken-.49)));
+}
 if (Moonlight>.5)
 {
     float3 dir=ToLight.xyz;

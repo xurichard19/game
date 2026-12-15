@@ -71,19 +71,19 @@ At **South Ford**, the travel system checks a dry landing west of the crossing. 
 
 ## Light and weather
 
-**N** switches between golden sunrise and moonlight. At sunrise the sun clears High Arch in the Market Bridge view. The upper edges of the mist catch gold while shaded walls receive cooler skylight. At night, lanterns light the doorways and a narrow band of reflected sky picks out the wet steps.
+**N** cycles through Sunrise, Night and Overcast. The Sky setting saves separately from rain. Older profiles keep their previous hour. At sunrise the sun clears High Arch in the Market Bridge view. The upper edges of the mist catch gold while shaded walls receive cooler skylight. At night, lanterns light the doorways and a narrow band of reflected sky picks out the wet steps.
 
-`SetNight` in [Grounds.cpp](../Source/BlackthornProject/Grounds.cpp) supplies the same `ToLight` vector to [M_Sky](../Tools/M_Sky.hlsl) and [M_Haar](../Tools/M_Haar.hlsl). The directional light shines in the opposite direction. The game updates the fog, rain, local lights and skylight capture with each switch. Three shadowed rectangular lights represent openings between roofs. Two shadowed spots illuminate gaps in the firs. Both groups fade at distance. Screen-space reflections can disappear when the reflected object leaves the frame.
+`SetSky` in [Grounds.cpp](../Source/BlackthornProject/Grounds.cpp) supplies the same `ToLight` vector to [M_Sky](../Tools/M_Sky.hlsl) and [M_Haar](../Tools/M_Haar.hlsl). The directional light shines in the opposite direction. The game updates the fog, rain, local lights and skylight capture with each switch. Three shadowed rectangular lights represent openings between roofs. Two shadowed spots illuminate gaps in the firs. Both groups fade at distance. Overcast uses the photographed cloud layer, a broad light source and cooler mist without a visible sun disc.
 
-The project uses Virtual Shadow Maps with a directional resolution bias of zero and four directional shadow rays. Small undergrowth and gutter clusters skip shadow casting. Their cull ranges are 47–71 m and 27–45 m respectively. The terrain and the placement pass share one 821 × 821 grid of heights. `Understory::FloorAt` interpolates across the same triangles as the ground so roots, foliage and riverbank stones meet the slope.
+The project uses Virtual Shadow Maps with a directional resolution bias of 0.35 and four rays for both directional and local shadows. Small undergrowth and gutter clusters skip shadow casting. Their cull ranges are 44–64 m and 27–45 m respectively. The terrain and the placement pass share one 821 × 821 grid of heights. `Understory::FloorAt` interpolates across the same triangles as the ground so roots, foliage and riverbank stones meet the slope.
 
 [M_Haar](../Tools/M_Haar.hlsl) integrates fog density across the visible chord of each mist bank. Scene depth clips the ray at walls, trees and terrain. Three scales of volume noise break up the banks. A blue vertex flag selects rising smoke over a few chimney pots. At street level the upper banks thin out so the cathedral entrance stays readable. Check the same mist from `Ledge`, `Arch` and `Saint` before changing density.
 
-Two broad area lights return light from the forecourts to the deep west door and castle gate. [FirWind](../Tools/FirWind.hlsl) moves the free ends of needle sprays, fading out between 28 and 62 m. The trunk and branch shadows stay cached. The 75 m cutoff in `Workshop.cpp` skips the vertex work beyond the fade.
+Two broad area lights return light from the forecourts to the deep west door and castle gate. [FirWind](../Tools/FirWind.hlsl) moves the free ends of needle sprays, fading out between 24 and 49 m. [LineWind](../Tools/LineWind.hlsl) moves the cloth below the pegs and fades between 28 and 61 m. The trunk and branch shadows stay cached. The 75 m cutoff in `Workshop.cpp` skips the vertex work beyond the fade.
 
-The renderer uses temporally filtered ground-truth ambient occlusion at half resolution, 16× anisotropic filtering and screen-space reflections. The river shader skips fine wave bands when the pixel footprint grows larger than their visible pattern. The cliff collision mesh reuses one twelve-sided ring across all three crag variants. The Crown uses 19 instances of three baked stair modules over continuous collision.
+The renderer uses 16× anisotropic filtering and software Lumen for indirect light and reflections. It traces reflections at half resolution and gathers indirect light on a 32-pixel grid. The ground-truth ambient occlusion settings apply to the fallback path. Landscape details such as low tufts skip distance-field lighting. The workshop starts loading the building meshes before the terrain and plants are generated, and releases those extra references once the world owns the instances. The river shader skips fine wave bands when the pixel footprint grows larger than their visible pattern. The cliff collision mesh reuses one twelve-sided ring across all three crag variants. The Crown uses 19 instances of three baked stair modules over continuous collision.
 
-The weather setting is independent of the hour. **After rain** leaves wet paving. **Light rain** and **Downpour** draw 530 and 1,900 streaks respectively. The moving mesh wraps around the camera. Shelter affects the rain and sound. The walker generates wind, footfalls and rain audio at runtime.
+A shared dynamic instance of `M_Inn` receives rain strength, sky and the last two footfalls. Rain ripples are visible on exposed wet paving and in shallow water. Footfall rings only run on water near the contact height. The covered Wynd passage leaves a drier strip beneath it. The weather setting is independent of the hour. **After rain** leaves wet paving. **Light rain** and **Downpour** draw 530 and 1,900 streaks respectively. The moving mesh wraps around the camera. Shelter affects the rain and sound. The walker generates wind, footfalls and rain audio at runtime.
 
 ## Rebuilding the Blender models
 
@@ -110,8 +110,8 @@ Each module returns a dictionary mapping asset names to lists of Blender objects
 
 - `Keep.Carving` sweeps sections and profiles, recalculates face normals and triangulates. Use real bevels on edges the player can approach.
 - `Workshop.py` projects UVs in metres, aligns wood grain with the longest axis of a joined timber and traces 20 local rays per vertex out to 19 cm for visibility.
-- A material label such as `32_122_117_108` stores a finish number followed by RGB tint. The importer preserves colour in vertex data, surface coordinates in UV0, and finish plus baked visibility in UV1. This keeps stone, wood, glass and fittings in one material slot.
-- The importer separates faces meeting at more than 75° on houses, frontage details, the gallery and St Orra’s before calculating weighted normals and tangents. This keeps the light continuous across a bevel while preserving the sharp inside corner of a window reveal. It builds three detail levels for larger Vale assets and four for pines. House and paving reductions target 32% and 8.5% of the source triangles. Street fittings and paving have separate culling ranges. Verify the transitions at eye level.
+- A material label such as `32_122_117_108` stores a finish number followed by RGB tint. The importer preserves colour in vertex data, surface coordinates in UV0, and finish plus baked visibility in UV1. The separate `Line` slot is reserved for loose cloth. Rebuild `M_Line` before importing the two drying lines. To rebuild the freestanding lamps, run the workshop with `-- --lantern-only` and import `WyndLantern` after `M_Glass`.
+- The importer separates faces meeting at more than 75° on houses, frontage details, the inn, the gallery and St Orra’s before calculating weighted normals and tangents. This keeps the light continuous across a bevel while preserving the sharp inside corner of a window reveal. It builds three detail levels for larger Vale assets and four for pines. House and paving reductions target 32% and 8.5% of the source triangles. The two `ValePave` modules and `ValeWyndSteps` also use Nanite with explicit tangents and UV interpolation disabled to preserve discrete finish IDs. Rebuild `M_Inn` with Nanite usage enabled before testing them. Street fittings and paving have separate culling ranges. Verify the transitions at eye level.
 
 ### Import
 
@@ -188,10 +188,26 @@ Run each command from the repository root. [Play.cmd](../Play.cmd) gives each ch
 .\Play.cmd bench 1440p
 ```
 
-- **Concepts** runs the first eight study views, including all four [gallery](design/Compare.html) compositions. It exits after the Crown shot.
+- **Concepts** runs the first twelve study views. The final four match the [paintings](design/README.md) under overcast skies. Look for `WyndHaar`, `MarketHaar`, `CrownHaar` and `LedgeHaar`.
 - **Film** saves 420 PNGs at 1080p using normal movement input and scripted camera turns. Each location gets 36 settling frames and 210 frames of motion at a fixed 60 Hz. Play the saved frames at 30 FPS for [14 seconds of footage](views/GreywaterWalk.mp4). This capture does not measure performance.
-- **Study** visits the fixed views and exits after the chart. Use `inspect` for the input tests as well. The full run writes a separate `LightingCheck.png` during its lighting check.
+- **Study** visits the 43 fixed views and exits after the chart. Use `inspect` for the input tests as well. The full run writes a separate `LightingCheck.png` during its lighting check.
 - **Walk** follows the main survey stations on foot, including both bridges. It restarts at the stair junction for the Crown and at the start of disconnected runs of lanes, cart tracks, closes, trails and the ledge. **Reverse** repeats the test in the other direction. Both follow route centerlines and stop three metres inside the map boundary. A failed leg stays failed even when the test resumes from the next point. Check both `VALE_CIRCUIT PASS` and `VALE_WALK PASS`. For a failure, inspect `VALE_LEG FAIL`, `VALE_OBSTACLE` and `VALE_UNDERFOOT`.
 - **Roam** jumps from Market Bridge, High Arch and a churchyard wall, retreats from partial fog, then tests all four edges. Inspect the `VALE_VAULT`, `VALE_RETREAT`, `VALE_MIST` and `VALE_ROAM` records. The map is opened on the east crossing and the minimap hidden on the north crossing.
-- **Audit** captures the [review route](../Tools/ReviewRoute.txt) using actual character movement. Each row gives a name, north and east coordinates in metres, yaw and pitch in degrees, and forward input duration in frames. An optional final number supplies a starting height in metres for tracing elevated stairs. Each shot starts from a traced floor and settles before the input. Inspect the resulting frames for placement quality.
+- **Audit** captures the [review route](../Tools/ReviewRoute.txt) using actual character movement. For a direct offscreen Unreal invocation, add `-AuditNight` or `-AuditOvercast` to `-DunInspect -Valeaudit` to change the light. Each row gives a name, north and east coordinates in metres, yaw and pitch in degrees, and forward input duration in frames. An optional final number supplies a starting height in metres for tracing elevated stairs. Each shot starts from a traced floor and settles before the input. Inspect the resulting frames for placement quality.
 - **Bench** measures five 360-degree pans. It visits High Wynd at night, Market Bridge at sunrise, the Crown at night, The Ledge at sunrise and Fir Wood at sunrise. After 120 warm-up frames per camera it records 360 wall-clock intervals and prints mean, 95th and 99th percentile frame times in `VALE_BENCH`. The fixed step controls the simulation. Compare wall-clock times on the same hardware, resolution and cache state. `VALE_LOAD` measures world assembly including asset loads. Unreal's `LogLoad` covers broader startup work.
+
+### High Wynd performance comparison
+
+One warm run per build using `.\Play.cmd bench 1440p` on an RTX 4060 and Core Ultra 9 285K. The first run used revision `6e43ec6`. Each run used the editor game executable with no other captures running. Times are milliseconds per frame. Lower values are faster.
+
+| Camera | Previous mean | Updated mean | Previous 95th percentile | Updated 95th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| High Wynd | 12.92 | 13.94 | 18.21 | 18.52 |
+| Market Bridge | 12.90 | 14.11 | 23.46 | 23.18 |
+| Crown | 11.54 | 13.04 | 14.75 | 16.29 |
+| The Ledge | 9.62 | 10.53 | 13.39 | 13.22 |
+| Fir Wood | 16.31 | 16.44 | 26.64 | 22.57 |
+
+Mean frame time across the five pans rose from 12.66 to 13.61 ms. The 95th percentile still exceeds the 16.67 ms budget for 60 fps at High Wynd, Market Bridge and Fir Wood. The final settings reduce near-field occlusion resolution and reserve dedicated reflection rays for smoother surfaces. Check the wet steps and fine window recesses before lowering them further.
+
+World assembly rose from 1.66 to 2.02 seconds for 207,498 and 221,776 instances respectively. Engine initialization including the map rose from 9.04 to 9.49 seconds. A cold shader or mesh cache can cost considerably more.

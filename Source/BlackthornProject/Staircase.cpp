@@ -5,24 +5,6 @@ namespace Masonry
 {
     namespace
     {
-        // The western loop runs counterclockwise around the rock above the
-        // castle turn. The older, lower path approaches from Fir Wood.
-        bool UpperWalk(const Survey::FStreet& S)
-        {
-            return S.Type==Survey::Ledge && S.A.Y<50.;
-        }
-
-        bool OnLedge(const Survey::FStreet& S)
-        {
-            return UpperWalk(S) || (S.Type==Survey::Ledge && S.A.X<=241. && S.A.Y<=126.);
-        }
-
-        bool HasPaving(const Survey::FStreet& S)
-        {
-            return S.Type==Survey::Main || S.Type==Survey::LaneWay ||
-                (S.Type==Survey::Close && FMath::Abs(S.A.Y)<266.) || OnLedge(S);
-        }
-
         // Trim the rectangular stone courses to the bisector of the sharpest
         // adjoining turn. A fixed gap lets the next flight hang over the one
         // below it on a switchback. The leading edges stay on the survey grade.
@@ -31,7 +13,7 @@ namespace Masonry
             double Cut=0.;
             for(const auto& Other:Survey::Streets())
             {
-                if(&Street==&Other || !HasPaving(Other)) continue;
+                if(&Street==&Other || !Survey::HasPaving(Other)) continue;
                 V Exit;
                 if(Node.Equals(Other.A,.01)) Exit=Other.B;
                 else if(Node.Equals(Other.B,.01)) Exit=Other.A;
@@ -172,7 +154,7 @@ namespace Masonry
                 if(End.Y== -69.) return End+Out*1.5-Along*(Sign*2.8);
                 for(const auto& Other:Survey::Streets())
                 {
-                    if(!UpperWalk(Other) || !(Sign>0.?Other.A:Other.B).Equals(End,.01)) continue;
+                    if(!Survey::UpperWalk(Other) || !(Sign>0.?Other.A:Other.B).Equals(End,.01)) continue;
                     const V Next=(Z^(Other.B-Other.A)).GetSafeNormal();
                     return End+(Next+Out)*(1.5/(1.+(Out|Next)));
                 }
@@ -326,20 +308,20 @@ namespace Masonry
             const V A=Street.A,B=Street.B,D=B-A;
             const double Length=D.Size2D(), Slope=FMath::Abs(D.Z)/Length;
             const V Right=(Z^D).GetSafeNormal();
-            if(!HasPaving(Street)) continue;
+            if(!Survey::HasPaving(Street)) continue;
             const V Out=D.GetSafeNormal2D();
             const double Start=Setback(Street,A,Out),Finish=Setback(Street,B,-Out);
             // Short links between consecutive corners use a narrower run so
             // opposing landings can never fold back across the same steps.
             const double WidthScale=FMath::Min(1.,Length*.86/(Start+Finish));
             const V W=Right*Street.Half*WidthScale;
-            const bool Terrace=UpperWalk(Street) && A.X==304.;
+            const bool Terrace=Survey::UpperWalk(Street) && A.X==304.;
             const V First=Terrace?A:A+D*(Start*WidthScale/Length);
             const V Last=B-D*(Finish*WidthScale/Length);
             Junctions.FindOrAdd(A).Add({First-W,First+W,D.Rotation().Yaw});
             Junctions.FindOrAdd(B).Add({Last+W,Last-W,(-D).Rotation().Yaw});
             if(!Terrace) Landing(*this,A,First,W);
-            if(UpperWalk(Street) && Slope<=.193) Flags(*this,First,Last,W);
+            if(Survey::UpperWalk(Street) && Slope<=.193) Flags(*this,First,Last,W);
             else Pave(First,Last,2.*Street.Half*WidthScale,Slope>.193);
             Landing(*this,B,Last,-W);
             // The gutter meshes sit on the *paving* grade. The underlying
@@ -369,8 +351,8 @@ namespace Masonry
             const V Soffit=Z*.126;
             Retain(Trim,First-W-Soffit,Last-W-Soffit);
             Retain(Trim,Last+W-Soffit,First+W-Soffit);
-            if(UpperWalk(Street)) CliffWalk(*this,Street,Right,Wear);
-            else if(OnLedge(Street))
+            if(Survey::UpperWalk(Street)) CliffWalk(*this,Street,Right,Wear);
+            else if(Survey::OnLedge(Street))
             {
                 WallRun(A+Right*1.55,B+Right*1.55,true);
                 for(int I=0;I<4;++I)

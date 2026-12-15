@@ -26,7 +26,7 @@ Density=0.;
     float limit=length(Pos-Observer)*.01*saturate(Depth/max(Surface,1.));
     float visible=smoothstep(-spread,spread,limit-t)*(1.-smoothstep(177.,255.,t));
     Density=Paint.r*mass*visible*(1.-smoothstep(1.,10.5,h))*smoothstep(0.,.25,h);
-    return lerp(float3(.388,.303,.214),float3(.027,.042,.069),Moonlight);
+    return lerp(lerp(float3(.388,.303,.214),float3(.027,.042,.069),Moonlight),float3(.24,.253,.264),Overcast);
 }
 float3 extent=Range.xxy*100.;
 float3 eye=(Observer-Hub)/extent, delta=(Pos-Observer)/extent;
@@ -65,6 +65,11 @@ float light=.85+.18*wisp+.15*(eye.z+ray.z*mid);
 // in the gorge, with the strongest glow when looking towards the sun.
 float phase=saturate(dot(ToLight.xyz,normalize(delta*extent)));
 float rim=saturate(.39+.77*(eye.z+ray.z*mid)+.29*wisp);
+if(Overcast>.5)
+{
+    float3 fog=lerp(float3(.106,.145,.168),float3(.314,.372,.399),rim);
+    return fog*light+float3(.111,.122,.129)*phase*phase;
+}
 float3 dawn=lerp(float3(.204,.191,.184),float3(.466,.294,.142),rim);
 float3 scatter=lerp(dawn,float3(.018,.034,.061),Moonlight);
 return scatter*light+lerp(float3(.396,.19,.044),float3(.02,.033,.056),Moonlight)*phase*phase*phase;

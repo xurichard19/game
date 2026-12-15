@@ -29,6 +29,9 @@ private:
     TArray<FVector> RainSeeds, RainVertices;
     FVector LastRoofProbe = FVector::ZeroVector;
     float LandingAge = 1.f, LandingDrop = 0.f;
+    float Gait = 0.f;
+    bool bStoneStep = false;
+    int32 LastRain = 0;
     float RainVolume = 0.f, Shelter = 0.f;
     bool bUnderCover = false;
     void UpdateRain(int32 Rain);
@@ -72,7 +75,9 @@ private:
     void TickSettings(float Dt);
     FString ControlsIni;
     void LoadControls();
-    void SetLighting(bool bNight);
+    void SetLighting(Roam::ESky Sky);
+    void SetLighting(bool Night) { SetLighting(Night ? Roam::ESky::Night : Roam::ESky::Sunrise); }
+    void CycleSky();
     void SaveControls() const;
     TOptional<FVector2D> InspectionPointer;
     bool bSettingsCheck = false, bDragCheck = false, bReloadCheck = false;
@@ -110,7 +115,7 @@ public:
 private:
     UPROPERTY() TObjectPtr<UTexture2D> Relief;
     UPROPERTY() TObjectPtr<UTexture2D> Cloud;
-    void DrawMist(float Weight, bool Night);
+    void DrawMist(float Weight, Roam::ESky Sky);
     void CreateRelief();
     void DrawSettings(const ARoamController& PC);
 };
