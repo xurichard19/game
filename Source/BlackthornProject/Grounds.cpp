@@ -198,15 +198,24 @@ void AGroundsMode::SetNight(bool bNight)
 
     // Ground mist hugs the banks while a thinner veil softens the skyline.
     Haze->SetRelativeLocation(FVector(0,0,4400.));
-    Haze->SetFogHeightFalloff(.042f);
     Haze->SetSecondFogDensity(bNight?.016f:.034f);
     Haze->SetSecondFogHeightOffset(-2920.f);
     Haze->SetVolumetricFogDistance(26800);
     Haze->SetVolumetricFogScatteringDistribution(bNight?.21f:.41f);
     Haze->SetVolumetricFogExtinctionScale(bNight?.77f:.98f);
-    Haze->SetFogDensity(bNight?.0265f:.035f);
+    SetBoundaryMist(Mist);
     Haze->SetFogInscatteringColor(bNight?FLinearColor(.049f,.075f,.118f):FLinearColor(.194f,.23f,.275f));
     Haze->SetDirectionalInscatteringColor(bNight?FLinearColor(.056f,.071f,.093f):FLinearColor(.24f,.224f,.198f));
     SkyLight->RecaptureSky();
     UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_SKY %s"),bNight?TEXT("Night"):TEXT("Sunrise"));
+}
+
+void AGroundsMode::SetBoundaryMist(float Amount)
+{
+    Mist=Amount;
+    if(!Haze) return;
+    // Lift the bank up the hills before the close veil reaches the camera.
+    Haze->SetFogHeightFalloff(FMath::Lerp(.042f,.004f,Mist));
+    Haze->SetFogDensity(FMath::Lerp(bMoonlit?.0265f:.035f,.34f,Mist*Mist));
+    Haze->SetStartDistance(700.f*(1.f-Mist));
 }

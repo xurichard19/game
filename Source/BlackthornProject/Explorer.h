@@ -18,6 +18,7 @@ public:
     AWalker();
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
+    virtual void Landed(const FHitResult& Hit) override;
     bool InWater() const;
     void ClearWater();
     int32 WetFootfalls = 0;
@@ -27,6 +28,7 @@ private:
     UPROPERTY() TObjectPtr<class UProceduralMeshComponent> RainMesh;
     TArray<FVector> RainSeeds, RainVertices;
     FVector LastRoofProbe = FVector::ZeroVector;
+    float LandingAge = 1.f, LandingDrop = 0.f;
     float RainVolume = 0.f, Shelter = 0.f;
     bool bUnderCover = false;
     void UpdateRain(int32 Rain);
@@ -45,6 +47,7 @@ class ARoamController : public APlayerController
 public:
     virtual void PlayerTick(float DeltaTime) override;
     virtual void BeginPlay() override;
+    float BoundaryMist() const { return Veil; }
     bool IsMapOpen() const { return Overlay == Roam::EOverlay::Map; }
     bool IsSettingsOpen() const { return Overlay == Roam::EOverlay::Settings; }
     bool IsMinimapVisible() const { return bMinimap; }
@@ -59,6 +62,9 @@ private:
     bool bMinimap = true;
     bool bDragging = false, bSkipLook = false;
     FVector2D LastPointer = FVector2D::ZeroVector;
+    float Veil = 0.f, ReturnTime = 0.f;
+    void UpdateBoundary(float Dt);
+    void FindReturnPath();
     void SetOverlay(Roam::EOverlay Next);
     bool FinishTravel(const FVector& Goal, const FRotator& Facing);
     enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town, Wynd, Arch, Ford };
@@ -82,6 +88,7 @@ private:
     TSharedPtr<struct FValeWalk> WalkCheck;
     bool CheckWalk(int32 Frame);
     void Inspect();
+    void CheckRoaming(int32 Frame);
 };
 
 UCLASS()
@@ -102,6 +109,8 @@ public:
     FBox2D WyndLabel{ForceInit};
 private:
     UPROPERTY() TObjectPtr<UTexture2D> Relief;
+    UPROPERTY() TObjectPtr<UTexture2D> Cloud;
+    void DrawMist(float Weight, bool Night);
     void CreateRelief();
     void DrawSettings(const ARoamController& PC);
 };

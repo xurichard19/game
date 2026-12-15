@@ -78,6 +78,22 @@ namespace Masonry
             return H0+Rise*U+Run*W;
         }
 
+        // A clump may straddle a sharp fold between triangles. Seat its outer
+        // roots as well as the centre, or skip a drop too wide for this plant.
+        bool Seat(V& Centre,const FMatrix& Frame,double Along,double Across,double Limit)
+        {
+            const V A=Frame.GetUnitAxis(EAxis::X)*Along,B=Frame.GetUnitAxis(EAxis::Y)*Across;
+            double Gap=0.;
+            for(const V& Offset:{A,-A,B,-B})
+            {
+                const V Edge=Centre+Offset;
+                Gap=FMath::Max(Gap,Edge.Z-FloorAt(Edge.X,Edge.Y));
+            }
+            if(Gap>Limit) return false;
+            Centre.Z-=Gap;
+            return true;
+        }
+
         // Consecutive rings share vertices along curved branches and stones.
         void Stitch(Batch& Mesh,int Sides)
         {
@@ -287,21 +303,35 @@ namespace Masonry
             {
                 return FMath::Clamp(FMath::RoundToInt((Coord+Survey::Edge)*.5),0,Side-1);
             }
-            explicit GardenMask(const TArray<Survey::FTownPlot>& Plots)
+            void Reserve(V Origin,V Face,double Depth,double Width)
+            {
+                const double R=Depth+Width;
+                const V Across=Z^Face;
+                for(int I=Cell(Origin.X-R);I<=Cell(Origin.X+R);I++)
+                for(int J=Cell(Origin.Y-R);J<=Cell(Origin.Y+R);J++)
+                {
+                    const V D=V(2.*I-Survey::Edge,2.*J-Survey::Edge,0.)-Origin;
+                    if(FMath::Abs(D|Face)<Depth && FMath::Abs(D|Across)<Width)
+                        Occupied[I*Side+J]=1;
+                }
+            }
+            GardenMask(const TArray<Survey::FTownPlot>& Plots,const FWorkshop& Kit)
             {
                 Occupied.SetNumZeroed(Side*Side);
                 for(const auto& Plot:Plots)
+                    Reserve(Plot.Origin,Plot.Face,Plot.HalfDepth+4.,Plot.HalfWidth+4.);
+                // Raised stairs, revetments and their turrets have no house
+                // plot. Use the actual wall runs including pitch and corner cuts.
+                for(const TCHAR* Name:{TEXT("ValeWall"),TEXT("ValeWallHigh")})
+                if(const auto* Walls=Kit.Models.Find(FName(Name)))
+                for(const auto& Wall:*Walls)
                 {
-                    const double R=Plot.HalfDepth+Plot.HalfWidth+6.;
-                    const V Across=Z^Plot.Face;
-                    for(int I=Cell(Plot.Origin.X-R);I<=Cell(Plot.Origin.X+R);I++)
-                    for(int J=Cell(Plot.Origin.Y-R);J<=Cell(Plot.Origin.Y+R);J++)
-                    {
-                        const V D=V(2.*I-Survey::Edge,2.*J-Survey::Edge,0.)-Plot.Origin;
-                        if(FMath::Abs(D|Plot.Face)<Plot.HalfDepth+4. && FMath::Abs(D|Across)<Plot.HalfWidth+4.)
-                            Occupied[I*Side+J]=1;
-                    }
+                    const V Axis=Wall.GetScaledAxis(EAxis::X);
+                    Reserve(Wall.GetLocation()*.01,Axis.GetSafeNormal2D(),2.*Axis.Size2D()+1.6,2.);
                 }
+                if(const auto* Towers=Kit.Models.Find(FName(TEXT("ValeTurret"))))
+                    for(const auto& Tower:*Towers)
+                        Reserve(Tower.GetLocation()*.01,X,3.72*Tower.GetScale3D().X+1.6,3.72*Tower.GetScale3D().Y+1.6);
             }
             bool Clear(V P,double Margin) const
             {
@@ -325,7 +355,7 @@ namespace Masonry
             int Trees=0,Ferns=0,Rocks=0,Tufts=0;
 
             Woodland(FWorkshop& InKit,const TArray<Survey::FTownPlot>& Plots)
-                :Kit(InKit),Site(Plots) {}
+                :Kit(InKit),Site(Plots,InKit) {}
 
             static int Patch(V P)
             {
@@ -350,7 +380,9 @@ namespace Masonry
                 if(N.Z<.64) return;
                 const V Axis=(N+Z*.18).GetSafeNormal();
                 const auto Face=FRotationMatrix::MakeFromZX(Axis,Radial(Circle*Minerals.Unit()));
-                Kit.Slope(Stones[Id],P,Face.Rotator(),V(Size,Size*Minerals.Range(.82,1.1),Scale));
+                const V Dimensions(Size,Size*Minerals.Range(.82,1.1),Scale);
+                if(!Seat(P,Face,.68*Dimensions.X,.76*Dimensions.Y,.27*H)) return;
+                Kit.Slope(Stones[Id],P,Face.Rotator(),Dimensions);
                 Rocks++;
                 if(H<.36 || Size<.32) return;
                 const V Rim=P+Axis*(H*.62);
@@ -365,9 +397,11 @@ namespace Masonry
                 V Normal;
                 P.Z=FloorAt(P.X,P.Y,&Normal)-.04*Size;
                 if(Normal.Z<.51) return;
-                const auto Orientation=FRotationMatrix::MakeFromZX(Normal+Z*.43,Radial(Bracken.Unit()*Circle));
-                Kit.Slope(Sprouts[Bracken.Rng.RandRange(0,3)],P,Orientation.Rotator(),
-                    V(Size,Size,Size*Bracken.Range(.83,1.3)));
+                const auto Orientation=FRotationMatrix::MakeFromZX(Normal+Z*.09,Radial(Bracken.Unit()*Circle));
+                const double Height=Size*Bracken.Range(.83,1.3);
+                const FName Plant=Sprouts[Bracken.Rng.RandRange(0,3)];
+                if(!Seat(P,Orientation,.36*Size,.36*Size,.08*Size)) return;
+                Kit.Slope(Plant,P,Orientation.Rotator(),V(Size,Size,Height));
                 ++Ferns;
             }
 
@@ -417,7 +451,9 @@ namespace Masonry
                         Toe.Z=FloorAt(Toe.X,Toe.Y,&Up)-.006;
                         if(Up.Z<.81) continue;
                         const auto Face=FRotationMatrix::MakeFromZX(Up,Radial(Circle*Bracken.Unit()));
-                        Kit.Slope(TEXT("WyndLeaves"),Toe,Face.Rotator(),V(Bracken.Range(.72,1.24)));
+                        const double Width=Bracken.Range(.72,1.24);
+                        if(Seat(Toe,Face,.28*Width,.12*Width,.013))
+                            Kit.Slope(TEXT("WyndLeaves"),Toe,Face.Rotator(),V(Width));
                     }
                 }
                 if(NearTrack && Bracken.Unit()<.42 && Site.Clear(P,.75))
@@ -763,12 +799,14 @@ namespace Masonry
                         const V Side=Along*(C.X*.525)+Across*(C.Y*Radius);
                         V Point=P+Side*(Scale+Crofts.Range(-.06,.057));
                         Point+=Z*(H*(Height+Cant*C.X)+Crofts.Range(-.021,.021));
+                        // Embed the whole foot of the lowest course on a cross-slope.
+                        if(J==0 && Base<0.) Point.Z=FMath::Min(Point.Z,FloorAt(Point.X,Point.Y)-.09);
                         const V Normal=(Side.GetSafeNormal2D()+Z*(J==2?1.24:.03)).GetSafeNormal();
-                        FieldWalls.Push(Point,Normal,FColor(Tone,Tone-1,Tone-10),FieldStone);
+                        FieldWalls.Push(Point,Normal,FColor(Tone,Tone-1,Tone-10),FieldStone,Shade);
                     }
                     if(J) Stitch(FieldWalls,8);
                 }
-                const int Top=FieldWalls.Push(P+Z*(H+.006),Z,FColor(Shade+20,Shade+19,Shade+12),FieldStone);
+                const int Top=FieldWalls.Push(P+Z*(H+.006),Z,FColor(Shade+20,Shade+19,Shade+12),FieldStone,Shade);
                 for(int I=0;I<8;I++) FieldWalls.Indices.Append({Top,Top-8+(I+1)%8,Top-8+I});
             }
 
@@ -806,9 +844,11 @@ namespace Masonry
                             }
                             Base+=H;
                         }
-                        // Carry the collision along the hill as well. A level box
-                        // would obstruct a jump even at the downhill end.
-                        const V R=Side*.31, Up=Z*(Top-.02);
+                        // Pack the centre with rubble so gaps between courses
+                        // stay dark. Carry the collision along the same grade.
+                        const V Along=(B-A)*.498;
+                        FieldWalls.Block(P-Z*.22,Along,Side*.19,Top+.09,FColor(55,52,47),FieldStone);
+                        const V R=Side*.29, Up=Z*(Top-.02);
                         const V Foot[4]={A-R,B-R,B+R,A+R};
                         for(int I=0;I<4;I++)
                         {
@@ -816,6 +856,23 @@ namespace Masonry
                             Obstacles.Quad(L-Z*.43,Q-Z*.43,Q+Up,L+Up,Stone);
                         }
                         Obstacles.Quad(A-R+Up,B-R+Up,B+R+Up,A+R+Up,Stone);
+                        if(Broken)
+                        {
+                            // Fallen coping settles on the downhill shoulder.
+                            const V Down=GroundPoint(P+Side).Z<GroundPoint(P-Side).Z ? Side : -Side;
+                            for(int J=0;J<3;++J)
+                            {
+                                V Q=P+Down*(.65+.28*J)+U*(.59-.65*J);
+                                V Normal;
+                                Q.Z=FloorAt(Q.X,Q.Y,&Normal);
+                                if(Normal.Z<.74 || !Site.Clear(Q,.56)) continue;
+                                const auto Face=FRotationMatrix::MakeFromZX(Normal,U+Down*(J*.35));
+                                const double Size=.31-.057*J;
+                                Kit.Slope(J%2?TEXT("MossRockA"):TEXT("MossRockB"),Q-Z*(.12*Size),
+                                          Face.Rotator(),V(Size*.73,Size,Size*.55));
+                                ++Rocks;
+                            }
+                        }
                         if(Crofts.Unit()<.52)
                         {
                             const V Root=GroundPoint(P+Side*(Crofts.Unit()<.5?.55:-.55));

@@ -1,6 +1,6 @@
 # Blackthorn Project
 
-The current region is Greywater Vale. Use the [approved Gothic plan](docs/design/Greywater-Gothic.html) for composition and the [review route](docs/roadmap.md) for camera checks. The brief is a deserted, recently inhabited Scottish burgh. Let worn thresholds, split wood, gutter water and sparse lamplight suggest life. Keep the outdoor walk open and preserve the sightlines from both bridges.
+The current region is Greywater Vale. Use the [approved Gothic concepts](docs/design/README.md) for composition and atmosphere, the [region map](docs/design/Greywater-Gothic.html) for sightlines and the [review route](docs/roadmap.md) for camera checks. The brief is a deserted, recently inhabited Scottish burgh. Let worn thresholds, split wood, gutter water and sparse lamplight suggest life. Keep the outdoor walk open and preserve the sightlines from both bridges.
 
 ## Editing the world
 
@@ -9,6 +9,7 @@ The current region is Greywater Vale. Use the [approved Gothic plan](docs/design
 - Change landmark placement, walkable surfaces, obstruction volumes and map landing points together. Keep visual paving separate from continuous collision. Test both ends of every stair and bridge.
 - Keep scattered content reproducible with local seeds. Use the local triangle from `Understory::FloorAt` for small props. Align them with the slope. Reserve the walking corridors and building plots before planting.
 - Compare `WestRidge`, `NorthPass` and `SouthCroft` at the same camera settings before changing horizon density. Keep the outer grid in `Valley.cpp` aligned with `Landscape.cpp`.
+- After regrading, use `.\Play.cmd audit` for the eye-level approaches in `Tools/ReviewRoute.txt`. Keep the first three poses for comparison. Run `.\Play.cmd roam` after changing bridge, wall or edge collision, movement or travel. Check that retreating from the mist leaves the player on the same road.
 - For the river, check `VALE_WATER PASS` and inspect the moving surface. Keep the submerged shelf, contact height, shader inputs and bank planting in sync. Bridges must stay dry.
 
 ## Authoring assets

@@ -2,7 +2,7 @@
 
 ## Greywater Vale
 
-The [Gothic proposal](design/Greywater-Gothic.html) establishes the layout and four intended views. Its illustrations and the concept studies guide the art direction. The player sees three-dimensional models and terrain built by the project.
+The [Gothic map](design/Greywater-Gothic.html) establishes the layout and four intended views. The [concept gallery](design/README.md) preserves the four original AI-generated PNGs as visual references. They stay outside Unreal's content directory. The player sees three-dimensional models and terrain built by the project.
 
 Ten [Blender modules](architecture.md#rebuilding-the-blender-models) generate 46 Vale meshes. They use the project's carving tools, material finishes and existing scans. The model names below map to packages under `Content/Workshop`.
 

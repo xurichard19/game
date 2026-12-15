@@ -15,6 +15,7 @@ public:
     AGroundsMode();
     virtual void StartPlay() override;
     void SetNight(bool bNight);
+    void SetBoundaryMist(float Amount);
     bool IsNight() const { return bMoonlit; }
     UMaterialInstanceDynamic* RainMaterial() const { return GlassMaterial; }
     const TArray<Survey::FTownPlot>& TownPlots() const { return Plots; }
@@ -22,6 +23,7 @@ private:
     TArray<Survey::FTownPlot> Plots;
     void BuildWorld();
     bool bMoonlit = false;
+    float Mist = 0.f;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> SkyMaterial;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> GlassMaterial;
     UPROPERTY() TObjectPtr<class UDirectionalLightComponent> Sun;

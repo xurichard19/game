@@ -35,26 +35,38 @@ namespace Masonry
             return Cut;
         }
 
-        // Retaining faces close the underside of the bed where the adjacent
-        // terrain falls away. They never participate in character movement.
+        // Follow the actual triangles at the edge of each bed. On tight bends
+        // the outer corner can lie several metres above the next road cut.
         void Retain(Batch& Facing,V A,V B)
         {
-            const V Drop=Z*3.25;
+            const int N=FMath::Max(1,FMath::CeilToInt(V::Dist2D(A,B)));
+            double Depth=.42;
+            for(int I=0;I<=N;++I)
+            {
+                const V P=FMath::Lerp(A,B,double(I)/N);
+                Depth=FMath::Max(Depth,P.Z-Understory::FloorAt(P.X,P.Y)+.52);
+            }
+            const V Drop=Z*Depth;
             Facing.Quad(A-Drop,B-Drop,B,A,Stone,13);
         }
 
         // Use the same world-space wet setts as the road beneath the stones.
         // Each approach gets its own triangle in the junction fan. Together
         // they carry the walker right through the turn without a vertical lip.
-        void Landing(FVale& Vale,V Node,V End,V Wing)
+        void StoneFan(FVale& Vale,V Node,V L,V R)
         {
-            const V L=End-Wing,R=End+Wing;
             Vale.Floor.Triangle(Node,L,R,Stone,Ground);
             const V Normal=((L-Node)^(R-Node)).GetSafeNormal();
             const int32 I=Vale.Trim.Pos.Num();
             for(V P:{Node,L,R})
                 Vale.Trim.Push(P-Z*.031,Normal,FColor(165,156,143),Ground,2.);
             Vale.Trim.Indices.Append({I,I+2,I+1});
+        }
+
+        void Landing(FVale& Vale,V Node,V End,V Wing)
+        {
+            const V L=End-Wing,R=End+Wing;
+            StoneFan(Vale,Node,L,R);
             const V Bed=Z*.031;
             Retain(Vale.Trim,Node-Bed,L-Bed);
             Retain(Vale.Trim,R-Bed,Node-Bed);
@@ -69,18 +81,28 @@ namespace Masonry
         const int N=FMath::Max(1,FMath::RoundToInt(D.Size()/4.));
         const FRotator Turn=D.Rotation();
         const double Scale=D.Size()/(4.*N);
+        // A pitched 14 m curtain would project its foot several metres
+        // beyond the end of a flight. Use a short cap over a plumb footing.
+        const bool Curtain=High && FMath::Abs(D.Z)<.02;
         for(int I=0;I<N;++I)
         {
             const V Point=A+D*((I+.5)/N);
-            Kit.Slope(High?TEXT("ValeWallHigh"):TEXT("ValeWall"),Point,Turn,V(Scale,1.,1.));
+            Kit.Slope(Curtain?TEXT("ValeWallHigh"):TEXT("ValeWall"),Point,Turn,V(Scale,1.,1.));
         }
-        // Low coping with a continuous, invisible jump guard on its inner face.
-        for(double Sign:{-1.,1.})
+        double Depth=1.65;
+        for(int I=0;I<=4*N;++I)
+        for(double Offset:{-.55,.55})
         {
-            const V P=A+Side*.28*Sign-Z*.5,Q=B+Side*.28*Sign-Z*.5;
-            Blockers.Quad(P,Q,Q+Z*2.28,P+Z*2.28,Stone);
-            Blockers.Quad(Q,P,P+Z*2.28,Q+Z*2.28,Stone);
+            const V P=A+D*(double(I)/(4*N))+Side*Offset;
+            Depth=FMath::Max(Depth,P.Z-Understory::FloorAt(P.X,P.Y)+1.2);
         }
+        const V Base=(A+B)*.5-Z*Depth;
+        if(!Curtain || Depth>13.6)
+            Trim.Block(Base,D*.5,Side*.225,Depth-1.08,Stone,13);
+        // Match the .92 m dressed coping (measured normal to the grade).
+        // Close the ends and top so the player can also land on it.
+        const double Crest=.92*D.Size()/D.Size2D();
+        Blockers.Block(Base,D*.5,Side*.275,Depth+Crest,Stone);
     }
 
     void FVale::Pave(V A,V B,double Width,bool Steps,bool Border)
@@ -121,6 +143,8 @@ namespace Masonry
 
     void FVale::Streets()
     {
+        struct FApproach { V Left,Right; double Angle; };
+        TMap<V,TArray<FApproach>> Junctions;
         FRandomStream Litter(37741);
         for(const auto& Street:Survey::Streets())
         {
@@ -136,6 +160,8 @@ namespace Masonry
             const V W=Right*Street.Half*WidthScale;
             const V First=A+D*(Start*WidthScale/Length);
             const V Last=B-D*(Finish*WidthScale/Length);
+            Junctions.FindOrAdd(A).Add({First-W,First+W,D.Rotation().Yaw});
+            Junctions.FindOrAdd(B).Add({Last+W,Last-W,(-D).Rotation().Yaw});
             Landing(*this,A,First,W);
             Pave(First,Last,2.*Street.Half*WidthScale,Slope>.193);
             Landing(*this,B,Last,-W);
@@ -153,8 +179,26 @@ namespace Masonry
             {
                 const double Side=Litter.FRand()>.5?1.:-1.;
                 const V P=A+D*(Along/Length)+Right*Side*(Street.Half+Litter.FRandRange(-.15f,.38f));
-                Kit.Add(TEXT("WyndTuft"),P-Z*.07,Litter.FRandRange(-180,180),V(Litter.FRandRange(.59,1.28)));
+                const V Root(P.X,P.Y,Understory::FloorAt(P.X,P.Y)-.045);
+                Kit.Add(TEXT("WyndTuft"),Root,Litter.FRandRange(-180,180),V(Litter.FRandRange(.59,1.28)));
                 if(Slope<.13) Kit.Slope(TEXT("WyndLeaves"),P-Right*Side*.42+Z*.02,D.Rotation(),V(.92));
+            }
+        }
+        // Join neighbouring kerbs on the same grade. Never span back over
+        // an open bend or across the drop between two switchbacks.
+        for(auto& Pair:Junctions)
+        {
+            auto& Arms=Pair.Value;
+            if(Arms.Num()<2) continue;
+            Arms.Sort([](const FApproach& A,const FApproach& B){return A.Angle<B.Angle;});
+            const V Node=Pair.Key;
+            for(int I=0;I<Arms.Num();++I)
+            {
+                const V L=Arms[I].Right,R=Arms[(I+1)%Arms.Num()].Left;
+                const V Face=(L-Node)^(R-Node);
+                if(Face.Z<.02 || Face.GetSafeNormal().Z<.82 || V::Dist2D(L,R)>10.) continue;
+                StoneFan(*this,Node,L,R);
+                Retain(Trim,L-Z*.031,R-Z*.031);
             }
         }
     }

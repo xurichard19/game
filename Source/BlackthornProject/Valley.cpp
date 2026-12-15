@@ -267,12 +267,7 @@ void ValeTerrain(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* L
                  const TArray<Survey::FTownPlot>& Plots)
 {
     Relief(Owner,Surface,Plots);
-    Batch Edge;
-    for(double Side:{-499.,499.})
-    {
-        Edge.Box(V(Side,0,-80),1.,1000.,560.,Stone);
-        Edge.Box(V(0,Side,-80),1000.,1.,560.,Stone);
-    }
+    Batch ShelfMesh;
     // A continuous submerged shelf follows the channel. The ford is ankle
     // to shin deep. The centre of the gorge is deeper, but always escapable.
     auto Shelf=[](double N,int Column)
@@ -285,8 +280,8 @@ void ValeTerrain(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* L
     };
     for(double N=-500.;N<500.;N+=2.)
     for(int J=0;J<6;++J)
-        Edge.Quad(Shelf(N,J),Shelf(N+2.,J),Shelf(N+2.,J+1),Shelf(N,J+1),Stone);
-    Edge.Submit(Owner,Surface,true,false,false,true);
+        ShelfMesh.Quad(Shelf(N,J),Shelf(N+2.,J),Shelf(N+2.,J+1),Shelf(N,J+1),Stone);
+    ShelfMesh.Submit(Owner,Surface,true,false,false,true);
     Outcrops(Kit);
     // Scoured shingle bars at the wading place. Keep a clear line through
     // the crossing with the larger outcrops upstream and downstream.

@@ -15,7 +15,7 @@ echo Starting Blackthorn Project. The first launch may take some time to prepare
 set "MODE=-fullscreen"
 set "SIZE="
 set "CHECK="
-for %%M in (inspect study walk reverse bench) do if /I "%~1"=="%%M" set "CHECK=%%M"
+for %%M in (inspect study walk reverse bench roam audit) do if /I "%~1"=="%%M" set "CHECK=%%M"
 if defined CHECK set "MODE=-windowed"
 if /I "%~1"=="windowed" set "MODE=-windowed"
 if /I "%MODE%"=="-windowed" set "SIZE=-ResX=1600 -ResY=900"
@@ -40,6 +40,16 @@ findstr /I /C:"Failed to compile Material /Game/" /C:"Ensure condition failed" /
 findstr /C:"BLACKTHORN_KIT " "%LOG%" >nul || goto :testfail
 for %%M in (walk reverse) do if /I "%CHECK%"=="%%M" (
     findstr /C:"VALE_WALK PASS" "%LOG%" || goto :testfail
+    goto :passed
+)
+if /I "%CHECK%"=="roam" (
+    findstr /C:"VALE_ROAM PASS" "%LOG%" || goto :testfail
+    findstr /C:"VALE_MIST " /C:"VALE_VAULT " /C:"VALE_RETREAT " "%LOG%"
+    goto :passed
+)
+if /I "%CHECK%"=="audit" (
+    findstr /C:"VALE_AUDIT blocked" /C:"VALE_AUDIT FAIL" "%LOG%" >nul && goto :testfail
+    findstr /C:"VALE_AUDIT DONE" "%LOG%" || goto :testfail
     goto :passed
 )
 if /I "%CHECK%"=="bench" (

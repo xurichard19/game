@@ -67,22 +67,30 @@ void FVale::StreetLife()
         Lights.Add(P+Z*1.86);
         Blockers.Box(P-Z*.08,.47,.47,1.87,Stone);
     };
-    // A level piece of masonry for the market pitches and public wells.
-    // The short skirts close the gap on the downhill side.
+    // Seat both the landing and its skirt on the full footprint, including
+    // the downhill edge beside the market. Follow the triangles of the bed.
     auto Pitch=[&](V P,V Face,double D,double W)
     {
         const V Right=Z^Face;
+        double Bed=P.Z-1.;
+        for(double U:{-D,0.,D})
+        for(double T:{-W,0.,W})
+        {
+            const V Q=P+Face*U+Right*T;
+            Bed=FMath::Min(Bed,Understory::FloorAt(Q.X,Q.Y)-.55);
+        }
+        const double Drop=P.Z-Bed;
         Pave(P-Face*D,P+Face*D,W*2.);
-        Trim.Block(P-Z*2.2,Face*(D-.022),Right*(W-.022),2.08,Stone,13);
-        Floor.Block(P-Z*1.8,Face*(D-.025),Right*(W-.025),1.76,Stone);
+        Trim.Block(P-Z*Drop,Face*(D-.022),Right*(W-.022),Drop-.12,Stone,13);
+        Floor.Block(P-Z*Drop,Face*(D-.025),Right*(W-.025),Drop-.04,Stone);
     };
-    auto HighPoint=[](V P,double Radius)
+    auto HighPoint=[](V P,double D,double W)
     {
-        double H=Understory::FloorAt(P.X,P.Y,nullptr);
-        for(double U:{-Radius,0.,Radius})
-        for(double W:{-Radius,0.,Radius})
-            H=FMath::Max(H,Understory::FloorAt(P.X+U,P.Y+W,nullptr));
-        return H+.054;
+        double H=P.Z;
+        for(double U:{-D,0.,D})
+        for(double T:{-W,0.,W})
+            H=FMath::Max(H,Understory::FloorAt(P.X+U,P.Y+T)+.054);
+        return H;
     };
     // Lower market, tucked below the west bridgehead. Stagger the stalls
     // behind the open approach rather than filling the crossing with carts.
@@ -91,7 +99,7 @@ void FVale::StreetLife()
     {
         V P=Market+Y*(Side*1.99);
         if(!Clear(P,X,2.34,1.96)) continue;
-        P.Z=FMath::Max(P.Z,HighPoint(P,1.87));
+        P.Z=HighPoint(P,2.36,1.99);
         Pitch(P,X,2.36,1.99);
         Goods(Booth,P-X*.94,X,Side>0?.91:1.02,Z);
         if(Side<0.) Goods(Casks,P+X*1.26-Y*.94,X,.79,Z);
@@ -114,7 +122,7 @@ void FVale::StreetLife()
         V P(-84.8+I%7*.72,159.2+I/7*.74,0.);
         if(!Clear(P,X,1.9,1.9) || Survey::RoadDistance(P.X,P.Y)<2.)continue;
         UE_LOG(LogTemp,Display,TEXT("VALE_WELL %s"),*P.ToString());
-        P.Z=HighPoint(P,1.67);
+        P.Z=HighPoint(P,1.92,1.93);
         Pitch(P,X,1.92,1.93);
         Goods(Well,P-Z*.01,V(-.19,-.98,0).GetSafeNormal(),.93,Z);
         Goods(Basin,P+X*1.39,-X,.86,Z);
@@ -130,7 +138,7 @@ void FVale::StreetLife()
         if(Side<0 && I==8)continue; // mill wheel
         auto Edge=[Side](double N)
         {
-            return V(N,Survey::Channel(N)+Side*(Survey::Radius(N)+.75),10.+(N+178.)*.042);
+            return V(N,Survey::Channel(N)+Side*(Survey::Radius(N)+.75),10.12+(N+178.)*.042);
         };
         const V A=Edge(-170.+11.*I),B=Edge(-159.+11.*I),Along=(B-A).GetSafeNormal2D();
         const V In=(Z^Along)*Side;
@@ -148,16 +156,35 @@ void FVale::StreetLife()
         if(Up.Z<.989) return false;
         const double D=G.Depth*Size*.5,W=G.Width*Size*.5;
         const V Right=Z^Face;
+        double Sink=.028;
         for(double A:{-D,0.,D})
-        for(double B:{-W,W})
+        for(double B:{-W,0.,W})
         {
             const V Q=P+Face*A+Right*B;
             if(Survey::RoadDistance(Q.X,Q.Y)<.24) return false;
             const double Error=Understory::FloorAt(Q.X,Q.Y,nullptr)-P.Z+((Q-P)|Up)/Up.Z;
             if(FMath::Abs(Error)>.095) return false;
+            Sink=FMath::Max(Sink,-Error+.008);
         }
         if(!Clear(P,Face,D,W))return false;
-        Goods(G,P-Z*.048,Face,Size,Up);
+        if(G.Model==Cart.Model)
+        {
+            // The wheel line lies a metre behind the model origin. Fit the
+            // axle and the lowered hand grips to their own contact triangle.
+            auto Rest=[&](double X0,double Y0)
+            {
+                V Q=P+(Face*X0+Right*Y0)*Size;
+                Q.Z=Understory::FloorAt(Q.X,Q.Y);
+                return Q;
+            };
+            const V Left=Rest(-.993,-.778),Wheel=Rest(-.993,.778);
+            const V Grip=Rest(2.07,0.);
+            Up=((Grip-Left)^(Wheel-Left)).GetSafeNormal();
+            if(Up.Z<.97)return false;
+            P.Z-=((P-Left)|Up)/Up.Z;
+            Sink=.016;
+        }
+        Goods(G,P-Z*Sink,Face,Size,Up);
         return true;
     };
     // Windblown leaf pockets, broken stone and ferns in the unplanted

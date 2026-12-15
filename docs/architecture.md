@@ -30,7 +30,7 @@ All C++ files below live in [Source/BlackthornProject](../Source/BlackthornProje
 | --- | --- |
 | `GroundsMode.cpp`, `Grounds.cpp` | Build order, shared materials, lights, fog, post-processing, possession and first view |
 | `Survey.h`, `Survey.cpp` | Street network and grades, watercourse, chart projections, landmark pins and a cached one-metre grid of terrain heights and distance to road edges |
-| `Valley.cpp` | Terrain tiles, distant hills, river surface, banks, outcrops and world limits |
+| `Valley.cpp` | Terrain tiles, distant hills, river surface, banks, outcrops and the submerged river shelf |
 | `StreetLife.cpp` | Places trades and supplies on level, unobstructed ground. Supplies have simple collision. Smaller clusters blend the walls into the soil. |
 | `Waterfront.cpp`, `RiverWake.cpp` | Measure foot contact, update the water material and integrate the trajectory of each droplet |
 | `Staircase.cpp` | Place paving, discrete stone treads, parapets and continuous walking surfaces along graded routes |
@@ -41,6 +41,8 @@ All C++ files below live in [Source/BlackthornProject](../Source/BlackthornProje
 | `Workshop.h`, `Workshop.cpp` | Editor mesh importer, reduction settings, hierarchical instances and cull distances |
 | `Explorer.cpp`, `Controls.h` | Walk, sprint, jump, audio, landings, preferences and automated camera checks |
 | `SurveyHUD.cpp`, `Weather.cpp` | Shaded maps and settings layout, camera-relative rain and shelter tests |
+| `Boundary.cpp` | Distance-based valley mist, the moving veil over the HUD, and safe returns on a new inward heading |
+| `RoamChecks.cpp` | Jump, crossing, map and retreat tests at 60 simulation steps per second |
 | `Traversal.cpp` | Character walking tests for the circuit, Crown Stair and secondary routes in both directions |
 
 The terrain tiles carry a shared normal field in their vertex colours using shader ID 47. The ground shader blends two vertical rock projections on steep cuts so rock strata continue down the slope. Road junctions use ID 3 and take the surface normal from their own plane.
@@ -51,11 +53,15 @@ The western and eastern slopes are smoothed in six passes with the road elevatio
 
 ## Movement and travel
 
-The default walking speed is 5 m/s. Left Shift doubles it. Mouse sensitivity defaults to 0.09 degrees per count. Space launches a grounded jump at 400 cm/s for a rise of about 82 cm on flat ground. Opening a menu stops movement. Resuming saves speed, sensitivity, time of day and weather to the `CastleGrounds.Controls` section of Unreal's game user settings.
+The default walking speed is 5 m/s. Left Shift doubles it. Mouse sensitivity defaults to 0.09 degrees per count. Space launches a single grounded jump at 620 cm/s. Gravity starts at 1.5 times the engine value and increases smoothly to 2.05 as the walker falls. The flat-ground rise is about 1.31 m. The landing dip affects the viewpoint only. Opening a menu stops grounded movement and allows an airborne character to finish falling. Resuming saves speed, sensitivity, time of day and weather to the `CastleGrounds.Controls` section of Unreal's game user settings.
 
 The minimap shows 340 m across. The full chart shows the entire region using the same north-up relief texture. Press **M** and click one of the eight gold labels to travel to a named destination on the [review route](roadmap.md). The Crown landing checks the deck at 179 m. Forest, town and ford pins use the ordinary ground trace.
 
 For other clicks, the controller checks the map bounds, excludes the main building footprints and rejects river points away from a crossing. A vertical trace must first hit a surface tagged `OpenGround` with a normal Z of at least 0.75. A capsule test checks standing room. A rejected click leaves the map open.
+
+### The drifting boundary
+
+The outermost horizontal coordinate controls the fog, measured from the centre in metres. From 455 m the valley haze lifts and thickens. A tiled noise veil draws across the world and both maps, reaching full cover at 494 m. The settings panel stays readable. Walking back clears the view. At 496 m the controller selects a surveyed road on a different side at least 490 m away. The ordinary map checks reject wet, steep and obstructed landings. The walker takes a few steps inland while the fog clears over 1.85 seconds. A central bridge landing is a fallback if an edited survey has no suitable roads.
 
 ### River contact
 
@@ -161,9 +167,13 @@ Run each command from the repository root. [Play.cmd](../Play.cmd) gives each ch
 .\Play.cmd study 1440p
 .\Play.cmd walk
 .\Play.cmd reverse
+.\Play.cmd roam
+.\Play.cmd audit 1440p
 .\Play.cmd bench 1440p
 ```
 
 - **Study** visits the fixed views and exits after the chart. Use `inspect` for the input tests as well. The full run writes a separate `LightingCheck.png` during its lighting check.
 - **Walk** follows the main survey stations on foot, including both bridges. It restarts at the stair junction for the Crown and at the start of disconnected runs of lanes, cart tracks, closes, trails and the ledge. **Reverse** repeats the test in the other direction. Both follow route centerlines and stop three metres inside the map boundary. A failed leg stays failed even when the test resumes from the next point. Check both `VALE_CIRCUIT PASS` and `VALE_WALK PASS`. For a failure, inspect `VALE_LEG FAIL`, `VALE_OBSTACLE` and `VALE_UNDERFOOT`.
+- **Roam** jumps from Market Bridge, High Arch and a churchyard wall, retreats from partial fog, then tests all four edges. Inspect the `VALE_VAULT`, `VALE_RETREAT`, `VALE_MIST` and `VALE_ROAM` records. The map is opened on the east crossing and the minimap hidden on the north crossing.
+- **Audit** captures the [review route](../Tools/ReviewRoute.txt) using actual character movement. Each row gives a name, north and east coordinates in metres, yaw and pitch in degrees, and forward input duration in frames. Each shot starts from a traced floor and settles before the input. Inspect the resulting frames for placement quality.
 - **Bench** measures three 360-degree pans. It visits High Wynd at night, Market Bridge at sunrise and the Crown at night. After 120 warm-up frames per camera it records 360 wall-clock intervals and prints mean, 95th and 99th percentile frame times in `VALE_BENCH`. The fixed step controls the simulation. Compare wall-clock times on the same hardware, resolution and cache state. `VALE_LOAD` measures world assembly including asset loads. Unreal's `LogLoad` covers broader startup work.

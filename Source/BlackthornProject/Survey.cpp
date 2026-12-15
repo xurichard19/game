@@ -85,6 +85,9 @@ namespace Survey
         Lane(Close, {{641,690,9},{681,706,10},{710,745,13}});
         Lane(Close, {{813,553,44},{866,579,37},{901,667,28}});
         Lane(Close, {{220,475,58},{191,540,47},{222,630,34}});
+        // Processional steps climb back to the west porch from the
+        // sheltered side of the bridge road, framing the rose window.
+        Lane(Close, {{568,370,78},{571,384,76},{580,388,75.45},{601,380,80.5},{608,377,81}});
         return Plan;
     }
 
@@ -115,6 +118,15 @@ namespace Survey
     {
         struct FCell {float Level=0.f,Clear=128.f;};
         constexpr int Size=1001;
+
+        // Preserve the full bench under the service passage and the gate paving,
+        // including when the western slope is eroded in a later pass.
+        double KeepBench(double X,double Y)
+        {
+            const double Rim=FMath::Max(FMath::Abs(X-249.)-43.,FMath::Abs(Y+168.)-46.);
+            return 1.-Fade(0.,14.,Rim);
+        }
+
         double Hill(double X,double Y)
         {
             const double Outer=FMath::Max(FMath::Abs(X),FMath::Abs(Y));
@@ -184,7 +196,11 @@ namespace Survey
                         const double R=FMath::Abs(Y-Mid)-Spread;
                         double H=Hill(X,Y);
                         if(B.Y>0.) H=FMath::Lerp(H,double(B.X/B.Y),B.Y/(B.Y+.085));
-                        H=FMath::Lerp(double(C.Level),H,Fade(.55,12.,C.Clear));
+                        // The two sides of a hairpin can be ten metres apart in
+                        // height. Lose the nearest-lane bias before the divide,
+                        // where the weighted grades of both roads must meet.
+                        const double Bends=Fade(100.,150.,X)*Fade(-50.,-86.,Y);
+                        H=FMath::Lerp(double(C.Level),H,Fade(.55,12.-8.5*Bends,C.Clear));
                         const double Rise=Fade(-115.,85.,X);
                         const double Shelf=FMath::Lerp(13.,25.,Rise)+13.*Noise(X,Y,36.)+4.*Noise(X,Y,9.);
                         double EdgeHeight=Flow-1.8+R*.19;
@@ -215,26 +231,56 @@ namespace Survey
                         const double Bank=Fade(18.,58.,R)*(1.-Fade(64.,117.,R));
                         H=FMath::Lerp(H,FMath::Min(H,Flow+26.+.30*R+7.*Noise(X,Y,25.)),
                             Bank*Fade(-122.,-54.,X)*(1.-Fade(-13.,76.,X)));
-                        const double Keep=FMath::Max(FMath::Abs(X-258.)-32.,FMath::Abs(Y+167.)-44.);
                         const double Yard=FMath::Max(FMath::Abs(X-146.)-23.,FMath::Abs(Y-258.)-18.);
                         H=FMath::Lerp(H,82.,1.-Fade(1.,9.,Yard));
-                        const double Orra=FMath::Max(FMath::Abs(X-123.)-31.,FMath::Abs(Y-186.)-47.);
-                        H=FMath::Lerp(H,130.,1.-Fade(1.,14.,Keep));
-                        H=FMath::Lerp(H,82.,1.-Fade(1.,12.,Orra));
+                        const double Ward=KeepBench(X,Y);
+                        H=FMath::Lerp(H,130.,Ward);
+                        // St Orra's forecourt continues out to both wings of the
+                        // western wall. Match the shallow incline between the rails.
+                        const double Orra=FMath::Max(FMath::Abs(X-123.)-35.,FMath::Abs(Y-181.)-57.);
+                        H=FMath::Lerp(H,82.,1.-Fade(0.,13.,Orra));
+                        const double Porch=FMath::Max(FMath::Abs(X-123.)-6.,FMath::Abs(Y-116.)-8.);
+                        if(Porch<7.)
+                            H=FMath::Lerp(H,81.+FMath::Clamp((Y-108.)/19.,0.,1.),1.-Fade(0.,7.,Porch));
                         // Cut a continuous terrace for the last metres of the bridge approach.
                         const double High=FMath::Max(FMath::Abs(X-120.)-4.,FMath::Abs(Y-10.)-38.);
                         const double Low=FMath::Max(FMath::Abs(X+178.)-4.8,FMath::Abs(Y-15.)-38.);
                         if(High<9. && FMath::Abs(Y-10.)>30.)
                             H=FMath::Lerp(H,76.,Fade(30.,36.,FMath::Abs(Y-10.))*(1.-Fade(0.,7.,High)));
-                        if(X>112. && X<128.)
-                            H=FMath::Lerp(H,FMath::Min(74.5,H),1.-Fade(3.4,7.,FMath::Abs(X-120.)));
+                        // Limit deck clearance to the span. A cut across the whole
+                        // row digs a trench through both hills and the church walk.
+                        if(High<3. && Cross<37.)
+                            H=FMath::Lerp(H,FMath::Min(74.5,H),
+                                (1.-Fade(3.4,7.,FMath::Abs(X-120.)))*(1.-Fade(30.,37.,Cross)));
                         if(Low<10. && FMath::Abs(Y-15.)>28.)
                             H=FMath::Lerp(H,10.,Fade(28.,36.,FMath::Abs(Y-15.))*(1.-Fade(0.,9.,Low)));
                         // Preserve the surveyed crossfall even in rock cuts near the river.
-                        if(C.Clear<5. && R>2.) H=FMath::Lerp(double(C.Level),H,Fade(.6,5.,C.Clear));
-                        // Open forecourts and garden terraces with level thresholds.
-                        H=FMath::Lerp(H,82.,1.-Fade(0.,6.,FMath::Max(FMath::Abs(Y-185.)-54.,FMath::Abs(X-123.)-35.)));
-                        if(X>=214. && X<=290. && Y>=-214. && Y<=-122.) H=130.;
+                        if(C.Clear<10. && R>2.)
+                        {
+                            double Shoulder=5.;
+                            if(Ward>0.)
+                            {
+                                // The terrace edge turns north from the service
+                                // wall to the gate sill as the road curls around it.
+                                const double Lip=206.+10.*Fade(-186.,-178.,Y);
+                                Shoulder=FMath::Lerp(Shoulder,FMath::Clamp(C.Clear+Lip-X,1.6,10.),
+                                    Ward*Fade(195.,202.,X));
+                            }
+                            H=FMath::Lerp(double(C.Level),H,Fade(.6,Shoulder,C.Clear));
+                        }
+                        // Seat the ward's raised walk against the uphill side of
+                        // the pack road. Leave a recess under the stone flight.
+                        if(X>201 && X<221 && Y>=-190 && Y<=-168)
+                        {
+                            const auto Along=(X-200.)*13.+(Y+186.)*19.;
+                            const auto Across=(X-200.)*19.-(Y+186.)*13.;
+                            const double T=Along/23.021729, D=Across/23.021729;
+                            const double Cut=Fade(1.2,3.3,T)*(1.-Fade(20.,22.,T));
+                            const double Toe=126.+T*(4./23.021729)-.105;
+                            const double Gap=1.-Fade(1.95,3.0,FMath::Abs(T-10.5));
+                            const double Raised=FMath::Lerp(Toe,129.94,Fade(5.4,8.3,D));
+                            H=FMath::Lerp(H,FMath::Lerp(Raised,Toe,Gap),Cut*Fade(3.1,4.,D)*(1.-Fade(8.9,10.,D)));
+                        }
                         // Let the burn spread over a shingle bed south of town.
                         // Both margins of the ford are walkable all the way to the water.
                         if(X< -225.)
@@ -264,7 +310,7 @@ namespace Survey
                 {
                     const double X=I-500.,Y=J-500.;
                     const int K=I*Size+J;
-                    const double West=Fade(28.,124.,X)*Fade(-201.,-248.,Y);
+                    const double West=Fade(28.,124.,X)*Fade(-201.,-248.,Y)*(1.-KeepBench(X,Y));
                     const double East=Fade(74.,161.,X)*Fade(271.,320.,Y);
                     const double North=Fade(305.,368.,X)*Fade(79.,132.,FMath::Abs(Y));
                     const double Mix=FMath::Max3(West,East,North);

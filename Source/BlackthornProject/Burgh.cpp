@@ -33,6 +33,21 @@ namespace
         }
         return true;
     }
+
+    // Check the exposed edges on the same triangles the player stands on.
+    // The shell's six metre cellar is shortened by the house height scale.
+    // A slope can therefore show a gap even on an accepted plot.
+    double FootingDepth(V Centre,V U,V W)
+    {
+        double Low=Centre.Z;
+        for(int I=-5;I<=5;++I)
+        {
+            const double T=.2*I;
+            for(V P:{Centre+U+W*T,Centre-U+W*T,Centre+W+U*T,Centre-W+U*T})
+                Low=FMath::Min(Low,Understory::FloorAt(P.X,P.Y));
+        }
+        return Centre.Z-Low;
+    }
 }
 
 void FVale::Houses()
@@ -61,20 +76,58 @@ void FVale::Houses()
         if(!Inn) Fronts.Emplace(P,Style);
         const FRotator Yaw=Face.Rotation();
         const V Scale(1.,Width*.1,Height);
+        // Door centres match the five porch positions in ValeHouses.py.
+        constexpr double Doors[]={1.06,-.52,-3.1,1.11,1.04};
+        const V Jamb=R*((Inn?2.4:Doors[Style])*Scale.Y);
+        if(!Fixed)
+        {
+            const V Sill=P+Jamb+Face*.47;
+            const double Bed=Understory::FloorAt(Sill.X,Sill.Y)+.104*Survey::Path(Sill.X,Sill.Y);
+            P.Z+=FMath::Clamp(Bed+.1-P.Z,-.22,.36);
+            Plot.Origin.Z=P.Z;
+        }
         Plots.Add(Plot);
-        Blockers.Block(Plot.Origin-Z*6.,Face*Plot.HalfDepth,R*Plot.HalfWidth,6.+Height*13.6,Stone);
+        const V U=Face*Plot.HalfDepth,W=R*Plot.HalfWidth;
+        const double Drop=FootingDepth(Plot.Origin,U,W);
+        const double Cellar=Drop+1.2;
+        Blockers.Block(Plot.Origin-Z*Cellar,U,W,Cellar+Height*13.6,Stone);
+        if(Drop>.58)
+        {
+            // A rubble plinth with a dressed weather course runs round all
+            // three returns. Keep both below the threshold and the windows.
+            Trim.Block(Plot.Origin-Z*Cellar,U+Face*.036,W+R*.036,Cellar-.36,Stone,13);
+            Trim.Block(Plot.Origin-Z*.395,U+Face*.082,W+R*.082,.153,FColor(124,120,111),32);
+        }
         // Maintain a level doorway even when the approach changes grade.
         const double Reach=Inn?1.45:1.08;
         const V Walk=P+Face*(Reach*.5-.03);
         if(!Inn) Kit.Add(TEXT("ValePaveB"),Walk-Z*.017,Yaw.Yaw,V((Reach+.1)/4.,Width/6.4,1.));
-        Floor.Block(Walk-Z*.17,Face*(Reach*.5),R*(Width*.5),.165,Stone);
-        Trim.Block(Walk-Z*2.,Face*(Reach*.5-.045),R*(Width*.5-.05),1.89,Stone,13);
+        const double Skirt=FMath::Max(Cellar,FootingDepth(Walk,Face*(Reach*.5),W)+.65);
+        Floor.Block(Walk-Z*Skirt,Face*(Reach*.5),W,Skirt-.005,Stone);
+        Trim.Block(Walk-Z*Skirt,Face*(Reach*.5-.02),W-R*.02,Skirt-(Inn?.01:.13),Stone,13);
+        // Step down from a high doorway only where there is verge to spare.
+        // The half-width of even the narrow closes stays clear at the bend.
+        for(int I=1;I<=3;++I)
+        {
+            const V Step=P+Jamb+Face*(Reach-.03+.34*(I-.5))-Z*(.165*I);
+            const double Level=Understory::FloorAt(Step.X,Step.Y)+.104*Survey::Path(Step.X,Step.Y);
+            if(Step.Z-Level<.07) break;
+            const V Wing=R*(1.09*Scale.Y);
+            bool Clear=true;
+            for(V Sample:{Step-Wing,Step,Step+Wing})
+                if(Survey::RoadDistance(Sample.X,Sample.Y)<-.38) Clear=false;
+            if(!Clear)break;
+            const double H=FootingDepth(Step,Face*.17,Wing)+.4;
+            Kit.Add(I%2?TEXT("ValeTreadB"):TEXT("ValeTreadA"),Step,Yaw.Yaw+180.,V(.34/.42,.545*Scale.Y,1.));
+            Trim.Block(Step-Z*H,Face*.161,Wing-R*.014,H-.21,Stone,13);
+            Floor.Block(Step-Z*H,Face*.17,Wing,H,Stone);
+        }
         if(Inn)
         {
             for(const TCHAR* Name:{TEXT("MoonInn"),TEXT("InnDoor"),TEXT("InnRoof"),TEXT("InnGarden"),TEXT("InnStores"),TEXT("InnWalk")})
                 Kit.Add(Name,P,Yaw.Yaw);
             // This facade previously shared a party wall. Close the exposed back.
-            Trim.Block(Plot.Origin-Face*.08-Z*4.,Face*3.98,R*4.99,11.1,Stone,13);
+            Trim.Block(Plot.Origin-Face*.08-Z*Cellar,Face*3.98,R*4.99,Cellar+7.1,Stone,13);
             Lights.Add(P+Face*.84+R*.9+Z*2.49);
             for(double Y0:{-4.3,4.26})
                 Kit.Add(TEXT("WyndIvy"),P+Face*.068+R*Y0+Z*3.8,Yaw.Yaw,V(1.,1.13,1.3));
@@ -138,25 +191,58 @@ void FVale::Houses()
     // runs below water and roofs loosely follow the climb of the quay.
     for(double Side:{-1.,1.})
     {
+        // Lift the cambered paving clear of the flat terrain shelf. Keep the
+        // same datum for the unloading places in StreetLife.cpp.
         auto Quay=[Side](double N) {
-            return V(N,Survey::Channel(N)+Side*(Survey::Radius(N)+.75),10.+(N+178.)*.042);
+            return V(N,Survey::Channel(N)+Side*(Survey::Radius(N)+.75),10.12+(N+178.)*.042);
         };
+        V PreviousToe=V::ZeroVector;
         for(int I=0;I<11;++I)
         {
             const V A=Quay(-170.+I*11.),B=Quay(-159.+I*11.);
             const V F=-Side*(Z^(B-A).GetSafeNormal2D());
             const V M=(A+B)*.5;
             const bool Mill=Side<0. && I>=6 && I<=8;
-            if(Mill) continue;
+            if(Mill){PreviousToe=V::ZeroVector;continue;}
             WallRun(A,B,true);
             Pave(A-F*1.51,B-F*1.51,3.24);
-            // Under a sloping doorway carry the paving back to the sill.
-            // The terrain behind the modeled setts follows the same finish.
-            const V Sill=A-F*3.45, Toe=B-F*3.45;
+            // Carry the cobbles to the sill and close the edge at the
+            // landings. Turn the winding on the opposite bank.
+            const V Sill=A-F*3.45,Toe=B-F*3.45;
             const int32 Surface=Trim.Pos.Num();
             for(V Vtx:{A,B,Toe,Sill})
                 Trim.Push(Vtx-Z*.052,Z,FColor(165,156,143),Ground,2.);
-            Trim.Indices.Append({Surface,Surface+2,Surface+1,Surface,Surface+3,Surface+2});
+            if(Side>0.) Trim.Indices.Append({Surface,Surface+2,Surface+1,Surface,Surface+3,Surface+2});
+            else Trim.Indices.Append({Surface,Surface+1,Surface+2,Surface,Surface+2,Surface+3});
+            // Fill the wedge left by a bend on the outer bank. The inside
+            // of the turn is already covered by the overlapping flights.
+            if(!PreviousToe.IsZero() && ((Sill-PreviousToe)|(B-A))>.01)
+            {
+                const int32 Last=Trim.Push(PreviousToe-Z*.052,Z,FColor(165,156,143),Ground,2.);
+                if(Side>0.)
+                {
+                    Trim.Indices.Append({Surface,Last,Surface+3});
+                    Floor.Triangle(A,Sill,PreviousToe,Stone,Ground);
+                }
+                else
+                {
+                    Trim.Indices.Append({Surface,Surface+3,Last});
+                    Floor.Triangle(A,PreviousToe,Sill,Stone,Ground);
+                }
+            }
+            PreviousToe=Toe;
+            const bool StartPier=I==0 || (Side<0. && I==9);
+            const bool EndPier=I==10 || (Side<0. && I==5);
+            if(StartPier || EndPier)
+            {
+                const V End=EndPier?B:A;
+                const V Outer=End-F*.09,Inner=End-F*3.41;
+                const bool Flip=EndPier?Side<0.:Side>0.;
+                const V L=(Flip?Inner:Outer)-Z*.094,H=(Flip?Outer:Inner)-Z*.094;
+                const V Drop=Z*(End.Z-Survey::Water(End.X)+.55);
+                Trim.Quad(L-Drop,H-Drop,H,L,Stone,13);
+                Blockers.Quad(L-Drop,H-Drop,H,L,Stone);
+            }
             if(I%4!=2)
             {
                 V Tie=FMath::Lerp(A,B,(I%3==2?.68:.23))+F*.70;
@@ -172,7 +258,7 @@ void FVale::Houses()
                 Kit.Add(TEXT("WyndLantern"),Point,F.Rotation().Yaw,V(1.54));
                 Lights.Add(Point+Z*.53+F*.24);
             }
-            const V Porch=M-F*3.12;
+            const V Porch=M-F*3.12+Z*.14;
             // The west goods lane sits close to the first three back walls.
             const double Width=FMath::Min(10.9,(B-A).Size2D()-.3);
             const int Form=(I*3+(Side<0.?3:0))%5;

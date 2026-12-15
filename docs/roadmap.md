@@ -2,7 +2,7 @@
 
 ## Greywater Vale
 
-Use the [interactive Gothic proposal](design/Greywater-Gothic.html) or its [full-resolution plate](design/Greywater-Gothic.png) for the intended viewpoints. The [first proposal](design/Greywater-Vale.html) records the original route and terrain study. Distances in those illustrations are design estimates. The active road network, grades and pins live in [the survey](../Source/BlackthornProject/Survey.cpp).
+Use the [concept art gallery](design/README.md) to compare each intended view with its in-game capture. The [interactive Gothic map](design/Greywater-Gothic.html) and [full-resolution map](design/Greywater-Gothic.png) show the planned routes and sightlines. Distances on the map are design estimates. The active road network, grades and pins live in [the survey](../Source/BlackthornProject/Survey.cpp).
 
 Start on Market Bridge. Cross west, climb High Wynd under the enclosed gallery, then take the turns up to the castle ward. The optional Crown Stair on the east flank of the castle climbs 49 m to the overlook. Return to the ward and head down to the High Arch. Cross to St Orra's, explore the churchyard or the ledge through Fir Wood, then descend through Vesper Close and cross the low bridge to complete the circuit.
 
@@ -36,7 +36,31 @@ Run the [camera study](architecture.md#targeted-checks). Compare the same PNGs a
 
 Use the [walk test](architecture.md#targeted-checks) on each route in both directions, then walk along the edges of the affected lanes at regular speed. Review low-angle reflections, stair movement and distant detail transitions while moving. Compare the same camera pans on the same machine before adding more geometry or lights. The measurements in Earlier studies belong to the original map.
 
-### Map travel and jump checks
+### Castle ward and St Orra's
+
+These pairs use the same horizontal position and viewing angle. The camera follows the new ground height. Use `.\Play.cmd audit 1440p` to repeat the 48 stops in the [review route](../Tools/ReviewRoute.txt).
+
+| Approach | Earlier | Current |
+| --- | --- | --- |
+| Rear of the castle houses | [Overhanging floors](views/OldRampart.jpg) | [Grounded workshops](views/ValeRampart.jpg) and [the service lane](views/ValeService.jpg) |
+| Upper ward | [Sloping pavement](views/OldWard.jpg) | [Retaining wall and stair](views/ValeWard.jpg) with [lamps on masonry piers](views/ValeStairStart.jpg) |
+| St Orra's from High Arch | [Rock trench](views/OldChapel.jpg) | [Regraded bank](views/ValeChapel.jpg) and [processional stair](views/ValePilgrim.jpg) |
+
+Check the [side door](views/ValeDoorway.jpg) for headroom and the [upper steps](views/ValeChancel.jpg) for gaps in the paving. Both route runs passed all 278 legs, covering 12.04 km each way.
+
+The [Market Bridge jump](views/BridgeJump.mp4) shows the lower parapet collision and splash. The measured jump reached 1.31 m. The same test cleared the High Arch parapet and a low churchyard wall. The [boundary crossing](views/Mist.mp4) shows the minimap fading with the landscape. All four edges returned the walker to a different road heading inland. A partial crossing followed by a retreat kept the walker on the original road.
+
+The 39 standard view checks and eight map destinations passed at both 1280 by 720 and 2560 by 1440. The 1440p benchmark on the RTX 4060 assembled 143,405 instances of 71 mesh types in 1.67 seconds after engine startup, with no missing meshes.
+
+| Offscreen camera pan | Mean frame time | 95th percentile | 99th percentile |
+| --- | ---: | ---: | ---: |
+| High Wynd at night | 10.48 ms | 15.44 ms | 16.84 ms |
+| Market Bridge at sunrise | 11.62 ms | 17.98 ms | 18.79 ms |
+| Crown at night | 11.30 ms | 14.30 ms | 14.75 ms |
+
+Average frame times stayed within 0.31 ms of the previous run. The slowest part of the Market Bridge pan still exceeds the 16.67 ms budget for 60 FPS.
+
+### Earlier map travel and jump checks
 
 The input checks at 1280 × 720 and 2560 × 1440 clicked all eight destination labels and confirmed each arrival. The grounded jump rose 81.6 cm on Market Bridge. The walker cleared the water at South Ford and landed with one splash. The next trip to Market Bridge cleared the water effects.
 

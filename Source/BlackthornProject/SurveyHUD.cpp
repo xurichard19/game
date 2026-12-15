@@ -140,13 +140,13 @@ void ASurveyHUD::DrawHUD()
     Super::DrawHUD();
     auto* PC=Cast<ARoamController>(GetOwningPlayerController());
     if (!PC || !PC->GetPawn() || !Canvas) return;
-    if (PC->IsSettingsOpen())
+    const bool Full=PC->IsMapOpen();
+    if (PC->IsSettingsOpen() || (!Full && !PC->IsMinimapVisible()))
     {
-        DrawSettings(*PC);
+        DrawMist(PC->BoundaryMist(),PC->Controls().bNight);
+        if (PC->IsSettingsOpen()) DrawSettings(*PC);
         return;
     }
-    const bool Full=PC->IsMapOpen();
-    if (!Full && !PC->IsMinimapVisible()) return;
     if (!Relief) CreateRelief();
     float W=Canvas->SizeX,H=Canvas->SizeY;
     // Size/S stays at least 518 px on the open map even in a narrow window.
@@ -252,6 +252,7 @@ void ASurveyHUD::DrawHUD()
         DrawLine(Tip.X,Tip.Y,End.X,End.Y,k?Ivory:Dark,(k?3:6)*S);
         DrawLine(P.X,P.Y,End.X,End.Y,k?Ivory:Dark,(k?3:6)*S);
     }
+    DrawMist(PC->BoundaryMist(),PC->Controls().bNight);
 }
 
 void ASurveyHUD::DrawSettings(const ARoamController& PC)

@@ -14,6 +14,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -46,11 +47,12 @@ AWalker::AWalker()
     GetCharacterMovement()->MaxWalkSpeed = Roam::FControls{}.Pace(false);
     GetCharacterMovement()->MaxAcceleration = 3200;
     GetCharacterMovement()->BrakingDecelerationWalking = 3400;
-    // One press launches the character about 82 cm under normal gravity.
+    // A 1.31 m arc clears the bridge coping. One impulse, no hold-to-hover.
     JumpMaxCount = 1;
     JumpMaxHoldTime = 0.f;
-    GetCharacterMovement()->JumpZVelocity = 400.f;
-    GetCharacterMovement()->AirControl = .23f;
+    GetCharacterMovement()->JumpZVelocity = 620.f;
+    GetCharacterMovement()->GravityScale = 1.5f;
+    GetCharacterMovement()->AirControl = .43f;
 }
 
 void AWalker::BeginPlay()
@@ -73,9 +75,27 @@ void AWalker::BeginPlay()
     UGameplayStatics::SpawnSound2D(this,Wind);
 }
 
+void AWalker::Landed(const FHitResult& Hit)
+{
+    // The spring only moves the viewpoint, never the collision capsule.
+    LandingDrop=FMath::Clamp((-GetVelocity().Z-350.f)*.013f,0.f,7.5f);
+    LandingAge=0.f;
+    Super::Landed(Hit);
+}
+
 void AWalker::Tick(float Dt)
 {
     Super::Tick(Dt);
+    auto* Movement=GetCharacterMovement();
+    const float Falling=Movement->IsFalling() ? FMath::Clamp(float(-GetVelocity().Z/340.),0.f,1.f) : 0.f;
+    Movement->GravityScale=1.5f+.55f*Falling;
+    if(LandingAge<.38f)
+    {
+        LandingAge=FMath::Min(.38f,LandingAge+Dt);
+        const float T=LandingAge/.38f;
+        const float Dip=LandingDrop*FMath::Sin(UE_PI*T)*FMath::Square(1.f-T)*2.55f;
+        View->SetRelativeLocation(FVector(0,0,77.-Dip));
+    }
     const double Altitude=GetActorLocation().Z*.01;
     View->PostProcessBlendWeight=Survey::Fade(90.,165.,Altitude);
     View->PostProcessSettings.DepthOfFieldFocalDistance=3600.f;
@@ -192,7 +212,8 @@ void ARoamController::SetOverlay(Roam::EOverlay Next)
         if (auto* Walker = GetCharacter())
         {
             Walker->StopJumping();
-            Walker->GetCharacterMovement()->StopMovementImmediately();
+            if(Walker->GetCharacterMovement()->IsMovingOnGround())
+                Walker->GetCharacterMovement()->StopMovementImmediately();
         }
     }
     else
@@ -360,6 +381,7 @@ bool ARoamController::FinishTravel(const FVector& Goal,const FRotator& Facing)
 {
     if (!GetPawn()->TeleportTo(Goal, FRotator(0,Facing.Yaw,0),false,false)) return false;
     if (auto* Walker=Cast<AWalker>(GetPawn())) { Walker->StopJumping(); Walker->ClearWater(); }
+    ReturnTime=0.f;
     GetPawn()->GetMovementComponent()->StopMovementImmediately();
     SetControlRotation(Facing);
     if(PlayerCameraManager) PlayerCameraManager->SetGameCameraCutThisFrame();
@@ -376,9 +398,15 @@ void ARoamController::PlayerTick(float Dt)
     if (bSmoke && CheckWalk(++InspectionFrame)) return;
     if (bInspect)
     {
-        Inspect();
-        if (InspectionFrame < (bSmoke?25:125)) return;
+        static const bool Roaming=FParse::Param(FCommandLine::Get(),TEXT("ValeRoam"));
+        if(Roaming) CheckRoaming(++InspectionFrame);
+        else
+        {
+            Inspect();
+            if(InspectionFrame < (bSmoke?25:125)) return;
+        }
     }
+    if(!IsSettingsOpen()) UpdateBoundary(Dt);
     if (WasInputKeyJustPressed(EKeys::Escape))
     {
         SetOverlay(Overlay == Roam::EOverlay::None ? Roam::EOverlay::Settings : Roam::EOverlay::None);
@@ -419,6 +447,11 @@ void ARoamController::PlayerTick(float Dt)
         }
         return;
     }
+    if(ReturnTime>1.12f)
+    {
+        Walker->AddMovementInput(FRotator(0.,GetControlRotation().Yaw,0.).Vector());
+        return;
+    }
     auto* OnFoot=Cast<AWalker>(Walker);
     if (WasInputKeyJustReleased(EKeys::SpaceBar)) Walker->StopJumping();
     if (WasInputKeyJustPressed(EKeys::SpaceBar) && Walker->GetCharacterMovement()->IsMovingOnGround() && Walker->CanJump())
@@ -453,6 +486,56 @@ void ARoamController::Inspect()
         auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
         return Mode && Mode->IsNight()==Night && Preferences.bNight==Night;
     };
+    static const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("ValeAudit"));
+    if(Audit)
+    {
+        // The review list is name, north, east, yaw, pitch, then walking frames.
+        // Stand where collision allows, even under eaves outside map-safe zones.
+        static TArray<FString> Stops;
+        if(Frame==1)
+        {
+            bMinimap=false;
+            SetLighting(FParse::Param(FCommandLine::Get(),TEXT("AuditNight")));
+            FFileHelper::LoadFileToStringArray(Stops,*(FPaths::ProjectDir()/TEXT("Tools/ReviewRoute.txt")));
+        }
+        static int32 Next=0, Start=15;
+        if(Frame<Start) return;
+        if(Next>=Stops.Num())
+        {
+            UE_LOG(LogTemp,Display,TEXT("VALE_AUDIT %s stops=%d"),Stops.Num() ? TEXT("DONE") : TEXT("FAIL"),Stops.Num());
+            FPlatformMisc::RequestExit(false); return;
+        }
+        TArray<FString> Words;
+        Stops[Next].ParseIntoArrayWS(Words);
+        if(Words.Num()!=6)
+        {
+            UE_LOG(LogTemp,Warning,TEXT("VALE_AUDIT FAIL row %d"),Next+1);
+            ++Next; return;
+        }
+        int32 Walk=FCString::Atoi(*Words[5]), T=Frame-Start;
+        if(T==0)
+        {
+            const double X=FCString::Atod(*Words[1]),Y=FCString::Atod(*Words[2]);
+            const FRotator Face(FCString::Atod(*Words[4]),FCString::Atod(*Words[3]),0.);
+            FHitResult Hit;
+            const FVector P(X*100.,Y*100.,Survey::Elevation(X,Y)*100.);
+            FCollisionQueryParams Q(SCENE_QUERY_STAT(ReviewFloor),false,GetPawn());
+            if(!GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,165),P-FVector(0,0,800),ECC_Pawn,Q)
+                || !FinishTravel(Hit.ImpactPoint+FVector(0,0,102),Face))
+            {
+                UE_LOG(LogTemp,Warning,TEXT("VALE_AUDIT blocked %s"),*Words[0]);
+                ++Next; Start=Frame+1; return;
+            }
+        }
+        if(T>=14 && T<14+Walk) GetCharacter()->AddMovementInput(FRotator(0.,GetControlRotation().Yaw,0.).Vector());
+        if(T==26+Walk)
+        {
+            UE_LOG(LogTemp,Display,TEXT("VALE_AUDIT %s %s"),*Words[0],*GetPawn()->GetActorLocation().ToString());
+            FScreenshotRequest::RequestScreenshot(Words[0]+TEXT(".png"),false,false);
+            ++Next; Start=Frame+3;
+        }
+        return;
+    }
     static const bool Study=FParse::Param(FCommandLine::Get(),TEXT("ValeStudy"));
     static const bool Bench=FParse::Param(FCommandLine::Get(),TEXT("ValeBench"));
     if(Bench)
@@ -641,7 +724,7 @@ void ARoamController::Inspect()
     if(MovementFrame>=13 && MovementFrame<=72)JumpApex=FMath::Max(JumpApex,GetPawn()->GetActorLocation().Z-JumpOriginZ);
     if(MovementFrame==74)
     {
-        bJumpCheck=JumpApex>79. && JumpApex<84. && GetCharacter()->GetCharacterMovement()->IsMovingOnGround();
+        bJumpCheck=JumpApex>128. && JumpApex<134. && GetCharacter()->GetCharacterMovement()->IsMovingOnGround();
         UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_JUMP %s %.1f cm"),bJumpCheck?TEXT("PASS"):TEXT("FAIL"),JumpApex);
         bLightingCheck=LightingIs(false);
         bWeatherCheck=Preferences.Rain==0;
@@ -831,7 +914,7 @@ void ARoamController::Inspect()
                 FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Burn%03d.png"),(Test-152)/2),false,false);
         }
         if(Test==164) Press(EKeys::W,true);
-        if(Test==310) FScreenshotRequest::RequestScreenshot(TEXT("Ripples.png"),false,false);
+        if(Test==311) FScreenshotRequest::RequestScreenshot(TEXT("Ripples.png"),false,false);
         if(Test==343) Press(EKeys::W,false);
         if(Test==356)
         {
@@ -843,7 +926,7 @@ void ARoamController::Inspect()
         }
         if(Test==359) Press(EKeys::SpaceBar,false);
         if(Test==382) bFordCheck &= !OnFoot->InWater() && GetCharacter()->GetCharacterMovement()->IsFalling();
-        if(Test==408) FScreenshotRequest::RequestScreenshot(TEXT("Splash.png"),false,false);
+        if(Test==407) FScreenshotRequest::RequestScreenshot(TEXT("Splash.png"),false,false);
         if(Test==452)
         {
             UE_LOG(LogTemp,Display,TEXT("VALE_FORD return=%d"),OnFoot->WetFootfalls);

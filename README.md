@@ -4,6 +4,8 @@ Explore Greywater Vale, a deserted Scottish castle town built into both sides of
 
 ![Market Bridge and the upper wards](docs/views/ValeMarket.jpg)
 
+Browse the [four approved Gothic concepts](docs/design/README.md) alongside their in-game views, or explore the [interactive region map](docs/design/Greywater-Gothic.html).
+
 Follow the gold route on the [map](docs/views/ValeChart.jpg) west through [High Wynd](docs/views/ValeWynd.jpg). The old inn stands on the left below the covered gallery. Climb the hairpins to the keep and turn up the Crown Stair for [the view over the town](docs/views/ValeCrown.jpg). Come back down to cross [High Arch](docs/views/ValeArch.jpg) towards the cathedral. The longer eastern loop leads through Fir Wood and onto [the cliff path](docs/views/ValeLedge.jpg).
 
 These 1440p captures show the [moonlit river](docs/views/ValeMoon.jpg), [quayside](docs/views/ValeQuay.jpg), [timber gallery](docs/views/ValeGallery.jpg), [castle gate](docs/views/ValeGate.jpg) and [Crown Stair at night](docs/views/ValeDescent.jpg).
@@ -16,7 +18,7 @@ Open **Play.cmd** to start fullscreen at your desktop resolution. Use `.\Play.cm
 | --- | --- |
 | Mouse and WASD | Look and walk |
 | Left Shift | Sprint at twice walking speed |
-| Space | Jump while on the ground |
+| Space | Jump from the ground, including over low walls and bridge parapets |
 | N | Switch between foggy sunrise and a clearer moonlit night |
 | H | Hide or restore the minimap |
 | M | Open or close the estate map |
@@ -27,6 +29,14 @@ Open **Play.cmd** to start fullscreen at your desktop resolution. Use `.\Play.cm
 In **Settings**, drag the sliders for sensitivity (10-300%) and walking speed (2-8 m/s). Choose **Day** or **Night** and set the weather to **After rain**, **Light rain** or **Downpour**. Tab and the arrow keys also work. **Resume** or **Esc** saves settings. **Defaults** restores 100% sensitivity, 5 m/s, Day and After rain.
 
 The sun and moon stay fixed. Preferences persist between launches. Position resets to Market Bridge. All eight named destinations are accessible on foot. Both bridges are walkable and the buildings remain closed.
+
+## Mist at the boundary
+
+Head out along any road that leaves the chart. The landscape, minimap and full map disappear into a bank of mist. Turn back before it closes in to retrace your steps. Continue through and you emerge walking inland on a different road. Your lighting and weather stay the same. See the [mist crossing](docs/views/Mist.mp4).
+
+On Market Bridge, face the river between two lamps, walk forward and press **Space** just before reaching the low stone parapet. You can [jump over it into the water](docs/views/BridgeJump.mp4). The lamp posts and tall walls are solid.
+
+On a bridge, line up between the lamps and jump about two metres before the parapet at a normal walking pace. You can drop into the river below either span. For a gentler route into the water, use the ford.
 
 ## South Ford
 
