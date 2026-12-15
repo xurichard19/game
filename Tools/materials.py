@@ -131,6 +131,7 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
 
 
 build("M_Sky", {"Eye": ue.MaterialExpressionCameraVectorWS,
+                "Observer": ue.MaterialExpressionCameraPositionWS,
                 "Storm": ue.MaterialExpressionTextureObject,
                 "Moonlight": ue.MaterialExpressionScalarParameter,
                 "SkyMap": ue.MaterialExpressionTextureObject}, unlit=True)
@@ -152,17 +153,18 @@ build("M_Moor", {"Pos": ue.MaterialExpressionWorldPosition, "Paint": ue.Material
                  "Atlas": ue.MaterialExpressionTextureObject,
                  **{key: ue.MaterialExpressionTextureObject for key in scans if key != "Storm"}},
       [("SurfaceNormal", kind.CMOT_FLOAT3, mp.MP_NORMAL),
+       ("MetalFraction", kind.CMOT_FLOAT1, mp.MP_METALLIC),
        ("Reflectance", kind.CMOT_FLOAT1, mp.MP_SPECULAR),
        ("Crevices", kind.CMOT_FLOAT1, mp.MP_AMBIENT_OCCLUSION),
        ("SurfaceRoughness", kind.CMOT_FLOAT1, mp.MP_ROUGHNESS)])
 
 # The workshop uses the original UVs on the scanned botanical assets.
-def source(label, filename, linear):
-    path = "/Game/Scans/" + filename.stem
+def source(label, filename, linear, folder="/Game/Scans"):
+    path = folder + "/" + filename.stem
     if not assets.does_asset_exist(path):
         task=ue.AssetImportTask()
         task.filename=str(filename)
-        task.destination_path="/Game/Scans"
+        task.destination_path=folder
         task.automated=True
         task.save=False
         ue.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
@@ -181,6 +183,14 @@ def source(label, filename, linear):
 
 obj=ue.MaterialExpressionTextureObject
 coord=ue.MaterialExpressionTextureCoordinate
+source("Twill",FOREST.parent/"Workshop"/"WyndTwill.png",False,"/Game/Surfaces")
+source("Peel",FOREST.parent/"Workshop"/"OrchardSkin.png",True,"/Game/Surfaces")
+build("M_Supper", {"Coord":coord,"Twill":obj,"OakColor":obj,"OakNormal":obj,
+                   "Peel":obj,"Paint":ue.MaterialExpressionVertexColor,
+                   "Pos":ue.MaterialExpressionWorldPosition},
+      [("Bump",kind.CMOT_FLOAT3,mp.MP_NORMAL),("Occlusion",kind.CMOT_FLOAT1,mp.MP_AMBIENT_OCCLUSION),
+       ("Rough",kind.CMOT_FLOAT1,mp.MP_ROUGHNESS),("Metal",kind.CMOT_FLOAT1,mp.MP_METALLIC),
+       ("Spec",kind.CMOT_FLOAT1,mp.MP_SPECULAR),("Glow",kind.CMOT_FLOAT3,mp.MP_EMISSIVE_COLOR)],tangent=True)
 source("Needles",FOREST.parent/"Silva"/"PineBranch.png",False)
 build("M_Branch", {"Coord":coord,"Needles":obj,"Position":ue.MaterialExpressionWorldPosition},
       [("Coverage",kind.CMOT_FLOAT1,mp.MP_OPACITY_MASK),("LeafNormal",kind.CMOT_FLOAT3,mp.MP_NORMAL),

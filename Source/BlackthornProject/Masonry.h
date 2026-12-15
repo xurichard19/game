@@ -72,7 +72,7 @@ namespace Masonry
             Rod(P,P+Z*H,R,R,C,Code,Sides);
             Rod(P+Z*H,P+Z*(H+.005),R,0,C,Code,Sides);
         }
-        void Submit(AActor* Owner,UMaterialInterface* Material,bool Collision,bool Shadow=true,bool Landing=false,bool Invisible=false)
+        void Submit(AActor* Owner,UMaterialInterface* Material,bool Collision,bool Shadow=true,bool Landing=false,bool Invisible=false,float MaxDistance=0.f)
         {
             if(!Pos.Num()) return;
             FString Key;
@@ -89,6 +89,7 @@ namespace Masonry
             Mesh->SetupAttachment(Owner->GetRootComponent());
             Mesh->SetMobility(EComponentMobility::Movable);
             Mesh->SetCastShadow(Shadow);
+            if(MaxDistance>0.f) Mesh->SetCullDistance(MaxDistance);
             Mesh->SetHiddenInGame(Invisible);
             Mesh->SetCanEverAffectNavigation(false);
             Mesh->SetGenerateOverlapEvents(false);

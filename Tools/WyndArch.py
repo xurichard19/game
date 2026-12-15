@@ -1,6 +1,12 @@
 """Stone crossing and matching open balustrade, in metres. The front faces +X."""
 from math import cos, sin, pi
-from Keep import Carving, circle, ASH, CAP, SHADE, MARBLE, BRASS
+from Keep import Carving, circle
+
+ASH = "32_158_150_134"
+CAP = "32_182_175_157"
+SHADE = "32_115_109_101"
+MARBLE = "32_139_131_120"
+BRASS = "25_166_121_54"
 
 
 def arcade(m, x, y, z, length, bays, height, return_rail=False):

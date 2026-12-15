@@ -24,10 +24,17 @@ void Masonry::FWorkshop::Submit(AActor* Owner)
         Parts->SetGenerateOverlapEvents(false);
         Parts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Parts->SetStaticMesh(Mesh);
+        if(Name==TEXT("Supper")) Parts->SetCastContactShadow(false);
         if(Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge")))
             Parts->SetCullDistances(6500,10300);
         else if(Name.StartsWith(TEXT("MossRock")))
             Parts->SetCullDistances(26000,42500);
+        else if(Name==TEXT("WyndTuft") || Name==TEXT("WyndLeaves"))
+            Parts->SetCullDistances(2400,3600);
+        else if(Name==TEXT("WyndIvy") || Name==TEXT("WyndUrn") || Name==TEXT("Supper"))
+            Parts->SetCullDistances(7300,9700);
+        else if(Name==TEXT("WyndLantern") || Name==TEXT("WyndPost") || Name==TEXT("WyndRail"))
+            Parts->SetCullDistances(12000,16800);
         Parts->AddInstances(Group.Value,false,false,false);
         Parts->RegisterComponent();
         Count+=Group.Value.Num();
@@ -56,8 +63,10 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     FMemoryReader File(Buffer);
     uint32 Magic=0,Points=0,Faces=0,Slots=0;
     File << Magic << Points << Faces << Slots;
-    if(Magic!=0x314b5442 || !Points || !Faces || !Slots || Slots>32 ||
-        16LL+Slots*32LL+Points*12LL+Faces*40LL!=Buffer.Num()) return false;
+    // BTK2 adds a single occlusion byte per point after the position array.
+    const bool HasLight=Magic==0x324b5442;
+    if((Magic!=0x314b5442 && !HasLight) || !Points || !Faces || !Slots || Slots>32 ||
+        16LL+Slots*32LL+Points*(HasLight?13LL:12LL)+Faces*40LL!=Buffer.Num()) return false;
     FString Name=FPaths::GetBaseFilename(Filename);
     FString PackageName=TEXT("/Game/Workshop/")+Name;
     UPackage* Package=CreatePackage(*PackageName);
@@ -106,6 +115,8 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         File << X << Y << Z;
         Positions[Desc.CreateVertex()]=FVector3f(X*100.f,Y*100.f,Z*100.f);
     }
+    const uint8* Light=HasLight ? Buffer.GetData()+File.Tell() : nullptr;
+    if(HasLight) File.Seek(File.Tell()+Points);
     for(uint32 I=0;I<Faces;I++)
     {
         uint8 Slot,R,G,B;
@@ -120,7 +131,14 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             if(Index>=Points) return false;
             auto Id=Desc.CreateVertexInstance(FVertexID(Index));
             Instances[C]=Id;
-            Colors[Id]=FVector4f(R/255.f,G/255.f,B/255.f,1.f);
+            // The mesh builder encodes RGB as sRGB. Invert that step here
+            // for BTK2's three data bytes, keeping old BTK1 tints unchanged.
+            if (HasLight)
+            {
+                const FLinearColor Data=FLinearColor::FromSRGBColor(FColor(R,G,Light[Index]));
+                Colors[Id]=FVector4f(Data.R,Data.G,Data.B,1.f);
+            }
+            else Colors[Id]=FVector4f(R/255.f,G/255.f,B/255.f,1.f);
             UVs.Set(Id,0,FVector2f(U,V));
         }
         Desc.CreateTriangle(Groups[Slot],MakeArrayView(Instances));
@@ -134,7 +152,7 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
         auto& Src=Mesh->GetSourceModel(I);
         Src.BuildSettings.bRecomputeNormals=true;
         Src.BuildSettings.bRecomputeTangents=true;
-        Src.BuildSettings.bUseMikkTSpace=false;
+        Src.BuildSettings.bUseMikkTSpace=HasLight;
         Src.BuildSettings.bGenerateLightmapUVs=false;
         Src.BuildSettings.bRemoveDegenerates=true;
         Src.BuildSettings.bUseFullPrecisionUVs=true;

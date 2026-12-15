@@ -4,7 +4,9 @@ A first-person walk across one square kilometre of deserted castle grounds in a 
 
 ![The approach to the arch on High Wynd](docs/views/HighWyndNight.png)
 
-See [High Wynd at sunrise](docs/views/HighWynd.png) or take a closer look at the [inn](docs/views/MoonInn.png). Press **T** to explore the market lane leading to the [chapter house](docs/views/ChapterHouse.png). Press **B** for the stair 134 metres above the valley.
+Walk to the left of the arch to inspect the [cloth, fruit and pewter](docs/views/TablePlay.png) outside the inn. The [candlelit table](docs/views/Supper.png) shows the same scene from a lower camera.
+
+Press **V** to return to the inn, **N** for the night view above and **H** to hide the minimap. See [High Wynd at sunrise](docs/views/HighWynd.png) or take a closer look at the [inn](docs/views/MoonInn.png). Press **T** to explore the market lane leading to the [chapter house](docs/views/ChapterHouse.png). Press **B** for the stair 134 metres above the valley.
 
 [The Crown](docs/views/Crown.png) · [Rooftop walk](docs/views/Gallery.png) · [Fir Wood](docs/views/Forest.png) · [Old Town](docs/views/OldTown.png) · [Gatehouse](docs/views/Portal.png) · [Map](docs/views/Chart.png) · [Settings](docs/views/Settings.png)
 

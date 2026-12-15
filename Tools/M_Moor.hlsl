@@ -37,23 +37,61 @@ float3 base=pow(saturate(Paint.rgb),2.15);
 float h=.002*detail;
 SurfaceRoughness=.81;
 Reflectance=.36;
+MetalFraction=0.;
 Crevices=1.;
 float wet=0.;
 float2 relief=float2(0.,0.);
-if (id==26) {
-    // Chipped capstones use modelled edges and a film of rain between the high spots.
-    float2 q=uv*.65;
-    float3 grit=RockColor.SampleGrad(AtlasSampler,q,gx*.65,gy*.65).rgb;
-    float2 rough=RockARM.SampleGrad(AtlasSampler,q,gx*.65,gy*.65).rg;
-    float2 bump=RockNormal.SampleGrad(AtlasSampler,q,gx*.65,gy*.65).rg*2.-1.;
-    float film=g.n(uv*.7)+.35*g.n(uv*3.5)-.24*rough.x+.13*detail;
-    wet=smoothstep(.09,.73,film)*smoothstep(.52,.96,N.z);
-    base*=clamp(grit*3.8,.43,1.45)*(.95+.24*large+.09*detail);
-    relief=bump*.56;
-    Reflectance=.57;
-    SurfaceRoughness=.23+.18*rough.g;
-    Crevices=.5+.5*rough.r;
-    h=.001*detail;
+if (id==26 || id==32 || id==36) {
+    // The same scan works across the entire street. Project at two scales,
+    // preserving tiny roughness on the stone even when its edges are wet.
+    float rate=id==26?.88:.57;
+    float2 q=uv*rate;
+    float3 grit=RockColor.SampleGrad(AtlasSampler,q,gx*rate,gy*rate).rgb;
+    float2 rough=RockARM.SampleGrad(AtlasSampler,q,gx*rate,gy*rate).rg;
+    float2 grain=RockNormal.SampleGrad(AtlasSampler,q,gx*rate,gy*rate).rg*2.-1.;
+    float2 fleck=RockNormal.SampleGrad(AtlasSampler,uv*2.31,gx*2.31,gy*2.31).rg*2.-1.;
+    float basin=g.n(uv*.89)+.37*detail-.29*rough.r+.28*large;
+    base*=clamp(grit*4.,.32,1.69)*(.95+.26*large+.22*detail);
+    relief=grain*.92+fleck*.22;
+    Reflectance=.44;
+    Crevices=.24+.76*rough.r;
+    h=.0011*detail;
+    if (id==32) {
+        // Water stains gather in the sheltered joints under the coping.
+        float run=g.n(uv*float2(6.1,.39))+.44*g.n(uv*float2(19.,.81));
+        float damp=saturate(.73*basin+.56*run+.18*detail-.3);
+        base*=lerp(float3(1.02,1.,.96),float3(.37,.44,.32),smoothstep(.48,.95,damp));
+        SurfaceRoughness=.3+.46*rough.g-.17*damp;
+        wet=.64*damp*saturate(.17+.88*N.z);
+    } else if (id==26) {
+        float pools=smoothstep(.17,.74,basin+.57*Style.y);
+        wet=lerp(.13,.97,pools)*smoothstep(.38,.95,N.z);
+        SurfaceRoughness=.28+.25*rough.g;
+        base*=(.56+.44*smoothstep(.28,.99,N.z))*(.87+.39*detail);
+    } else {
+        // Water between the setts. A rough bed is visible through the film.
+        base*=.22;
+        wet=1.;
+        relief=grain*.21;
+        h=0.;
+        Reflectance=.31;
+        SurfaceRoughness=.14;
+    }
+} else if (id==30 || id==31) {
+    float rim=1.-saturate(dot(N,Eye));
+    base*=.89+.57*detail+.45*large+.37*rim*rim;
+    if (id==30) base*=float3(.94,.88,.64);
+    Reflectance=id==30?.15:.21;
+    SurfaceRoughness=id==30?.51+.18*detail:.7;
+    h=.00019*detail;
+} else if (id==34 || id==35) {
+    // Patina breaks the highlights on iron. Stoneware keeps its clear glaze.
+    float wear=saturate(.42+.51*large+1.18*detail);
+    MetalFraction=id==34?.88-.52*wear:0.;
+    base*=id==34?lerp(float3(1.44,1.49,1.54),float3(.86,.55,.39),wear):1.+.12*detail;
+    SurfaceRoughness=id==34?.24+.38*wear:.18+.07*detail;
+    Reflectance=.53;
+    h=id==34?.00046*detail:.00006*detail;
 } else if (id==13 || id==14 || id==17 || id==12 || id==18) {
     // Uninterrupted quarried rock on each hewn block. Shift the cut on each stone.
     float scale=id==12?.19:(id==13?.39:.55);
@@ -206,7 +244,7 @@ if(id==0 || id==1 || id==6 || id==21) {
         SurfaceRoughness=lerp(SurfaceRoughness,lr.g*.77+.12,mixAmount);
         h=lerp(h,.045*g.lum(litter),mixAmount);
     }
-} else if(id==4 || id==10 || id==20) {
+} else if(id==4 || id==10 || id==20 || id==33) {
     float2 wood=uv*float2(id==10?27.:71.,1.83);
     float f=wood.x+g.n(uv*float2(3.,1.03))*4.+detail*.18;
     float fibre=g.n(float2(f,wood.y))*.76+.24*g.n(float2(f*3.5,wood.y));
@@ -217,7 +255,7 @@ if(id==0 || id==1 || id==6 || id==21) {
     h+=(id==10?.014:.004)*knot;
     Crevices=.57+.43*knot;
     SurfaceRoughness=id==10?.875:.68;
-    if(id==20 || id==4) {
+    if(id!=10) {
         bool horizontal=Style.y>.5 || a.z>.74;
         float2 oq=(horizontal?uv:uv.yx)*.52;
         float2 sx=(horizontal?gx:gx.yx)*.52,sy=(horizontal?gy:gy.yx)*.52;
@@ -229,20 +267,28 @@ if(id==0 || id==1 || id==6 || id==21) {
         Crevices*=.41+.59*arm.x;
         SurfaceRoughness=.14+.63*arm.y;
         h+=.016*g.lum(oak);
+        if(id==33) {
+            h*=.47;
+            SurfaceRoughness=.28+.41*arm.y;
+            base*=.75+fibre*.43;
+        }
     }
 } else {
     base*=1.+large*.37+detail*.27;
     h=.0006*detail;
     if(id==24) {
         float grazing=1.-saturate(dot(N,Eye));
-        base*=1.+.48*grazing*grazing+.11*detail;
+        float2 thread=sin(uv*1800.)*saturate(1.-dist*680.);
+        base*=1.+.65*grazing*grazing+.18*detail+.09*(thread.x+thread.y);
         SurfaceRoughness=.91;
         h=.00018*detail;
     }
     if(id==25) {
-        base*=1.58;
-        Reflectance=.94;
-        SurfaceRoughness=.25+.09*large+.025*detail;
+        float tarnish=saturate(.27+.58*large+.74*detail);
+        base*=1.27-.56*tarnish;
+        Reflectance=.63;
+        MetalFraction=.79-.42*tarnish;
+        SurfaceRoughness=.21+.31*tarnish;
         h=.00016*detail;
     }
     if(id==11) {
@@ -263,6 +309,6 @@ float3 U=(a.z>.74 || id==3 || a.x<=a.y) ? float3(1,0,0):float3(0,1,0);
 float3 V=(a.z>.74 || id==3) ? float3(0,1,0):float3(0,0,-1);
 float3 slope=relief.x*U+relief.y*V;
 faceNormal=normalize(faceNormal+slope-dot(slope,N)*N);
-SurfaceNormal=normalize(lerp(faceNormal,N,.19+.744*wet));
+SurfaceNormal=normalize(lerp(faceNormal,N,.19+(id==26?.54:.744)*wet));
 if(id==11) SurfaceNormal=normalize(float3(faceNormal.xy*.39,.88));
 return max(base,.001);

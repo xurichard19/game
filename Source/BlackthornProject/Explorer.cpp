@@ -701,20 +701,78 @@ void ARoamController::Inspect()
     // Measure wall time rather than the inspection's simulation clock.
     static const bool TownBench=FParse::Param(FCommandLine::Get(),TEXT("TownBench"));
     static const bool WyndBench=FParse::Param(FCommandLine::Get(),TEXT("WyndBench"));
-    if (TownBench || WyndBench)
+    static const bool Study=FParse::Param(FCommandLine::Get(),TEXT("WyndStudy"));
+    static const bool Supper=FParse::Param(FCommandLine::Get(),TEXT("SupperStudy"));
+    static const bool SupperBench=FParse::Param(FCommandLine::Get(),TEXT("SupperBench"));
+    const FRotator TableView(-38.,Survey::WyndYaw-90.,0.);
+    if ((Supper || SupperBench) && Frame==16)
     {
-        static double Start;
+        const auto Here=Survey::WyndBase+Survey::WyndForward*6.28-Survey::WyndRight*1.102;
+        if (!FinishTravel((Here+FVector(0,0,1.16))*Survey::WorldScale,TableView))
+            FPlatformMisc::RequestExitWithStatus(false,1);
+    }
+    if (Supper)
+    {
+        // Repeatable inspection from the lane, then two detail views. Only
+        // change the test camera. Gameplay and the exposure stay untouched.
+        if (Frame==1) bMinimap=false;
+        if (Frame==96) FScreenshotRequest::RequestScreenshot(TEXT("TableDay.png"),false,false);
+        if (Frame==99) SetLighting(true);
+        if (Frame==155) FScreenshotRequest::RequestScreenshot(TEXT("TablePlay.png"),false,false);
+        if (Frame==159 || Frame==216)
+        {
+            auto* Lens=GetPawn()->FindComponentByClass<UCameraComponent>();
+            const bool Front=Frame==159;
+            Lens->SetRelativeLocation(FVector(0.,Front?0.:38.,Front?42.:49.));
+            Lens->SetFieldOfView(Front?49.f:34.f);
+            SetControlRotation(FRotator(Front?-26.8:-35.,Survey::WyndYaw-(Front?90.:116.),0.));
+        }
+        if (Frame==210) FScreenshotRequest::RequestScreenshot(TEXT("Table.png"),false,false);
+        if (Frame==261) FScreenshotRequest::RequestScreenshot(TEXT("Orchard.png"),false,false);
+        if (Frame==265)
+        {
+            auto* Lens=GetPawn()->FindComponentByClass<UCameraComponent>();
+            Lens->SetRelativeLocation(FVector(-9.,-26.,43.));
+            Lens->SetFieldOfView(58.f);
+            SetControlRotation(FRotator(-17.3,Survey::WyndYaw-76.,0.));
+        }
+        if (Frame==311) FScreenshotRequest::RequestScreenshot(TEXT("Supper.png"),false,false);
+        if (Frame==317) FPlatformMisc::RequestExit(false);
+        return;
+    }
+    if (Study)
+    {
+        if (Frame==1) bMinimap=false;
+        if (Frame==96) FScreenshotRequest::RequestScreenshot(TEXT("Day.png"),false,false);
+        if (Frame==101) SetLighting(true);
+        if (Frame==157) FScreenshotRequest::RequestScreenshot(TEXT("Night.png"),false,false);
+        if (Frame==160) SetControlRotation(FRotator(-4.,Survey::WyndYaw-27.,0.));
+        if (Frame==188) FScreenshotRequest::RequestScreenshot(TEXT("Close.png"),false,false);
+        if (Frame==191) SetControlRotation(FRotator(-17.,Survey::WyndYaw+5.,0.));
+        if (Frame==218) FScreenshotRequest::RequestScreenshot(TEXT("Paving.png"),false,false);
+        if (Frame==226) FPlatformMisc::RequestExit(false);
+        return;
+    }
+    if (TownBench || WyndBench || SupperBench)
+    {
+        static double Start, Previous, Samples[360];
         if (Frame==1) { SetLighting(true); bMinimap=false; }
-        if (Frame==20 && !JumpToLandmark(WyndBench?ELandmark::Wynd:ELandmark::Town)) FPlatformMisc::RequestExitWithStatus(false,1);
+        if (Frame==20 && !SupperBench && !JumpToLandmark(WyndBench?ELandmark::Wynd:ELandmark::Town)) FPlatformMisc::RequestExitWithStatus(false,1);
         if (Frame>=120)
         {
-            if (Frame==120) Start=FPlatformTime::Seconds();
-            FRotator View=WyndBench?Survey::WyndView():FRotator(9.,77.,0.);
+            const double Now=FPlatformTime::Seconds();
+            if (Frame==120) Start=Now;
+            else Samples[Frame-121]=1000.*(Now-Previous);
+            Previous=Now;
+            FRotator View=SupperBench?TableView:(WyndBench?Survey::WyndView():FRotator(9.,77.,0.));
             View.Yaw+=22.*FMath::Sin((Frame-120)*UE_DOUBLE_PI/180.);
             SetControlRotation(View);
             if (Frame==480)
             {
-                UE_LOG(LogTemp,Display,TEXT("%s_BENCH %.2f ms/frame"),WyndBench?TEXT("WYND"):TEXT("TOWN"),(FPlatformTime::Seconds()-Start)*1000./360.);
+                Algo::Sort(Samples);
+                UE_LOG(LogTemp,Display,TEXT("%s_BENCH %.2f ms/frame p95=%.2f p99=%.2f"),
+                    SupperBench?TEXT("SUPPER"):(WyndBench?TEXT("WYND"):TEXT("TOWN")),
+                    (Now-Start)*1000./360.,Samples[341],Samples[356]);
                 FPlatformMisc::RequestExit(false);
             }
         }

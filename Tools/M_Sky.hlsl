@@ -19,6 +19,12 @@ float split=pow(saturate(dot(v,normalize(float3(.77,.62,.30)))),6.);
 float3 drift=Storm.SampleLevel(StormSampler,float2(.382+angle*.195,.502-pitch*.426),0).rgb;
 float silver=pow(saturate(dot(drift,float3(.23,.67,.1))*1.44),1.74);
 float3 highSky=float3(.10,.167,.31)*(.36+silver*5.1)+float3(.38,.42,.51)*silver*silver;
+// A darker band of cloud over the western ridge frames the gold lights of the keep.
+float hill=1.-smoothstep(36.,120.,length(Observer.xy*.01-float2(-224.,-285.)));
+float broken=saturate(silver*.73+veil*.25+.33*dot(cloud-rain,float3(.22,.68,.1)));
+float3 edge=float3(.033,.064,.104)+float3(.225,.32,.47)*broken+
+            float3(.94,1.04,1.12)*pow(broken,4.);
+highSky=lerp(highSky,edge,hill);
 if (Moonlight>.5)
 {
     float3 dir=normalize(float3(-.517,-.828,.208));
@@ -32,7 +38,7 @@ if (Moonlight>.5)
     float2 disc=float2(dot(v,float3(-.848,.53,0.)),v.z-dir.z)/.016;
     float craters=SkyMap.SampleLevel(SkyMapSampler,.33+disc*.058,0).r;
     night+=halo*(1.-smoothstep(.014,.0154,d))*(1.12+2.5*craters)*(.71+.29*veil);
-    return lerp(night,highSky*.57,split);
+    return lerp(night,highSky*lerp(.57,.66,hill),split);
 }
 float3 sun=normalize(float3(-.535,-.845,.113));
 float d=length(v-sun);

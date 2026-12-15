@@ -1,4 +1,19 @@
 float3 p=Pos*.01;
+if(abs(Style.x-38.)<.45)
+{
+    float height=saturate(Style.y);
+    float body=smoothstep(0.,.24,height);
+    float3 light=lerp(float3(.18,.15,.54),float3(8.7,3.85,.72),body);
+    light=lerp(light,float3(2.3,.42,.036),smoothstep(.51,1.,height));
+    return light*(1.+.063*sin(TimeSec*8.1)+.046*sin(TimeSec*11.3));
+}
+if(abs(Style.x-37.)<.45)
+{
+    // Opal glass, bright in the centre and sooted inside the metal cage.
+    float spot=saturate(1.-2.*abs(Style.y-.46));
+    float variation=.92+.057*sin(p.z*52.+p.y*24.)+.018*sin(TimeSec*6.);
+    return float3(1.,.39,.072)*variation*(.94+8.1*spot*spot);
+}
 // A tapered rain streak covers a fraction of a pixel. The exposed leading
 // edge picks up the sky, fading to a dimmer tail in the direction of fall.
 if(abs(Style.x-29.)<.45)

@@ -27,7 +27,7 @@ flowchart TD
 
 Unreal loads the engine's Entry map. Our game mode builds the world when play begins. The map in the editor is initially empty. The C++ layout sets positions and builds the main structures. Blender supplies reusable models in `Content/Workshop`.
 
-Version 0.6 opens in first person on High Wynd. The spawn and the V shortcut both use `Survey::WyndSpawn()` and `Survey::WyndView()`. B still takes you to the original stair overlook.
+Blackthorn opens in first person on High Wynd. The spawn and the V shortcut both use `Survey::WyndSpawn()` and `Survey::WyndView()`. B still takes you to the original stair overlook.
 
 | File in Source/BlackthornProject | Responsibility |
 | --- | --- |
@@ -63,7 +63,11 @@ The controller rejects points outside the estate or inside a castle or canal foo
 
 Esc offers three weather settings independent of the time of day. **After rain** is the default and leaves the paving wet. **Light rain** and **Downpour** use one mesh with 530 or 1,900 streaks respectively. The mesh follows the camera while the drops fall in world space. An upward trace checks for cover after 40 cm of movement. Under cover, nearby drops fade and the rain sound softens.
 
-N and the Day / Night buttons both call the same controller function. The game mode changes the direction, colour and intensity of one light, updates the two fog layers, changes the cloud dome and recaptures the skylight. The direction of each visible disc is the opposite of the light direction, defined in `Grounds.cpp` and `Tools/M_Sky.hlsl`. These are two fixed states. Street lights illuminate a subset of the lamps without casting individual shadows. At the top of the stair the camera focuses on nearby stone. The effect fades out on the descent. On the Crown the focus shifts to distant roofs.
+N and the Day / Night buttons call the same controller function. The game mode changes the direction, colour and intensity of one light, updates the two fog layers, changes the cloud dome and recaptures the skylight. The direction of each visible disc is the opposite of the light direction, defined in `Grounds.cpp` and `Tools/M_Sky.hlsl`. These are two fixed states. At the top of the stair the camera focuses on nearby stone. The effect fades out on the descent. On the Crown the focus shifts to distant roofs.
+
+On High Wynd two short-range spotlights cast shadows at the inn and bridge. The smaller lamps use unshadowed fill lights and emissive glass. A post-process volume limits screen-space indirect lighting and higher quality reflections to the lane. The reflections can fade when the light source goes offscreen. No global Lumen or virtual shadow map setting is needed.
+
+The paving shares 17 vertices per stone across its 24 triangles. One collision surface carries the walker. The renderer drops the detailed paving beyond 98 metres and retains the continuous bed below. The ivy, planted urns and carved posts share instanced meshes. `WYND_LOAD` measures the street geometry step, excluding the subsequent shared mesh loads. Use the engine's `LogLoad` entries to compare full map and engine startup times.
 
 ## Materials
 
@@ -100,6 +104,12 @@ $blender = "$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"
 
 The editor importer converts metres to centimetres and preserves triangle material slots, tint and UVs. Each tree gets four levels of detail. At runtime the estate groups repeated meshes into hierarchical instances and uses simplified collision for trunks and boulders. A standalone editor game waits for material compilation on startup to prevent unmasked foliage on a cold cache.
 
+### Inn table
+
+To rebuild only the table, append `-- --supper-only` to the Blender workshop command. It writes `Supper.blend`, `Supper.btk`, `WyndTwill.png` and `OrchardSkin.png` under `Saved/Dev/Workshop`. Set `BLACKTHORN_MATERIALS=M_Supper,M_Glass` and `BLACKTHORN_MODELS=Supper` for the two Unreal commands. Reimport the twill and skin textures in the editor if their source patterns changed.
+
+Blender settles the cloth and traces short rays to estimate how much light reaches each vertex. The BTK2 stream adds one visibility byte per vertex. Its RGB channels in Unreal store the finish, variation and visibility, with UV0 reserved for the surface pattern. The table and chairs share one material and three levels of detail. Neither the cloth solver nor the ray sampler runs during play.
+
 `Tools/Vesper.py` creates the open rose window, hanging crescent and shuttered casement with the same carving tools as the keep. The close reuses these models via the existing instance groups. Street coordinates are distances along and across a five percent slope. The road, thresholds, arrival marker and ground all use that local frame. Lanterns along the close have a short lighting radius and fade from 66 to 98 metres.
 
 ## Checks for a build
@@ -122,11 +132,13 @@ The launcher checks `Saved/Logs/Inspection.log` for these results alongside the 
 
 The inspection visits all six landmarks, checks the High Wynd map label, tests a jump and sweeps the Crown parapet. It uses a temporary settings file. Find `HighWynd.png`, `HighWyndNight.png`, `BeyondArch.png`, `Bridge.png`, `Drizzle.png`, `Rain.png` and the other captures in `Saved/Inspection/Saved/Screenshots/WindowsEditor`.
 
-For a repeatable rendering comparison, run the High Wynd benchmark separately. At frame 120 it starts timing a 360-frame nighttime pan. `WYND_BENCH` reports average wall time per frame for this view. To measure Old Town, substitute `-TownBench` for `-WyndBench` and look for `TOWN_BENCH`.
+For a repeatable rendering comparison, run the High Wynd benchmark separately. At frame 120 it starts timing a 360-frame nighttime pan. `WYND_BENCH` reports average wall time and the 95th and 99th percentile frame times in milliseconds. Substitute `-WyndStudy` for `-WyndBench` to take four quick stills of the lighting, inn and paving. For the Old Town benchmark use `-TownBench` and look for `TOWN_BENCH`.
+
+Use `-SupperBench` for the same test while standing at the table. The log label is `SUPPER_BENCH`. Use `-SupperStudy` for the normal player views at sunrise and night, followed by lower, narrower views of the table, fruit and candle. These flags only apply with `-DunInspect`.
 
 ```powershell
 & "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "$PWD\BlackthornProject.uproject" -game -windowed -ResX=2560 -ResY=1440 -ForceRes -RenderOffscreen -DunInspect -WyndBench -NoVSync -NoSound -NoScreenMessages -UseFixedTimeStep -FPS=60 -unattended "-abslog=$PWD\Saved\Logs\Bench.log"
-Select-String -Path .\Saved\Logs\Bench.log -Pattern 'WYND_BENCH|TOWN_BENCH'
+Select-String -Path .\Saved\Logs\Bench.log -Pattern 'WYND_BENCH|TOWN_BENCH|SUPPER_BENCH'
 ```
 
 For a fast collision test, use the engine path from the README and run this without rendering. The last check holds sprint and forward for the length of the staircase. Look for `BLACKTHORN_FLIGHT PASS` after the character has reached the valley floor.

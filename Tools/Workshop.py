@@ -16,8 +16,12 @@ sys.path.insert(0,str(HERE))
 import Keep
 import Vesper
 import MoonInn
+import SupperLinen
+import SupperOrchard
 import WyndArch
 import Finery
+import WyndGarden
+import WyndMasonry
 
 OUT=HERE.parent / "Saved" / "Dev" / "Workshop"
 SOURCES=OUT.parent / "ForestSources"
@@ -83,10 +87,43 @@ def natural(scene,prefix,slot,width):
         result[name]=[o]
     return result
 
+def visibility(mesh):
+    """Bake near-field occlusion into a byte per vertex for small still lifes."""
+    from mathutils.bvhtree import BVHTree
+    from math import sqrt
+    count=48
+    samples=[]
+    for i in range(count):
+        a=i*2.39996323
+        r=sqrt((i+.5)/count)
+        samples.append(V((r*cos(a),r*sin(a),sqrt(1.-r*r))))
+    tree=BVHTree.FromPolygons([v.co for v in mesh.vertices],
+                              [t.vertices[:] for t in mesh.loop_triangles],all_triangles=True)
+    # The lamp hangs to the left of the cloth. Record a soft penumbra on
+    # the horizontal receivers where shadow maps miss the small fruit.
+    area=[V((-.43+.28*cos(a),.57+.28*sin(a),1.98)) for a in Keep.circle(16)]
+    for v in mesh.vertices:
+        start=v.co+v.normal*.00025
+        basis=v.normal.to_track_quat('Z','Y').to_matrix()
+        cover=0.
+        for ray in samples:
+            hit=tree.ray_cast(start,basis @ ray,.085)[3]
+            if hit is not None:
+                cover+=(1.-hit/.085)**2
+        ambient=1.-cover/count
+        if v.normal.z>.67 and .76<v.co.z<.82:
+            blocked=0.
+            for target in area:
+                d=tree.ray_cast(start,(target-start).normalized(),.16)[3]
+                if d is not None: blocked+=1.-(d/.16)**2
+            ambient*=1.-.39*blocked/len(area)
+        yield round(255*ambient)
+
+
 def export(name,objects):
     # Stream geometry directly to Unreal's editor module. Keep face material IDs
     # and tint intact without relying on the FBX importer to guess axis or units.
-    positions,indices=bytearray(),bytearray()
+    positions,indices,light=bytearray(),bytearray(),bytearray()
     slots=[]
     bpy.context.view_layer.update()
     graph=bpy.context.evaluated_depsgraph_get()
@@ -95,6 +132,8 @@ def export(name,objects):
         mesh=obj.to_mesh()
         mesh.transform(obj.matrix_world)
         mesh.calc_loop_triangles()
+        if name=="Supper":
+            light.extend(visibility(mesh))
         offset=len(positions)//12
         for vertex in mesh.vertices:
             positions.extend(struct.pack("<3f",*vertex.co))
@@ -105,30 +144,44 @@ def export(name,objects):
             label=mat.get("blackthorn_slot",mat.name.split(".")[0]) if mat else '13_128_126_119'
             label={"fern_02":"Fern","rock_moss_set_01":"MossRock"}.get(label,label)
             match=re.fullmatch(r"(\d+)_(\d+)_(\d+)_(\d+)",label)
-            slot="Moor" if match else label
+            slot=label
+            r,g,b=255,255,255
+            if match:
+                code,r,g,b=map(int,match.groups())
+                slot="Moor"
+                if light:
+                    slot="Supper"
+                    r,g,b=code,r,255
             if slot not in slots: slots.append(slot)
-            if match: code,r,g,b=map(int,match.groups())
-            else: r,g,b=255,255,255
             indices.extend(struct.pack("<4B",slots.index(slot),r,g,b))
             for corner in reversed(face.loops):
                 k=mesh.loops[corner].vertex_index
-                if match: u,v=code,0.
+                if slot=="Moor": u,v=code,0.
                 else:
                     u,v=uv.data[corner].uv
-                    v=1.-v
+                    if slot!="Supper": v=1.-v
                 indices.extend(struct.pack("<Iff",offset+k,u,v))
         obj.to_mesh_clear()
     assert len(positions) and len(indices)
     with (OUT/(name+".btk")).open("wb") as stream:
-        stream.write(struct.pack("<4I",0x314b5442,len(positions)//12,len(indices)//40,len(slots)))
+        stream.write(struct.pack("<4I",0x324b5442 if light else 0x314b5442,len(positions)//12,len(indices)//40,len(slots)))
         for label in slots: stream.write(struct.pack("<32s",label.encode("ascii")))
         stream.write(positions)
+        stream.write(light)
         stream.write(indices)
     print("MODEL",name,len(indices)//40,slots,flush=True)
 
+SupperLinen.twill(OUT/"WyndTwill.png")
+SupperOrchard.skin(OUT/"OrchardSkin.png")
+if "--supper-only" in sys.argv:
+    obj=MoonInn.supper(Keep.Carving())
+    export("Supper",[obj])
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"Supper.blend"),compress=True)
+    sys.exit(0)
+
 kit=Keep.build()
 kit.update(Vesper.build())
-for module in (MoonInn,WyndArch,Finery):
+for module in (MoonInn,WyndArch,Finery,WyndGarden,WyndMasonry):
     kit.update(module.build())
 kit["Watchman"]=[raven()]
 kit.update(natural("fern_02","Fern","Fern",.90))

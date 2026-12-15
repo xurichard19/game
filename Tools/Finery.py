@@ -5,7 +5,7 @@ from Keep import Carving, circle
 GOLD = "25_233_164_65"
 LEAF = "25_255_212_121"
 SHADE = "25_151_89_31"
-STEEL = "1_65_56_50"
+STEEL = "34_65_56_50"
 VELVET = "24_112_16_32"
 
 
@@ -119,6 +119,26 @@ def banner(m):
     shoot(stem(.46),(.34,1.23),(.63,1.32),(.72,1.02),.015,20)
     shoot(stem(.67),(.24,.827),(-.39,.85),(-.39,.571),.013,20)
     shoot(stem(.82),(.29,.62),(.71,.721),(.649,.404),.012,20)
+
+    # Split gold braid down the sides of the standard. Its two strands
+    # cross alternately in relief and follow each of the wool folds.
+    for side in (-1,1):
+        for phase in (-1,1):
+            m.tube([silk(side*(.837+.066*phase*sin(t*16*pi)),.101+1.948*t,
+                         .009+.005*phase*cos(t*16*pi)) for t in steps(112)],
+                   .006,GOLD if phase>0 else SHADE,4)
+        for centre in (.4,1.931):
+            for s in (-1,1):
+                m.tube([silk(side*.71*t,centre+s*.14*sin(pi*t),.008) for t in steps(28)],
+                       .007,GOLD,5)
+        for i in range(8):
+            h=.22+.244*i
+            m.tube([silk(side*.837+.028*cos(a),h+.029*sin(a),.009) for a in circle(8)],
+                   .006,LEAF,4,True)
+    for h in (.255,2.204):
+        m.tube([silk(.225*cos(a),h+.115*sin(a),.007) for a in circle(32)],.007,GOLD,5,True)
+        m.tube([silk(.185*cos(a)*(.78+.22*cos(a*6)),h+.089*sin(a)*(.78+.22*cos(a*6)),.01)
+                for a in circle(36)],.008,LEAF,4,True)
 
 
 def build():
