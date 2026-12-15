@@ -537,12 +537,18 @@ void ARoamController::Inspect()
         // The review list is name, north, east, yaw, pitch, then walking frames.
         // Stand where collision allows, even under eaves outside map-safe zones.
         static TArray<FString> Stops;
+        static int32 Samples=1;
         if(Frame==1)
         {
             bMinimap=false;
+            if(FParse::Param(FCommandLine::Get(),TEXT("AuditDownpour"))) Preferences.Rain=2;
             if(FParse::Param(FCommandLine::Get(),TEXT("AuditOvercast"))) SetLighting(ESky::Overcast);
             else SetLighting(FParse::Param(FCommandLine::Get(),TEXT("AuditNight")));
-            FFileHelper::LoadFileToStringArray(Stops,*(FPaths::ProjectDir()/TEXT("Tools/ReviewRoute.txt")));
+            FString Route;
+            if(!FParse::Value(FCommandLine::Get(),TEXT("AuditRoute="),Route)) Route=TEXT("Tools/ReviewRoute.txt");
+            FFileHelper::LoadFileToStringArray(Stops,*(FPaths::ProjectDir()/Route));
+            FParse::Value(FCommandLine::Get(),TEXT("AuditFrames="),Samples);
+            Samples=FMath::Clamp(Samples,1,300);
         }
         static int32 Next=0, Start=15;
         if(Frame<Start) return;
@@ -576,11 +582,15 @@ void ARoamController::Inspect()
             }
         }
         if(T>=14 && T<14+Walk) GetCharacter()->AddMovementInput(FRotator(0.,GetControlRotation().Yaw,0.).Vector());
-        if(T==26+Walk)
+        // Hold the same view for consecutive frames to catch temporal artifacts.
+        const int32 Shot=T-26-Walk;
+        if(Shot>=0 && Shot<Samples)
         {
-            UE_LOG(LogTemp,Display,TEXT("VALE_AUDIT %s %s"),*Words[0],*GetPawn()->GetActorLocation().ToString());
-            FScreenshotRequest::RequestScreenshot(Words[0]+TEXT(".png"),false,false);
-            ++Next; Start=Frame+3;
+            if(Shot==0)
+                UE_LOG(LogTemp,Display,TEXT("VALE_AUDIT %s %s"),*Words[0],*GetPawn()->GetActorLocation().ToString());
+            const FString Suffix=Samples>1 ? FString::Printf(TEXT("_%03d.png"),Shot) : TEXT(".png");
+            FScreenshotRequest::RequestScreenshot(Words[0]+Suffix,false,false);
+            if(Shot+1==Samples){ ++Next; Start=Frame+3; }
         }
         return;
     }

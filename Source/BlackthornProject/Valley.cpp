@@ -20,6 +20,16 @@ namespace
         static constexpr int Half=410,Size=2*Half+1;
         double Axis[Size];
         TArray<float> Map;
+        // On a steep cut a diagonal running down the fall line leaves a
+        // long triangular tooth at every bend in the rim. Connect the two
+        // closer heights instead. Ordinary ground keeps its original split.
+        bool AcrossSlope(int I,int J) const
+        {
+            if(!Understory::InGorge(Axis[I],Axis[J])) return false;
+            const float* H=Map.GetData()+I*Size+J;
+            const float Drop=FMath::Abs(H[0]-H[Size+1]);
+            return Drop>6.f && FMath::Abs(H[1]-H[Size])<Drop*.75f;
+        }
         FReliefGrid()
         {
             for(int I=-Half;I<=Half;++I)
@@ -46,6 +56,12 @@ namespace
     }
 }
 
+bool Understory::CliffCell(double A,double B)
+{
+    const auto& G=GroundSamples();
+    return G.AcrossSlope(G.Cell(A),G.Cell(B));
+}
+
 double Understory::FloorAt(double A,double B,V* Normal)
 {
     // Use the same diagonal and vertex heights as the collision triangles.
@@ -54,11 +70,14 @@ double Understory::FloorAt(double A,double B,V* Normal)
     const double DX=G.Axis[I+1]-G.Axis[I],DY=G.Axis[J+1]-G.Axis[J];
     const double U=(A-G.Axis[I])/DX,W=(B-G.Axis[J])/DY;
     const float* H=G.Map.GetData()+I*G.Size+J;
-    const double Mid=H[U>W ? G.Size : 1];
-    const double Rise=U>W ? Mid-H[0] : H[G.Size+1]-Mid;
-    const double Run=U>W ? H[G.Size+1]-Mid : Mid-H[0];
+    const bool Flip=G.AcrossSlope(I,J);
+    const bool Far=Flip ? U+W>1. : U>W;
+    const double H00=H[0],H11=H[G.Size+1];
+    const double Rise=Far!=Flip ? H[G.Size]-H00 : H11-H[1];
+    const double Run=Far ? H11-H[G.Size] : H[1]-H00;
     if(Normal) *Normal=V(-Rise/DX,-Run/DY,1.).GetSafeNormal();
-    return H[0]+Rise*U+Run*W;
+    if(Flip && Far) return H11+Rise*(U-1.)+Run*(W-1.);
+    return H00+Rise*U+Run*W;
 }
 
 namespace
@@ -160,7 +179,13 @@ namespace
                     const FColor T(Pack(Oct.X),Pack(Oct.Y),Pack(Track.X*.2),Exposure[I*Size+J]);
                     const int32 Id=Earth.Push({N,E,H},Normal.GetSafeNormal(),T,47,Road-Shore);
                     Earth.UV[Id].X+=.375*FMath::Max(Track.Y,0.f);
-                    if(I>Row&&J>Col) Earth.Indices.Append({Id-Cols-2,Id-Cols-1,Id,Id-Cols-2,Id,Id-1});
+                    if(I>Row && J>Col)
+                    {
+                        const int A0=Id-Cols-2,B0=Id-Cols-1,C0=Id-1;
+                        if(Ground.AcrossSlope(I-1,J-1))
+                            Earth.Indices.Append({A0,B0,C0,B0,Id,C0});
+                        else Earth.Indices.Append({A0,B0,Id,A0,Id,C0});
+                    }
                 }
                 Earth.Submit(Owner,Surface,Solid,Solid,Solid);
                 Col+=Cols;

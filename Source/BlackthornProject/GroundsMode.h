@@ -20,7 +20,7 @@ public:
     void Footfall(FVector Foot,bool Right);
     void SetBoundaryMist(float Amount);
     Roam::ESky GetSky() const { return CurrentSky; }
-    UMaterialInstanceDynamic* RainMaterial() const { return GlassMaterial; }
+    UMaterialInstanceDynamic* RainMaterial() const { return RainStreaks; }
     const TArray<Survey::FTownPlot>& TownPlots() const { return Plots; }
 private:
     TArray<Survey::FTownPlot> Plots;
@@ -29,7 +29,7 @@ private:
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> StoneMaterial;
     float Mist = 0.f;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> SkyMaterial;
-    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> GlassMaterial;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> RainStreaks;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> MistMaterial;
     UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> Lanterns;
     UPROPERTY() TObjectPtr<class UPointLightComponent> GalleryLamp;

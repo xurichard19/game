@@ -340,6 +340,13 @@ namespace Masonry
                 return I*10+J;
             }
 
+            // A flat triangle on a cut with a six metre drop has very
+            // little soil. Leave its narrow lip to the escarpment pass.
+            static bool Firm(V P,V Normal,double Limit)
+            {
+                return Normal.Z>=Limit && !CliffCell(P.X,P.Y);
+            }
+
             void Boulder(V P,double Size)
             {
                 // The six scans measure two metres across at unit scale, but have
@@ -353,7 +360,7 @@ namespace Masonry
                 const double H=Scale*Heights[Id];
                 V N;
                 P.Z=FloorAt(P.X,P.Y,&N)-.31*H;
-                if(N.Z<.64) return;
+                if(!Firm(P,N,.64)) return;
                 const V Axis=(N+Z*.18).GetSafeNormal();
                 const auto Face=FRotationMatrix::MakeFromZX(Axis,Radial(Circle*Minerals.Unit()));
                 const V Dimensions(Size,Size*Minerals.Range(.82,1.1),Scale);
@@ -372,7 +379,7 @@ namespace Masonry
                 if(!Site.Clear(P,Size*.28)) return;
                 V Normal;
                 P.Z=FloorAt(P.X,P.Y,&Normal)-.04*Size;
-                if(Normal.Z<.51) return;
+                if(!Firm(P,Normal,.51)) return;
                 const auto Orientation=FRotationMatrix::MakeFromZX(Normal+Z*.09,Radial(Bracken.Unit()*Circle));
                 const double Height=Size*Bracken.Range(.83,1.3);
                 const FName Plant=Sprouts[Bracken.Rng.RandRange(0,3)];
@@ -389,7 +396,7 @@ namespace Masonry
                 if(!Site.Clear(P,.12)) return;
                 V Normal;
                 P.Z=FloorAt(P.X,P.Y,&Normal);
-                if(Normal.Z<.54) return;
+                if(!Firm(P,Normal,.54)) return;
                 // The larger model carries the distant tuft too. Avoid building
                 // a second set of overlapping blades under every instance.
                 if(Bracken.Unit()<.41)
@@ -443,7 +450,7 @@ namespace Masonry
                         if(!Site.Clear(Toe,.19)) continue;
                         V Up;
                         Toe.Z=FloorAt(Toe.X,Toe.Y,&Up)-.006;
-                        if(Up.Z<.81) continue;
+                        if(!Firm(Toe,Up,.81)) continue;
                         const auto Face=FRotationMatrix::MakeFromZX(Up,Radial(Circle*Bracken.Unit()));
                         const double Width=Bracken.Range(.72,1.24);
                         if(Seat(Toe,Face,.28*Width,.12*Width,.013))
@@ -500,7 +507,7 @@ namespace Masonry
                     P.Z=FloorAt(P.X,P.Y,&Up);
                     // Shallow rooted windbreaks on high ridges give way to tighter
                     // stands of vigorous, older pines in the shelter of the glens.
-                    if(Up.Z<.69) continue;
+                    if(!Firm(P,Up,.69)) continue;
                     const double Shelter=Fade(.63,.98,Up.Z)*Fade(.08,.62,Survey::Canopy(P));
                     const double Tall=Canopy.Range(.54,1.09)+.29*Shelter+.19*Noise(P.X,P.Y,46.);
                     const double Spread=Tall*Canopy.Range(.88,1.24)+(Distant?.34:0.);
@@ -549,7 +556,7 @@ namespace Masonry
                 if(!Site.Clear(P,FMath::Max(1.2,3.2*H)) || OpenView(P)) return;
                 V Up;
                 P.Z=FloorAt(P.X,P.Y,&Up)-.22*H;
-                if(Up.Z<.79) return;
+                if(!Firm(P,Up,.79)) return;
                 const double Spread=H*Fallow.Range(.99,1.28);
                 Kit.Add(Fallow.Unit()<.56?TEXT("PineC"):TEXT("PineD"),P,Fallow.Range(0.,360.),
                         V(Spread,Spread,H));
@@ -572,7 +579,7 @@ namespace Masonry
                     V Up;
                     V Base=Root;
                     Base.Z=FloorAt(Root.X,Root.Y,&Up);
-                    if(Up.Z<.65) continue;
+                    if(!Firm(Base,Up,.65)) continue;
                     Fallow.Bush(Sprays[Patch(Base)],Base,Radius,Radius*.84,Radius*Fallow.Range(.78,1.53),
                                 J?16:24);
                     V Toe=Base+(Z^Along)*(Radius*Fallow.Range(.6,1.5));
@@ -592,7 +599,7 @@ namespace Masonry
                     if(!Site.Clear(P,1.2)) continue;
                     V Up;
                     P.Z=FloorAt(P.X,P.Y,&Up);
-                    if(Up.Z<.60) continue;
+                    if(!Firm(P,Up,.60)) continue;
                     const double Growth=Noise(P.X,P.Y,31.)+.4*Noise(P.X,P.Y,11.);
                     const V Across=Up.Z<.97?(Z^Up).GetSafeNormal():Radial(Circle*Fallow.Unit());
                     if(Growth>-.12 || Up.Z<.88)
@@ -619,6 +626,228 @@ namespace Masonry
                 }
             }
 
+            int ScarpBeds=0,ChipsPlaced=0;
+            const V FlowAxis{.085,-.038,1.}; // M_Moor and M_Inn use this plane.
+            const V CrownTor{277.,-13.,0.}; // Survey::Elevation
+
+            // Shallowly dipping basalt flows. In the lower colonnade,
+            // cooling joints are nearly normal to the flow surface.
+            // The broken upper zone has shorter, less regular sections.
+            void Basalt(V P,V Out,V Scale,double Ceiling)
+            {
+                static const FName Beds[]={TEXT("ValeCragA"),TEXT("ValeCragB"),TEXT("ValeCragC")};
+                const double Level=(P|FlowAxis)+3.*Noise(P.X,P.Y,36.);
+                const double Layer=Level/33.-FMath::FloorToDouble(Level/33.);
+                const double Broken=Fade(.53,.84,Layer);
+                const double Warp=Noise(P.X,P.Y,21.);
+                const int Id=Broken>.48 ? 1 : (Warp<-.045 ? 2 : 0);
+                // Compensate for the lean already modelled into each
+                // ValeCrags.py shell before turning it to face the valley.
+                static constexpr double Lean[]={-.14,.16,-.27};
+                const V Local(-.062*Scale.X,Lean[Id]*Scale.Y,Scale.Z);
+                const V Joint=FlowAxis+(Z^Out)*((.12+.52*Broken)*Warp);
+                const FQuat Q=FRotationMatrix::MakeFromZX(Joint,Out).ToQuat()*
+                    FRotationMatrix::MakeFromZX(Local,X).ToQuat().Inverse();
+                // ValeCrag bounds are 8 x 14 x 20 m. Even a tilted top
+                // corner must stay below the sightline over the parapet.
+                const V Vertical=Q.UnrotateVector(Z).GetAbs();
+                const double Rise=Vertical|V(4.*Scale.X,7.*Scale.Y,10.*Scale.Z);
+                P.Z=FMath::Min(P.Z,Ceiling-Rise);
+                Kit.Slope(Beds[Id],P,Q.Rotator(),Scale);
+                ++ScarpBeds;
+            }
+
+            // Seat rockfall on benches below a steep headwall.
+            bool Talus(Flora& Fall,V P,V Up)
+            {
+                static const FName Chips[]={TEXT("MossRockA"),TEXT("MossRockB"),TEXT("MossRockC"),TEXT("MossRockE")};
+                const V Down=Up.GetSafeNormal2D(),Side=Z^Down;
+                if(FloorAt(P.X-Down.X*5.,P.Y-Down.Y*5.)<=P.Z+5.) return false;
+                const int Count=Fall.Rng.RandRange(2,5);
+                for(int K=0;K<Count;++K)
+                {
+                    V Base=P+Down*(K*.91)+Side*Fall.Range(-1.23,1.23);
+                    V Normal;
+                    Base.Z=FloorAt(Base.X,Base.Y,&Normal);
+                    const double R=Fall.Range(.24,.69)*(1.+K*.19);
+                    if(Normal.Z<.79 || Base.Z>P.Z+.6 || !Site.Clear(Base,R*1.6)) continue;
+                    const auto Frame=FRotationMatrix::MakeFromZX(Normal,Side+Down*Fall.Range(-.7,.7));
+                    if(!Seat(Base,Frame,.71*R,.64*R,.22*R)) continue;
+                    Kit.Slope(Chips[Fall.Rng.RandRange(0,3)],Base-Z*(.12*R),Frame.Rotator(),
+                              V(R,R*Fall.Range(.63,1.03),.82*R));
+                    ++ChipsPlaced;
+                }
+                return true;
+            }
+
+            void CrownAndLedge()
+            {
+                // Trace the flanks of the Crown tor at three levels within
+                // the dipping flow. Bury the backs in the uphill side. A
+                // missing contour or a grassy shoulder breaks the outcrop.
+                Flora Tor(9431);
+                for(double Level:{164.,175.,184.})
+                for(double A=Tor.Range(0.,.15);A<Circle;A+=Tor.Range(.17,.29))
+                {
+                    const V Ray=Radial(A);
+                    const double Target=Level+Tor.Range(-1.6,1.6);
+                    for(double R=4.;R<35.;R+=.75)
+                    {
+                        V P=CrownTor+Ray*R;
+                        P.Z=Target-((P-CrownTor)|FlowAxis);
+                        if(FloorAt(P.X,P.Y)>P.Z) continue;
+                        const V Root=P-Ray*2.5,Toe=P+Ray*3.5;
+                        const double Drop=P.Z-FloorAt(Toe.X,Toe.Y);
+                        if(Drop<1.65 || FloorAt(Root.X,Root.Y)<P.Z) continue;
+                        if(!Site.Clear(P,6.)) break;
+                        const double Height=FMath::Clamp(Drop+12.,14.,23.);
+                        const double Width=FMath::Clamp(R*.053,.44,1.05);
+                        const double Head=P.Z+Tor.Range(4.8,7.6);
+                        Basalt(P+Ray*.68,Ray,V(Tor.Range(.82,1.13),Width,Height*.05),Head);
+                        break;
+                    }
+                }
+                // The hairpin cuts through a spur. Its outer crest stands
+                // seven metres above the road, so the low parapet beds miss
+                // this face. Carry the same joints across the cut to the tor.
+                const V SouthWest=V(-.78,-.63,0.).GetSafeNormal();
+                Basalt({257.7,-34.3,149.},SouthWest,{.88,.77,1.13},160.3);
+                Basalt({253.5,-30.7,149.},SouthWest,{1.02,.92,1.35},162.2);
+                Basalt({250.1,-26.4,145.},SouthWest,{.85,.71,1.47},159.7);
+                // Shorter broken ends of the spur face the path. Seat them
+                // behind the parapet, overlapping the long outer columns.
+                Basalt({260.4,-31.6,153.9},-SouthWest,{.54,.53,.46},158.5);
+                Basalt({256.9,-28.1,154.7},-SouthWest,{.58,.57,.51},160.1);
+                Basalt({253.6,-24.3,154.2},-SouthWest,{.51,.58,.48},159.4);
+                Basalt({250.6,-20.1,152.7},-SouthWest,{.46,.47,.39},156.7);
+                Basalt({264.3,-22.1,174.},SouthWest,{.75,.76,.91},183.6);
+                Basalt({261.9,-16.9,174.},SouthWest,{.84,.84,1.17},186.3);
+                // The western cut exposes the same joints on both sides of the
+                // road. Across the saddle, keep the low rim open to St Orra's.
+                Flora Lip(77249),Scarp(7326);
+                for(const auto& S:Survey::Streets())
+                {
+                    if(!Survey::UpperWalk(S) || S.A.Y< -69.) continue;
+                    const V Run=S.B-S.A,Out=(Z^Run).GetSafeNormal();
+                    const double Length=Run.Size2D();
+                    const V Along=Run/Length;
+                    for(double T=Lip.Range(1.,4.);T<Length;T+=Lip.Range(4.1,7.3))
+                    {
+                        const V Path=S.A+Along*T;
+                        const bool West=S.A.Y<0.;
+                        if(West)
+                        {
+                            const V Crest=Path-Out*11.;
+                            const double Rise=FloorAt(Crest.X,Crest.Y)-Path.Z;
+                            if(Rise>9.)
+                            {
+                                const double Height=FMath::Min(Rise+3.,Scarp.Range(19.,31.));
+                                const V Root=Path-Out*Scarp.Range(6.8,7.7);
+                                Basalt(Root+Z*(Height*.5-1.),Out,V(.92,Scarp.Range(.86,1.21),Height*.05),
+                                       Path.Z+Rise+1.2);
+                            }
+                        }
+                        const V Toe=Path+Out*9.;
+                        const double Drop=Path.Z-FloorAt(Toe.X,Toe.Y);
+                        if(Drop<6.) continue;
+                        double Reach=3.;
+                        while(Reach<8. && FloorAt(Path.X+Reach*Out.X,Path.Y+Reach*Out.Y)>Path.Z-3.)
+                            Reach+=.5;
+                        const V Edge=Path+Out*(Reach+(West?1.14:.49));
+                        const double Height=FMath::Min(Drop+4.,Lip.Range(12.,25.));
+                        // Limit the inward extent, even on the hairpins.
+                        const double Width=FMath::Min(Lip.Range(2.3,4.4),Reach-1.6);
+                        const double Top=Path.Z-Lip.Range(.43,1.11)+(West?2.17:0.);
+                        Basalt(Edge,Out,V(Width*(West?.32:.25),Lip.Range(.82,1.23),Height*.05),Top);
+                    }
+                }
+            }
+
+            // The two-metre ground grid is sparse in plan on the cliff walk.
+            // A cell on the gorge wall can span many metres vertically. Sample
+            // each half by surface area so the rocks cover the face, not just
+            // the lip. These embedded outcrops sit outside the walkable ground.
+            void Escarpments()
+            {
+                Flora Fault(81643),Fall(91037),Shelf(31126);
+                int TuftsPlaced=0;
+                for(int I=-496;I<496;I+=2)
+                for(int J=-496;J<496;J+=2)
+                for(int Half=0;Half<2;++Half)
+                {
+                    // Two stratified samples per cell, rooted on the local triangle.
+                    double U=Fault.Range(.03,1.97),W=Fault.Range(.03,1.97);
+                    if((U>W)!=(Half==0)) Swap(U,W);
+                    if(InGorge(I,J) && CliffCell(I,J)) W=2.-W;
+                    V Up,P(I+U,J+W,0.);
+                    P.Z=FloorAt(P.X,P.Y,&Up);
+                    const bool Gorge=InGorge(P.X,P.Y);
+                    if(Up.Z>(Gorge?.989:.855) || P.Z<18. || !Site.Clear(P,1.1)) continue;
+                    const double Band=Noise(P.X-FlowAxis.X*P.Z,P.Y-FlowAxis.Y*P.Z,17.);
+                    // On slopes too steep for turf but too shallow for a
+                    // cliff, expose the edges of slabs along the same dip.
+                    if(Up.Z>=(Gorge?.52:.43) && Up.Z<.655)
+                    {
+                        if(Band<-.08 || Shelf.Unit()>.17+.26*Band) continue;
+                        const double R=Shelf.Range(.54,1.47);
+                        const auto Frame=FRotationMatrix::MakeFromZX(Up,FlowAxis^Up);
+                        if(!Site.Clear(P,1.44*R) || !Seat(P,Frame,.92*R,.4*R,.18*R)) continue;
+                        Kit.Slope(Band>.16?TEXT("MossRockC"):TEXT("MossRockA"),
+                                  P-Up*(.25*R),Frame.Rotator(),V(1.36*R,.62*R,.54*R));
+                        ++ChipsPlaced;
+                        continue;
+                    }
+                    if(Up.Z>.53)
+                    {
+                        if(Up.Z>.79 && Fall.Unit()<(Gorge?.45:.075) && Talus(Fall,P,Up)) continue;
+                        // Thin strips of turf take root on the benches, never
+                        // on the vertical walls. Seat the entire root mat.
+                        if(Up.Z>.855 || Band<-.13 || Fault.Unit()>(Gorge?.6:.093)) continue;
+                        const auto Frame=FRotationMatrix::MakeFromZX(Up,Z^Up);
+                        const double R=Fault.Range(.49,1.08);
+                        if(!Seat(P,Frame,1.07*R,.46*R,.045)) continue;
+                        Sward.Emplace(Frame.ToQuat(),(P-Z*.01)*100.,V(R,.93*R,Fault.Range(.69,1.37)));
+                        if(Gorge && Band>.06)
+                            Fault.Bush(LowBrush[Patch(P)],P,.69*R,.74*R,Fault.Range(.38,.79),11);
+                        ++TuftsPlaced;
+                        continue;
+                    }
+                    // The summit has its own continuous joint exposures below.
+                    if(P.Z>158. && V::DistSquared2D(P,CrownTor)<35.*35.) continue;
+                    const double Margin=Survey::RoadDistance(P.X,P.Y);
+                    const double Area=FMath::Min(2./Up.Z,24.);
+                    if(Up.Z<(Gorge?.52:.43) && Fault.Unit() < Area*(Gorge?.013:.0035)*(.91+1.31*Band))
+                    {
+                        // Bound a whole block against the road in three
+                        // dimensions. A path directly above a sheer face can
+                        // still have a full-height bed far below its parapet.
+                        double Room=Margin,Ceiling=P.Z+20.;
+                        if(Room<15.)
+                        {
+                            Room=15.;
+                            for(const auto& S:Survey::Streets())
+                            {
+                                Room=FMath::Min(Room,FMath::PointDistToSegment(P,S.A,S.B)-S.Half);
+                                if(!Survey::UpperWalk(S)) continue;
+                                const V Run=S.B-S.A;
+                                const V Near=S.A+Run*FMath::Clamp(((P-S.A)|Run.GetSafeNormal2D())/Run.Size2D(),0.,1.);
+                                if(V::Dist2D(P,Near)<15. && ((P-Near)|(Z^Run))>0.)
+                                    Ceiling=FMath::Min(Ceiling,Near.Z-1.);
+                            }
+                        }
+                        const double Size=FMath::Min(Fault.Range(.72,1.24),(Room-1.)/15.);
+                        if(Size>.24 && Site.Clear(P,Size*3.))
+                        {
+                            const V Scale=V(Fault.Range(.69,.96),Fault.Range(.94,1.32),Fault.Range(.73,1.03))*Size;
+                            const V Out=Up.GetSafeNormal2D();
+                            Basalt(P-Out*(2.14*Scale.X),Out,Scale,Ceiling);
+                        }
+                    }
+                }
+                CrownAndLedge();
+                UE_LOG(LogTemp,Display,TEXT("VALE_SCARPS %d beds, %d slabs, %d grass mats"),ScarpBeds,ChipsPlaced,TuftsPlaced);
+            }
+
             // Follow the fall line with progressively smaller fragments below the
             // parent outcrop. Colonise sheltered crevices with low spreading ferns.
             void Scree()
@@ -630,7 +859,7 @@ namespace Masonry
                         Survey::RiverDistance(P.X,P.Y)<40. || OpenView(P)) continue;
                     V Up;
                     P.Z=FloorAt(P.X,P.Y,&Up);
-                    if(Up.Z<.67 || Up.Z>.965) continue;
+                    if(!Firm(P,Up,.67) || Up.Z>.965) continue;
                     const V Down=Up.GetSafeNormal2D(),Along=Z^Down;
                     const double Size=Fallow.Range(.96,2.23);
                     Boulder(P,Size);
@@ -660,7 +889,7 @@ namespace Masonry
                     if(!Site.Clear(Root,.39)) continue;
                     V N;
                     Root.Z=FloorAt(Root.X,Root.Y,&N)-.035;
-                    if(N.Z<.78) continue;
+                    if(!Firm(Root,N,.78)) continue;
                     const double H=Height*Spread*Fallow.Range(.74,1.13);
                     Batch& Growth=LowBrush[Patch(Root)];
                     for(int I=0;I<4;++I)
@@ -788,7 +1017,7 @@ namespace Masonry
                 if(!Site.Clear(P,.18)) return;
                 V N;
                 P.Z=FloorAt(P.X,P.Y,&N)-.014;
-                if(N.Z<.71) return;
+                if(!Firm(P,N,.71)) return;
                 const auto Frame=FRotationMatrix::MakeFromZX(N,Along);
                 const bool Frond=Shade && Winds.Unit()<.51;
                 const double Width=Size*Winds.Range(.81,1.18);
@@ -808,7 +1037,7 @@ namespace Masonry
                     if(!Site.Clear(P,1.45) || Survey::Canopy(P)>.53) continue;
                     V Up;
                     P.Z=FloorAt(P.X,P.Y,&Up);
-                    if(Up.Z<.68) continue;
+                    if(!Firm(P,Up,.68)) continue;
                     const double Cover=Noise(P.X,P.Y,27.)+.56*Noise(P.X,P.Y,8.)-.24*Up.X;
                     if(Cover<-.19) continue;
                     const V Along=Up.Z<.976?(Z^Up).GetSafeNormal():Radial(.34+Noise(P.X,P.Y,46.));
@@ -1133,7 +1362,7 @@ namespace Masonry
                     if(OpenView(P) || !Site.Clear(P,2.)) continue;
                     V Up;
                     const double Height=FloorAt(P.X,P.Y,&Up);
-                    if(Up.Z<.74) continue;
+                    if(!Firm(P,Up,.74)) continue;
                     const bool Shade=Survey::Canopy(P)>.45;
                     const double Growth=Noise(P.X,P.Y,31.);
                     if(Growth<(Shade?.21:.09-.54*Fade(55.,115.,Height))) continue;
@@ -1311,6 +1540,7 @@ namespace Masonry
                 Verges();
                 Gardens(Owner,Surface);
                 Scree();
+                Escarpments();
                 Underwood();
                 // Instance scans and small plants. Only trunk and rock proxies,
                 // field walls and the boles of the bare trees block the walker.

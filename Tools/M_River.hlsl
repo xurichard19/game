@@ -48,16 +48,19 @@ struct Current {
         float spray=(1.-smoothstep(.08,.39+age*.65,d))*(1.-smoothstep(.08,.83,age));
         return float3(ripple,tail*(.62*crest+.87*spray));
     }
-    // Isolated drops hit at different times and positions within each cell.
+    // Match the compact, smoothly fading ring on wet stone. The maximum
+    // radius plus the half-width stays inside the cell throughout the hit.
     float2 impact(float2 p, float t, float intensity) {
         float2 cell=floor(p);
         float seed=hash(cell);
-        float age=frac(t*1.97+seed);
-        float2 offset=frac(p)-.33-float2(hash(cell+3.27),hash(cell+8.17))*.34;
+        float age=frac(t*(1.04+seed*.62)+seed*27.);
+        float2 offset=frac(p)-.5+.28*(frac(seed*float2(19.,71.))-.5);
         float r=length(offset);
-        float front=r-.32*age;
-        float weight=saturate((intensity-hash(cell+23.13))*13.)*(1.-age);
-        return offset/max(.02,r)*sin(71.*front)*(1.-smoothstep(.017,.116,abs(front)))*weight;
+        float x=r-.28*age;
+        float crest=saturate(1.-64.*x*x);
+        float fade=smoothstep(0.,.13,age)*(1.-smoothstep(.16,.82,age));
+        float weight=saturate((intensity-hash(cell+23.13))*13.);
+        return offset/max(.04,r)*(x*crest*crest*crest*fade*weight);
     }
 } flow;
 
@@ -114,17 +117,19 @@ float3 disturbance=flow.wake(Wake0,p,t,variation)+flow.wake(Wake1,p,t,variation)
 slope+=disturbance.xy*visible.z;
 froth=saturate(froth+disturbance.z*visible.z*smoothstep(.11,.93,bubbles*.67+.33*fleck));
 froth*=.76+.24*saturate(.5+visible.w*(fleck-.5));
-float rain=RainStrength*visible.w;
-[branch] if (rain>.001) {
-    slope+=.16*visible.w*(flow.impact(p*3.3,t,RainStrength)
-                         +flow.impact(p*5.86+11.,t*1.189,RainStrength));
+// Fade each ring size independently before the pixel footprint spans
+// the crest. The remaining rain disturbance is represented by roughness.
+[branch] if (RainStrength>0. && pixel<.014) {
+    slope+=(1.-smoothstep(.003,.014,pixel))*flow.impact(p*3.3,t,RainStrength);
+    [branch] if(pixel<.008)
+        slope+=(1.-smoothstep(.002,.008,pixel))*flow.impact(p*5.86+11.,t*1.189,RainStrength);
 }
 float upstream=(p.x+22.5)/142.5;
 float grade=.011+.038*saturate(1.-upstream*upstream);
 SurfaceNormal=normalize(float3(-slope-float2(grade,0.),1.));
 // Water's normal-incidence reflectance is close to .02 in linear light.
 Reflectance=lerp(.255,.37,froth);
-SurfaceRoughness=.051+.054*eddy+.067*(1.-visible.z)+.029*bank+.35*froth+.069*RainStrength;
+SurfaceRoughness=.051+.054*eddy+.067*(1.-visible.z)+.029*bank+.35*froth+.099*RainStrength;
 Crevices=.48+.52*smoothstep(.015,.78,water);
 float3 body=lerp(float3(.004,.011,.014),float3(.021,.043,.046),bank);
 // Looking down through the ford reveals the same aggregate as the banks.

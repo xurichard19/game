@@ -108,6 +108,11 @@ namespace Masonry
     struct FWorkshop;
     namespace Understory
     {
+        inline bool InGorge(double North,double East)
+        {
+            return North>207. && North<365. && East>-100. && East<60.;
+        }
+        bool CliffCell(double North,double East);
         double FloorAt(double North,double East,V* Normal=nullptr);
     }
     void ValeTerrain(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* Lit,FWorkshop& Kit,

@@ -26,6 +26,10 @@ void AWalker::UpdateRain(int32 Rain)
         RainMesh->SetGenerateOverlapEvents(false);
         RainMesh->SetCanEverAffectNavigation(false);
         RainMesh->SetCastShadow(false);
+        // The local rain volume moves with the camera. Never bake it into
+        // the sky or local reflections when the player changes the light.
+        RainMesh->bVisibleInReflectionCaptures=false;
+        RainMesh->bVisibleInRealTimeSkyCaptures=false;
         RainMesh->SetMaterial(0,Mode->RainMaterial());
         RainMesh->RegisterComponent();
     }
@@ -69,9 +73,7 @@ void AWalker::UpdateRain(int32 Rain)
     if (Rebuild)
     {
         TArray<int32> Indices;
-        TArray<FVector2D> UV;
         TArray<FColor> Paint;
-        UV.Init(FVector2D(29.,0.),Count*3);
         Indices.Reserve(Count*3);
         Paint.Reserve(Count*3);
         for (int I=0;I<Count;I++)
@@ -81,7 +83,7 @@ void AWalker::UpdateRain(int32 Rain)
             const FColor Tint(Tone,Tone,Tone);
             Paint.Append({Tint,Tint,FColor(38,38,38)});
         }
-        RainMesh->CreateMeshSection(0,RainVertices,Indices,{},UV,Paint,{},false);
+        RainMesh->CreateMeshSection(0,RainVertices,Indices,{},{},Paint,{},false);
     }
     else RainMesh->UpdateMeshSection(0,RainVertices,{},{},{},{});
 }

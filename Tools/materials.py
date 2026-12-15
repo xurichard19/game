@@ -86,11 +86,12 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         mat = ue.AssetToolsHelpers.get_asset_tools().create_asset(
             name, "/Game/Materials", ue.Material, ue.MaterialFactoryNew())
     mat.set_editor_property("two_sided", name != "M_Haar")
-    if name == "M_Haar":
-        # Render the inside of each bank once. The shader clips its ray at opaque depth.
+    if name in ("M_Haar","M_Rain"):
+        # Only mist clips its own ray. Rain depth-tests against the street
+        # without writing moving foreground triangles into the opaque depth.
         mat.set_editor_property("blend_mode", ue.BlendMode.BLEND_TRANSLUCENT)
-        mat.set_editor_property("disable_depth_test", True)
-        mat.set_editor_property("use_translucency_vertex_fog", False)
+        mat.set_editor_property("disable_depth_test", name=="M_Haar")
+        mat.set_editor_property("use_translucency_vertex_fog", name=="M_Rain")
         mat.set_editor_property("translucency_pass", ue.MaterialTranslucencyPass.MTP_BEFORE_DOF)
     if unlit:
         mat.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_UNLIT)
@@ -191,9 +192,11 @@ build("M_Sky", {"TimeSec": ue.MaterialExpressionTime, "Eye": ue.MaterialExpressi
 build("M_Glass", {"Paint": ue.MaterialExpressionVertexColor,
                   "Style": ue.MaterialExpressionTextureCoordinate,
                   "TimeSec": ue.MaterialExpressionTime,
-                  "Moonlight": ue.MaterialExpressionScalarParameter,
-                  "Overcast": ue.MaterialExpressionScalarParameter,
                   "Pos": ue.MaterialExpressionWorldPosition}, unlit=True)
+build("M_Rain", {"Paint": ue.MaterialExpressionVertexColor,
+                 "Moonlight": ue.MaterialExpressionScalarParameter,
+                 "Overcast": ue.MaterialExpressionScalarParameter},
+      [("Density", kind.CMOT_FLOAT1,mp.MP_OPACITY)], unlit=True)
 build("M_River", {"Paint": ue.MaterialExpressionVertexColor,
                   "TrackColor": ue.MaterialExpressionTextureObject,
                   "Eye": ue.MaterialExpressionCameraVectorWS,

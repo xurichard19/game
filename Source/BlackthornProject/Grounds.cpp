@@ -37,11 +37,11 @@ void AGroundsMode::BuildWorld()
     Root->RegisterComponent();
     auto* Surface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Moor.M_Moor"));
     auto* Sky=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Sky.M_Sky"));
-    auto* Lit=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Glass.M_Glass"));
+    auto* Rain=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Rain.M_Rain"));
     auto* Leaves=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Leaves.M_Leaves"));
     auto* Water=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_River.M_River"));
-    ensure(Surface && Sky && Lit && Leaves && Water);
-    GlassMaterial=UMaterialInstanceDynamic::Create(Lit,Estate);
+    ensure(Surface && Sky && Rain && Leaves && Water);
+    RainStreaks=UMaterialInstanceDynamic::Create(Rain,Estate);
 
     Batch Dome;
     Dome.Box(V(0,0,-4000),9000,9000,8500,FColor::White);
@@ -342,7 +342,7 @@ void AGroundsMode::SetSky(Roam::ESky Sky)
     {
         Material->SetVectorParameterValue(TEXT("ToLight"),Direction);
     }
-    for(UMaterialInstanceDynamic* Material:{SkyMaterial.Get(),MistMaterial.Get(),GlassMaterial.Get(),StoneMaterial.Get()})
+    for(UMaterialInstanceDynamic* Material:{SkyMaterial.Get(),MistMaterial.Get(),RainStreaks.Get(),StoneMaterial.Get()})
     {
         Material->SetScalarParameterValue(TEXT("Moonlight"),bNight?1.f:0.f);
         Material->SetScalarParameterValue(TEXT("Overcast"),Grey?1.f:0.f);

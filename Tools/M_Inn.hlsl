@@ -11,11 +11,15 @@ struct Surface {
         return d.xy/max(.054,r)*ridge*(1.-smoothstep(.05,.64,age));
     }
     float2 drop(float2 cell,float seed,float time) {
-        float t=frac(time*(1.22+seed*.92)+seed*27.);
-        float2 d=frac(cell)-.5+.32*(frac(seed*float2(19.,71.))-.5);
+        // Ease in from a flat surface and let the last crest die before
+        // it can reach the cell boundary or the next drop starts.
+        float t=frac(time*(1.04+seed*.62)+seed*27.);
+        float2 d=frac(cell)-.5+.28*(frac(seed*float2(19.,71.))-.5);
         float r=length(d);
-        float x=r-.34*t;
-        return d/max(.025,r)*(x*exp(-490.*x*x)*(1.-t));
+        float x=r-.28*t;
+        float crest=saturate(1.-64.*x*x);
+        float fade=smoothstep(0.,.13,t)*(1.-smoothstep(.16,.82,t));
+        return d/max(.04,r)*(x*crest*crest*crest*fade);
     }
     float hash(float2 p) {
         float3 a=frac(p.xyx*float3(.1031,.1030,.0973));
@@ -57,8 +61,12 @@ Occlusion=ao;
     float3 w=normal*normal;
     w*=w;
     w/=max(.001,w.x+w.y+w.z);
-    const float3 rate=float3(.34,.34,-.411);
-    float3 P=p*rate, X=dx*rate, Y=dy*rate;
+    // Continuous basalt fabric across the crag roots and the terrain.
+    // Use the flow plane and texture scale from M_Moor and Escarpments.
+    const float3 axis=float3(.085,-.038,1.);
+    float level=dot(p,axis);
+    float3 P=float3(p.xy,-level)*.239;
+    float3 X=float3(dx.xy,-dot(dx,axis))*.239, Y=float3(dy.xy,-dot(dy,axis))*.239;
     float3 stone=StrataColor.SampleGrad(RockColorSampler,P.yz,X.yz,Y.yz).rgb*w.x
                 +StrataColor.SampleGrad(RockColorSampler,P.xz,X.xz,Y.xz).rgb*w.y
                 +StrataColor.SampleGrad(RockColorSampler,P.xy,X.xy,Y.xy).rgb*w.z;
@@ -67,7 +75,7 @@ Occlusion=ao;
     float2 c=StrataNormal.SampleGrad(RockNormalSampler,P.xy,X.xy,Y.xy).rg*2.-1.;
     float3 cut=w.x*float3(0.,a.x,-a.y)+w.y*float3(b.x,0.,-b.y)+w.z*float3(c,0.);
     float2 grain=mul(Parameters.TangentToWorld,cut).xy;
-    float2 seam=float2(dot(p.xy,float2(.34,.23)),p.z+.29*p.y-.14*p.x);
+    float2 seam=float2(dot(p.xy,float2(.34,.23)),level);
     float strata=f.noise(seam*float2(.92,2.11));
     float wash=f.noise(p.xy*1.19+.089*p.z+.07*strata);
     float3 lichen=LichenColor.SampleGrad(LichenColorSampler,q*.235,
@@ -83,7 +91,7 @@ Occlusion=ao;
     Rough=lerp(.63+.22*strata,.164+.11*value,wet)+.12*moss;
     Spec=.27+.14*wet-.12*moss;
     Bump=normalize(float3(grain*1.46,1.));
-    // Granite darkens on the open faces in driving rain.
+    // Basalt darkens on the open faces in driving rain.
     float exposed=RainStrength*saturate(normal.z+.46)*(1.-moss);
     col*=1.-.26*exposed;
     Rough=lerp(Rough,.244,exposed*.73);
@@ -212,16 +220,16 @@ Spec=.29;
         // Water reflects the actual sky, lamps and surrounding stone.
         // Broaden distant highlights as the normal detail falls below a pixel.
         Spec=lerp(.31,.27,pool);
-        Rough=lerp(.449+.105*pore+.16*shelter,.096+.051*weather,pool)+.06*(1.-high);
+        Rough=lerp(.449+.105*pore+.16*shelter,.096+.051*weather+.052*RainStrength,pool)+.06*(1.-high);
         slope*=1.-.81*pool;
-        // Small, expanding impacts affect the normal alone. Fade before
-        // aliasing, and skip the cell hash entirely after the shower.
-        [branch] if(RainStrength>0. && px<.016 && pool>.16) {
+        // Resolve individual drops only while each side of the crest
+        // spans a pixel. Beyond that the film just broadens the highlight.
+        [branch] if(RainStrength>0. && px<.012 && pool>.16) {
             float2 cell=p.xy*3.65;
             float seed=f.hash(floor(cell));
             float show=step(seed,.19+.73*RainStrength)*smoothstep(.16,.76,pool);
             float3 normal=mul(Parameters.TangentToWorld,float3(f.drop(cell,seed,TimeSec),0.));
-            slope+=normal.xy*1.64*show*(1.-smoothstep(.003,.016,px));
+            slope+=normal.xy*.28*show*(1.-smoothstep(.003,.012,px));
         }
     }
     if(id==27) {
@@ -357,14 +365,14 @@ else if(id==49) {
 }
 else if(id==41) {
     // Puddles in the ruts and water left in bowls and troughs.
-    Rough=.085+.067*RainStrength;
+    Rough=.085+.091*RainStrength;
     Spec=.32;
     slope=grit*.004;
     [branch] if(px<.024) {
         float2 wave=.104*(f.stepWave(p,StepLeft,TimeSec)+f.stepWave(p,StepRight,TimeSec));
-        if(RainStrength>0.) {
+        if(RainStrength>0. && px<.014) {
             float2 cell=p.xy*3.22;
-            wave+=f.drop(cell,f.hash(floor(cell)),TimeSec)*RainStrength*3.7;
+            wave+=f.drop(cell,f.hash(floor(cell)),TimeSec)*RainStrength*.56*(1.-smoothstep(.003,.014,px));
         }
         slope+=mul(Parameters.TangentToWorld,float3(wave,0.)).xy*(1.-smoothstep(.006,.024,px));
     }

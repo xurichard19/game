@@ -28,8 +28,8 @@ float3 p=Pos*.01;
 float3 dx=ddx(p), dy=ddy(p);
 float3 N=normalize(cross(dx,dy));
 if (dot(N,Eye)<0) N=-N;
-// A smoothed lighting normal may point up even on a narrow, vertical cut.
-// Use the actual triangle to limit paving and select vertical rock projections.
+// Keep narrow cuts free of paving up close. From across the gorge use
+// the shared slope for both lighting and projection, including at tile seams.
 float3 faceAxis=abs(N);
 int id=(int)round(Style.x);
 // Large terrain tiles carry the common slope across border vertices. Blend
@@ -42,7 +42,9 @@ if(terrain) {
     // signed distance to the middle of a cart road over a ten metre strip.
     float2 oct=Paint.rg*2.-1.;
     float3 uphill=normalize(float3(oct,max(.001,1.-abs(oct.x)-abs(oct.y))));
-    N=normalize(lerp(N,uphill,lerp(.92*smoothstep(.18,.79,dot(N,uphill)),1.,smoothstep(48.,190.,range))));
+    float rockBlend=smoothstep(5.,32.,range);
+    N=normalize(lerp(N,uphill,lerp(.92*smoothstep(.18,.79,dot(N,uphill)),1.,rockBlend)));
+    faceAxis=lerp(faceAxis,abs(uphill),rockBlend);
     id=3;
 }
 float3 a=abs(N);
@@ -351,12 +353,15 @@ if(id==0 || id==1 || id==6 || id==21) {
     [branch] if(terrain && bedrock>.001) {
         // Rock layers follow the cliff in both directions. Sampling along
         // the vertical avoids smearing a horizontal turf scan over a wall.
-        float2 wx=float2(p.y,-p.z)*.239;
-        float2 wy=float2(p.x,-p.z)*.239;
+        // Match the basalt projection on the instanced crags in M_Inn.
+        const float3 axis=float3(.085,-.038,1.);
+        float level=dot(p,axis),lx=dot(dx,axis),ly=dot(dy,axis);
+        float2 wx=float2(p.y,-level)*.239;
+        float2 wy=float2(p.x,-level)*.239;
         float2 axes=lerp(a.xy,faceAxis.xy,.76*steep);
         float along=smoothstep(.18,.82,axes.y/(axes.x+axes.y+.0001));
-        float2 sx=float2(dx.y,-dx.z)*.239,sy=float2(dy.y,-dy.z)*.239;
-        float2 tx=float2(dx.x,-dx.z)*.239,ty=float2(dy.x,-dy.z)*.239;
+        float2 sx=float2(dx.y,-lx)*.239,sy=float2(dy.y,-ly)*.239;
+        float2 tx=float2(dx.x,-lx)*.239,ty=float2(dy.x,-ly)*.239;
         // On a sloping shelf the vertical projection collapses to thin
         // stripes. Carry the bedding over the crown from a top projection.
         float shelf=smoothstep(.64,.94,slopeZ);
@@ -417,10 +422,14 @@ if(id==0 || id==1 || id==6 || id==21) {
         }
         // Large seams run obliquely across the slope. Distance filters out
         // unresolved detail, especially the tiny bright rims of wet rock.
-        float bedding=.016*(p.x-.43*p.y)+.074*p.z+.21*broad;
+        float bedding=.074*dot(p,float3(.085,-.038,1.))+.21*broad;
         float trace=g.n(float2(.045*p.x+.027*p.y,bedding));
         float crag=bedrock*lerp(.29,.97,smoothstep(25.,110.,range));
-        base*=lerp(1.,.65+.68*trace+.22*field,crag);
+        // Long cooling joints cut through the gentler flow boundaries.
+        float fracture=g.n((p.xy-p.z*float2(.085,-.038))*.53+.19*trace);
+        float joint=1.-smoothstep(.045,.3,abs(fracture-.46));
+        base*=lerp(1.,(.58+.81*trace+.22*field)*(1.12-.35*joint),crag);
+        Crevices*=1.-.29*crag*joint;
         float farRock=smoothstep(430.,840.,range);
         float granite=saturate(.32*trace+.26*broad+.21*field+.19*a.z+.23);
         base=lerp(base,float3(.045,.057,.066)*(.42+granite),farRock*.75);
