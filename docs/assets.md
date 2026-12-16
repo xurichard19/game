@@ -46,11 +46,12 @@ The three halls measure 48 × 24 m. The stair passages add 6 m on either side. [
 | [ValeSeat.py](../Tools/ValeSeat.py) | Throne, dais, runner, braziers and crowned sun heraldry |
 | [ValeGaol.py](../Tools/ValeGaol.py) | Cell blocks, watch desk, rib vaults and sluice |
 | [ValeYardCourt.py](../Tools/ValeYardCourt.py) | Gate, parapet, lanterns, stairs, scaffold, block, blood, ridges and sky. The origin is the dungeon opening at (27, 12, −9) m relative to the main hall. |
-| [ValeCliffWork.py](../Tools/ValeCliffWork.py) | Derrick, torn standards, hanging lines, cliff ledges and the ruined landing below the court. |
-| [ValeOssuary.py](../Tools/ValeOssuary.py) | Scree shelf below the two broken parapet bays. The three clothed bodies use the CC0 MakeHuman HM08 head credited below. The skeletons, shrouds, clothing, debris and terrain are original geometry. |
-| [ValeHeadsman.py](../Tools/ValeHeadsman.py) and [HeadsmanRig.py](../Tools/HeadsmanRig.py) | The [portrait](design/characters/ThreeStrangers-v8.blend) supplies the Executioner. The rig binds both globes independently, with the carried prop on HandR. The Blender action and the 180-frame idle use the same rest coordinates. |
+| [ValeCliffWork.py](../Tools/ValeCliffWork.py) | Derrick, torn standards, hanging lines, cliff ledges and ruined landing. The shrine, ledger, bells, wreath, personal effects and weathering share the same origin. Two original [perched ravens](../Tools/ValeRavens.py) use finish 90 on the west pier and the hoist. |
+| [ValeOssuary.py](../Tools/ValeOssuary.py) | The scree shelf uses [ValeBones.py](../Tools/ValeBones.py) for 28 skeletons with separately placed skulls and [ValeWithered.py](../Tools/ValeWithered.py) for the one headless figure. The anatomy, ragged clothing, debris and terrain are original geometry. |
+| [ValeHeadsman.py](../Tools/ValeHeadsman.py) and [HeadsmanRig.py](../Tools/HeadsmanRig.py) | The [portrait](design/characters/ThreeStrangers-v8.blend) supplies the Executioner. The rig has 25 bones. Each globe has its own pivot and both lids pivot on the head independently of the globe. The carried prop follows HandR. The Blender action and the 180-frame idle use the same rest coordinates. |
+| [CourtRegalia.py](../Tools/CourtRegalia.py) and [CourtPatina.py](../Tools/CourtPatina.py) | Original court ornament and procedural wear. The two faces have separate painted masks for oxide, dried blood, scratches and surface relief. The workshop packs the texture into [CourtWatch.blend](design/characters/CourtWatch.blend) and exports it for the keep material. |
 
-After exporting the keep kits, run [KeepContacts.py](../Tools/KeepContacts.py) with Blender’s bundled Python and NumPy. It slices the actual geometry at several heights and blurs each silhouette according to its distance above the receiver. The RGB channels of `Saved/Dev/Workshop/KeepContacts.png` hold the feast hall, throne room and dungeon. Alpha holds the two table settings, desk, dais, cliff paving and scaffold. The two new squares on the right use separate floor heights. Finishes 72–82 cover the cut end grain, blood, skin, jute, eyes, leather, rock, vegetation, sky and water. Finishes 83–89 cover bone, burial cloth, silt, scree, skin, debris and plants. The ridges use the existing Fir Wood pines. Build `M_Keep` with `Tools/materials.py` to import the packed mask. Keep the placements in the bake aligned with `Keep.cpp`. Bake only the fixed objects on the platform. The moving figure casts its own shadow. When importing the meshes, pass `"-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=$PWD\DerivedDataCache" -NoZenAutoLaunch` to the editor so that Play can reuse the mesh cache.
+After exporting the keep kits, run [KeepContacts.py](../Tools/KeepContacts.py) with Blender’s bundled Python and NumPy. It slices the actual geometry at several heights and blurs each silhouette according to its distance above the receiver. The RGB channels of `Saved/Dev/Workshop/KeepContacts.png` hold the feast hall, throne room and dungeon. Alpha holds the two table settings, desk, dais, cliff paving and scaffold. The two new squares on the right use separate floor heights. Finishes 72–82 cover the cut end grain, blood, skin, jute, eyes, leather, rock, vegetation, sky and water. Finishes 83–89 cover bone, burial cloth, silt, scree, skin, debris and plants. The ridges use the existing Fir Wood pines. The separate `BoneContacts.png` mask records three contact shadow radii in RGB and the elevation of the sloping ground in alpha. Bake both with `Tools/KeepContacts.py` after exporting `ValeCliffWork` and `ValeOssuary`. Build `M_Keep` with `Tools/materials.py` to import the masks. Keep the placements in the bake aligned with `Keep.cpp`. Bake only the fixed objects on the platform. The moving figure casts its own shadow. When importing the meshes, pass `"-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=$PWD\DerivedDataCache" -NoZenAutoLaunch` to the editor so that Play can reuse the mesh cache.
 
 ### St Orra’s interior
 
@@ -454,7 +455,11 @@ V9 corrects the pitch of the trunk about the hip and lets the shoulder blade sli
 
 [GreywaterFlow.py](../Tools/Figures/GreywaterFlow.py) samples the motion of the head, neck, trunk and tail. Damped springs produce a staggered response along the crest. Each loop starts in steady motion. In the studio file, edit **Forelock**, **ManeHigh**, **ManeLow** and **TailTip** under the rig's custom properties. These offsets affect the studio groom and viewport. The game exporter recalculates follow-through from the body animation for seven tip bones. The roots stay attached and shorter locks move less. No cloth simulation runs in the game.
 
-Run `.\Play.cmd horse` to start facing the idle horse beside the centre lane on Market Bridge. Walk around it with the usual controls. The two simple body and neck blockers apply only to this preview. Normal play keeps the original empty crossing. The horse has no riding controls or pathfinding.
+Run `.\Play.cmd horse` to stand beside the idle horse on Market Bridge. Press **G** to send a gust along the crest, or walk past the mane and tail to disturb the hair. The [wind test](design/characters/ValeHorse-Wind.mp4) holds the horse still through a gust, recovery and return to ambient wind. The two simple body and neck blockers apply only to this preview. Normal play keeps the original empty crossing. The horse has no riding controls or pathfinding.
+
+[BayManeComponent.cpp](../Source/BlackthornProject/BayManeComponent.cpp) samples the forelock, three points along the crest and the tail after animation. Each spring responds to the passing walker, wind, velocity and changes in direction. [BayWind.hlsl](../Tools/BayWind.hlsl) bends the free ends of material slot 1, leaving the roots, lashes, whiskers and coat attached. The material uses current and previous offsets for motion vectors. For another horse, call `UBayManeComponent::Attach(Mesh)` once after assigning the skeletal mesh and its materials. The **G** shortcut belongs to the walk-up preview. Without the component the material shows a light breeze in the asset viewer.
+
+In the game Blender file, select the **ValeHorse** armature and open **Object Properties → Custom Properties**. **Breeze** sets the strength during playback. Drag **Gust** from 0 to 1 and back to sweep the hair even on a paused frame. These Blender preview controls drive shape keys independently of the nine actions. Unreal calculates the live response from the moving mesh.
 
 [ValeHorse-Game.blend](design/characters/ValeHorse-Game.blend) opens on the walk in Material Preview. Its 36 bones drive up to four weights per vertex. [GreywaterCoat.py](../Tools/Figures/GreywaterCoat.py) lays out the UVs on the reduced body, reprojects 1,042,990 short hairs and paints a shorter neighbouring stroke beside each one. It transfers the sculpt's pigment, folds and clay splashes. It saves the matching vertices, triangles and UVs in `Saved/Dev/Workshop/ValeHorse.uv.npz` so the exporter can reject a mismatched bake.
 
@@ -476,6 +481,8 @@ The rig and baked gaits use four samples per Blender frame to preserve toe conta
 
 After importing, rerun the Unreal commandlet with `$env:BAY_STAGE = 'verify'` to sample all seven compressed hair tracks in each sequence. Clear the variable before rebuilding. The maximum local position error across the nine saved clips was 0.10 mm.
 
+To rebuild only the wind material, set `$env:BAY_STAGE = 'wind'` before the import command and clear it afterwards. This uses the existing hair atlas. The wind review records 348 frames and checks motion and settling in still air after translation and turning. The walk-up review exercises the **G** key.
+
 Run from the project root with Blender 5.3 and the [built Blackthorn editor](architecture.md). The bridge film uses 464 frames captured at 30 fps. The review checks the travel distance of each root-motion sequence and displays both reduced meshes in the same pose after the last film frame. For an optional comparison, preserve the previous 900p frame directory before filming and run `GreywaterReel.py` with `-- --compare <previous-directory>` after the new capture.
 
 ```powershell
@@ -488,6 +495,9 @@ $editor = "$env:ProgramFiles\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEdito
 .\Play.cmd horsecheck 900p film
 & $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterReel.py -- --bridge
 .\Play.cmd horsecheck 900p night
+.\Play.cmd horsecheck 1080p visit
+.\Play.cmd horsecheck 900p wind
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterReel.py -- --wind
 Copy-Item Saved/Dev/Valehorsecheck/Saved/Screenshots/WindowsEditor/Bay030.png docs/design/characters/ValeHorse-Day.png
 Copy-Item Saved/Dev/Valehorsecheck/Saved/Screenshots/WindowsEditor/Bay128.png docs/design/characters/ValeHorse-Walk.png
 Copy-Item Saved/Dev/Valehorsecheck/Saved/Screenshots/WindowsEditor/BayHead.png docs/design/characters/ValeHorse-Head.png
@@ -496,7 +506,19 @@ Copy-Item Saved/Dev/Valehorsenight/Saved/Screenshots/WindowsEditor/Bay030.png do
 
 #### Horse performance on Market Bridge
 
-Run `.\Play.cmd horsecheck 1080p bench empty` or `.\Play.cmd horsecheck 1440p bench empty` to compare the same camera path with and without the walking horse. Empty passes unregister the mesh so it does no animation or rendering work. The V9 columns show the repeat run at each resolution with 512 timed frames per view and condition on an RTX 4060 with DX12. The V8 column uses the previous capture on the same machine.
+Run `.\Play.cmd horsecheck 1080p bench empty` or `.\Play.cmd horsecheck 1440p bench empty` to compare the same camera path with and without the walking horse. Empty passes unregister the mesh and disable the wind component. The offscreen tests used an RTX 4060 with DX12.
+
+| Live hair | Empty bridge | One walking horse | Frames per condition |
+| --- | ---: | ---: | ---: |
+| 1080p, full horse | 9.61 ms (104.1 FPS) | 9.36 ms (106.8 FPS) | 512 |
+| 1080p, close-up | 9.71 ms (103.0 FPS) | 8.91 ms (112.2 FPS) | 512 |
+| 1440p, full horse | 10.41 ms (96.0 FPS) | 10.46 ms (95.6 FPS) | 384 |
+
+The 1440p row uses the first six full-view passes, three per condition. Another Unreal session overlapped the last pair, the close-up and the retry. The first run including that overlap averaged 16.06 ms empty and 16.10 ms with the horse in full view. World generation including asset loads took 2.15 s on the 1080p run. In the fixed-pose wind review the middle spring reached 11.5 cm and the tail spring reached 24.5 cm. Both returned to within 3 mm of rest after the gust and after separate movement and turn tests.
+
+#### Earlier gait comparison without live wind
+
+The V9 columns show the earlier repeat run at each resolution with 512 timed frames per view and condition. The V8 column uses the previous capture on the same machine.
 
 | Camera and resolution | V8 walking | V9 empty bridge | V9 walking |
 | --- | ---: | ---: | ---: |

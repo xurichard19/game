@@ -7,9 +7,12 @@ Everything is measured from the same door sill as ValeYardCourt.
 from math import cos, sin, pi, tau, sqrt
 from random import Random
 from mathutils import Vector as V
-from Keep import Carving, circle
+from Keep import Carving, circle, pointed
 from ValeCathedral import place
 from ValeGaol import IRON, RUST, EDGE, SCALE, OAK, RIB, SLATE, WALL, WAX
+from ValeGaol import BRASS, LEATHER, crock, keys, quill, docket, register, warrant, wet_patch, INK, SEAL
+from ValeRites import candle
+from ValeRavens import roost
 from ValeYardCourt import ROCK, FERN
 
 HEMP = "56_125_101_70"
@@ -322,7 +325,7 @@ def remnants(m,rng):
                       (5.556,9.766,1.25),(4.892,11.717,1.1),
                       (3.298,11.696,.83),(2.64,11.752,.54)):
             fern(m,rng,s*x,y,.004,h)
-        for y in (1.773,4.988,7.537,10.06):
+        for y in (1.773,4.988 if s<0 else 6.83,7.537,10.06):
             votive(m,rng,s*5.933,y)
     for x in (-5.514,-5.156,-4.674,4.442,3.479,3.852,4.134):
         votive(m,rng,x,12.069)
@@ -411,10 +414,514 @@ def blackthorn(m,rng):
         twig(-.573,.247,2.384,(-.66,-.28,.319),1.13,.079,3)
 
 
+# Close-up reliefs and the effects left in the warder's care.
+GOLD = "59_192_142_78"
+BRONZE = "59_108_77_47"
+GARNET = "68_128_26_21"
+ENAMEL = "62_36_57_58"
+PATINA = "59_66_84_67"
+SALT = "54_167_162_132"
+
+
+def coin(m,x,y,z,r,dye=BRASS,face=False):
+    """Halfpenny with a milled edge and the seven points of the keep badge."""
+    with place(m,x,y,z,scale=r):
+        m.turn(0,0,0.,[(0.,.94),(.046,1.),(.122,1.),(.146,.91),(.118,.84)],dye,14)
+        m.turn(0,0,.116,[(0.,.698),(.045,.681)],GOLD if face else BRONZE,14,.44)
+        m.turn(0,0,.162,[(0.,.205),(.096,.13)],GARNET if face else dye,8)
+
+
+def jewel(m,x,y,z,r,dye):
+    # The local front faces -Y.
+    m.tube([(x,y,z),(x,y-r*.45,z),(x,y-r*.79,z)],
+           [r,r*.88,r*.51],dye,8,axis=(0,0,1))
+
+
+def chaplet(m,rng,path,count,r):
+    pts=[path(j/count) for j in range(count+1)]
+    m.tube(pts,r*.24,CABLE,4,axis=(0,1,0))
+    for i,(x,y,z) in enumerate(pts):
+        a=r*rng.uniform(.86,1.05)
+        dye=GOLD if i%6==0 else rng.choice((GARNET,LEATHER[1],BRONZE))
+        m.turn(x,y,z-a,[(0.,a*.45),(.87*a,a),(1.22*a,a*.99),(2*a,a*.365)],dye,6)
+
+
+def sill(m,rng):
+    # The gate buttress has a 45 cm projection above the battered plinth.
+    # Chamfer and split the edge independently from the masonry below.
+    for j in range(3):
+        x=(j-1)*.379
+        m.tablet(x,0,0,.375,.451,.049,DRIFT[j],.007)
+        for i in (-1,1):
+            for k in (-1,1):
+                m.turn(x+.156*i,.189*k,.046,[(0,.008),(.006,.006)],RUST,7)
+        for i in range(6):
+            u=x+rng.uniform(-.171,.171)
+            d=rng.uniform(.008,.087)
+            m.tube([(u,-.226,.017),(u,-.221,.049),(u+.003,-.224+d,.048)],
+                   [.002,.003,.0007],BARK,4)
+    for x in (-.476,.476):
+        m.tablet(x,-.227,-.213,.074,.032,.278,IRON,.006)
+        m.tablet(x,-.189,.043,.074,.091,.016,IRON,.004)
+        for h in (-.151,-.019,.031):
+            bolt(m,x,-.243,h,.011)
+
+
+def memorial(m,rng):
+    """Sheltered niche. The central boss matches the crest over the arch."""
+    sill(m,rng)
+    # Tracery, fluted shafts and the hooked hood mould.
+    for s in (-1,1):
+        rings=[]
+        for i in range(23):
+            a,h=pointed(.397,.411,i/22)
+            rings.append([(s*a,v,d) for v,d in
+                          ((.021,.053),(.089,.053),(.089,h+.457),(.021,h+.457))])
+        m.loft(rings,"33_66_41_32")
+        for r,t,d,g,mat in ((.417,.437,.001,.037,OAK[1]),
+                            (.384,.411,-.023,.014,BRONZE),
+                            (.365,.384,-.033,.005,GOLD),
+                            (.312,.325,.001,.021,DRIFT[1])):
+            m.tube([(s*x,d,.447+z) for x,z in
+                    (pointed(r,t,i/20) for i in range(21))],g,mat,7,axis=(0,1,0))
+        for j in range(3):
+            x=s*(.353+j*.047)
+            m.turn(x,-.009,.046,[(0,.039),(.059,.037),(.081,.029),
+                                 (.312,.019),(.349,.036),(.411,.032)],BRONZE if j==1 else OAK[3],8)
+        for h in (.115,.419):
+            m.tablet(s*.403,-.006,h,.194,.152,.03,BRASS,.006)
+        for j in range(7):
+            x,z=pointed(.42,.44,(j+.4)/7)
+            jewel(m,s*x,-.035,.447+z,.011,GOLD)
+        # Small pointed recesses flank the central roundel.
+        for k in (-1,1):
+            m.tube([(s*.217+k*x,-.017,.311+z) for x,z in
+                    (pointed(.083,.142,j/11) for j in range(12))],.009,BRASS,6,axis=(0,1,0))
+            m.tube([(s*.217+.083*k,-.017,.071),(s*.217+.083*k,-.017,.31)],
+                   .009,BRASS,6)
+        with place(m,s*.219,-.021,.279,angle=-pi*.5):
+            m.rosette(0,0,0,.048,4,PATINA,.173,22)
+    with place(m,0,-.028,.458,angle=-pi*.5):
+        m.tube([(-.057,0.,0.),(-.019,0.,0.)],.169,ENAMEL,29,axis=(0,1,0))
+        m.rosette(0,0,0,.185,0,BRONZE,.079,33)
+        m.rosette(.007,0,0,.165,0,GOLD,.038,32)
+        m.rosette(.008,0,0,.145,7,BRASS,.072,56)
+        m.rosette(.017,0,0,.093,7,GOLD,.057,49)
+    for i,t in enumerate(circle(14)):
+        a,b=sin(t),cos(t)
+        r=.284 if not i%2 else .233
+        if b<0 and abs(a)>.31:r=.217
+        m.loft([[(a*k+b*u,v,.458+b*k-a*u) for u,v in
+                 ((-w,-.025),(0.,-.043),(w,-.025),(0.,-.006))]
+                 for k,w in ((.192,.005),(.207,.016),(r,.0013))],
+               GOLD if i%2 else BRONZE)
+    jewel(m,0.,-.057,.458,.046,BRASS)
+    jewel(m,0.,-.089,.458,.028,GARNET)
+    chaplet(m,rng,lambda t:((t-.5)*.785,-.09-.041*sin(t*pi),
+                            .426-.278*sin(pi*t)+.036*sin(t*2*pi)),46,.0114)
+    with place(m,.003,-.134,.116,angle=-pi*.5):
+        m.rosette(0,0,0,.043,5,GOLD,.164,25)
+    # Half-spent tapers, one fresh votive, pennies wedged in the cold wax.
+    for k,(x,y,h,r) in enumerate(((-.311,-.157,.265,.041),(.274,-.141,.177,.036),
+                                  (-.413,-.109,.148,.037),(.395,-.135,.069,.047),
+                                  (-.226,-.112,.109,.032),(.187,-.186,.048,.021))):
+        candle(m,x,y,.051,r,h,rng,k<2,True)
+    for k in range(8):
+        x=rng.uniform(-.158,.15)
+        coin(m,x,rng.uniform(-.207,-.144),.05+.0036*(k%2),rng.uniform(.012,.023),
+             rng.choice((BRASS,PATINA,GOLD)))
+    for x in (-.394,-.319,.369,.285):
+        reach=rng.uniform(.065,.143)
+        m.tube([(x,-.158,.057),(x+.007,-.209,.056),(x,-.229,.046),
+                (x,-.228,.021),(x-.002,-.229,.005),(x,-.202,-reach)],
+               [.018,.013,.014,.004,.012,.001],WAX,6)
+
+
+def ledger(m,rng):
+    """Last entry in the gate book. Unsealed correspondence, ink and keys."""
+    sill(m,rng)
+    with place(m,.019,-.037,.049,angle=pi/2+.086,scale=.945):
+        register(m)
+    with place(m,-.409,.011,.048,angle=pi/2+.066,scale=.722):
+        docket(m,LEATHER[3])
+    with place(m,-.394,.015,.125,angle=pi/2-.084,scale=.733):
+        warrant(m)
+    m.tablet(0,.142,.195,.994,.06,.365,DRIFT[2],.007)
+    for j in range(4):
+        x=-.322+j*.213
+        with place(m,x,.109,.325,angle=.034*sin(j)):
+            m.tablet(0.,0.,0.,.192,.058,.159,DRIFT[j],.008)
+            m.tube([(0.,.055,.054),(0.,-.078,.054),(0.,-.106,.076)],
+                   [.013,.011,.016],IRON,7)
+            bolt(m,0.,-.098,.081,.013)
+            # Cut groups of tally marks into the oak tally rail.
+            for i in range(4 if j!=1 else 2):
+                a=-.066+i*.031
+                m.tube([(a,-.029,.091),(a+.013,-.03,.146)],.0028,INK,4)
+            if j in (0,2):
+                m.tube([(-.074,-.029,.107),(.052,-.03,.127)],.0028,INK,4)
+    with place(m,-.325,.007,.314,angle=-pi*.5,scale=.537):
+        keys(m,4,rng)
+    m.turn(.401,-.097,.049,[(0,.078),(.011,.079),(.018,.061),(.058,.059),
+                            (.074,.074),(.087,.069),(.087,.049),(.062,.047)],ENAMEL,17)
+    m.turn(.401,-.097,.11,[(0,.047),(.007,.048)],"68_18_14_12",15)
+    with place(m,.401,-.097,.107,angle=-.65,scale=.823):
+        with place(m,-.23,-.365,-1.061):
+            quill(m)
+    # Stained leather seals and a small wax stamp left beside the book.
+    m.turn(.465,.081,.049,[(0,.034),(.017,.033),(.021,.02),(.067,.011),
+                           (.104,.029),(.121,.013)],GOLD,11)
+    m.tube([(.361,.097,.069),(.321,-.058,.069)],.018,SEAL,8)
+    for i in range(6):
+        a,b=rng.uniform(.325,.42),rng.uniform(-.207,-.161)
+        m.turn(a,b,.049,[(0,.007),(.00086,.005)],"68_33_18_14",6)
+
+
+def pledge(m,rng,x,side):
+    # The two gate-side stanchions carry the ward tokens, each stamped
+    # with the same seven points as the old crown.
+    with place(m,x,4.508,.0):
+        m.tablet(0,-.004,1.343,.079,.019,.219,IRON,.009)
+        for z in (1.382,1.526):
+            bolt(m,0.,-.026,z,.013)
+        m.tube([(0.,-.004,1.425),(0.,-.063,1.422),(0.,-.089,1.457)],
+               [.013,.011,.016],EDGE,8)
+        for k in (-1,1):
+            end=.763 if side==1 else .899
+            m.tube([(k*.007,-.062,1.426),(k*.082,-.069,1.295),
+                    (k*.074,-.074,1.109),(k*.039,-.038,end+.07),
+                    (k*.013,-.038,end+.011)],.006,CABLE if side==1 else HEMP,5)
+            for j in range(4):
+                z=.916+j*.039 if side==1 else 1.008+j*.023
+                u=(z-end-.07)/(1.109-end-.07)
+                jewel(m,k*(.039+.035*u),-.038-.035*u-.004,z,.008,
+                      GARNET if (j+k)%3 else BRASS)
+        if side==1:
+            with place(m,0.,-.038,.724,angle=-pi/2):
+                m.rosette(0.,0.,.057,.024,0,GOLD,.173,12)
+                m.tube([(-.008,0,0),(.007,0,0)],.069,PATINA,17,axis=(0,1,0))
+                m.rosette(.008,0.,0.,.063,0,GOLD,.079,20)
+                m.rosette(.009,0.,0.,.051,7,BRASS,.115,35)
+            jewel(m,0.,-.048,.724,.018,GOLD)
+        else:
+            with place(m,.0,-.036,.85,angle=-pi*.57,scale=.438):
+                keys(m,3,rng)
+        for j in range(8):
+            x=rng.uniform(-.086,.086)
+            z=rng.uniform(.642,1.076)
+            m.tube([(x,-.005,z),(x+.001,-.004,z+.037),
+                    (x+.008,-.004,z+.105)],[.001,.002,.0006],BARK,3)
+
+
+def shoe(m,rng,dye):
+    """Low welt and caved-in open throat of a wet turnshoe."""
+    # Toe points towards -Y, closed heel to the rear.
+    def sole(t,k,z):
+        v=.155*sin(t)
+        return (.061*k*cos(t)*(1.-.13*sin(t)+.09*cos(2*t)),
+                v*k,z+.026*max(0.,-sin(t))**5)
+    m.loft([[sole(a,k,h) for a in circle(24)]
+            for h,k in ((.003,.931),(.008,1.04),(.017,1.025),(.022,.92))],
+           LEATHER[3])
+    for a in circle(20):
+        p=sole(a,1.002,.016)
+        q=sole(a+.139,1.002,.016)
+        m.tube([p,q],.0018,HEMP,4,axis=(0,0,1))
+    rows=[]
+    for u,cy,w,d in ((.018,0.,.064,.154),(.035,-.001,.064,.152),
+                     (.054,.003,.061,.139),(.067,.019,.058,.087),
+                     (.113,.067,.057,.073),(.125,.067,.058,.072),
+                     (.144,.069,.053,.065),(.175,.066,.064,.066),
+                     (.18,.066,.064,.064),(.178,.066,.057,.06),
+                     (.066,.064,.05,.052)):
+        rows.append([(w*cos(t)+.009*sin(t*3)*u/.178-.016*(u/.179)**2,
+                      cy+d*sin(t)+.008*cos(t*4)*u/.18,
+                      u+.015*sin(t*4+.12)*u/.18+.021*(max(0.,-sin(t))**7)*(1.-u/.178))
+                     for t in circle(18)])
+    m.loft(rows,dye)
+    m.tube(rows[7],.004,BARK,5,True,axis=(0,0,1))
+    for j in range(4):
+        h=.086+j*.018
+        m.tube([(-.042,-.002,h),(-.016,-.013,h+.007),(.027,.001,h+.013)],
+               .003,CABLE,4,axis=(0,0,1))
+        jewel(m,-.041,-.001,h,.005,BRASS)
+    for j in (-1,1):
+        m.tube([(-.018,-.004,.139),(j*.032,-.024,.16),(j*.041,-.058,.075),
+                (j*.028,-.109,.059),(.048*j,-.109,.049)],.0029,HEMP,4,axis=(0,1,0))
+
+
+def purse(m,rng):
+    """Creased hide pinched beneath the cords, belt and copper buckle."""
+    def p(t,z,r):
+        fold=1.+.132*cos(9*t+z*6.)+.065*sin(4*t)
+        return (.011*sin(z*14.)+r*fold*cos(t),.78*r*fold*sin(t),z+.044*r*sin(5*t))
+    rows=[ [p(t,h,r) for t in circle(27)] for h,r in
+           ((0.,.077),(.019,.118),(.079,.133),(.159,.119),(.202,.058),
+            (.229,.039),(.259,.064),(.283,.086),(.287,.077),(.25,.051))]
+    m.loft(rows,LEATHER[0])
+    m.tube(rows[7],.005,LEATHER[3],4,True,axis=(0,0,1))
+    for j in range(3):
+        m.tube([p(t,.213+.008*j,.058) for t in circle(18)],.006,HEMP,5,True,
+               axis=(0,0,1))
+    for j in (-1,1):
+        path=[(.01,-.048,.219),(.043*j,-.112,.143),(.064*j,-.112,.081),
+              (.083*j,-.091,.051),(.092*j,-.133,.012)]
+        m.tube(path,.005,HEMP,5)
+        jewel(m,.079*j,-.098,.054,.012,BRASS)
+    for h,mat in ((.166,LEATHER[2]),(.178,BRASS)):
+        m.tube([(.011+.13*cos(t),.103*sin(t),h-.031*max(0.,-sin(t))) for t in circle(27)],
+               .014 if mat==LEATHER[2] else .003,mat,5,True,axis=(0,0,1))
+    m.tablet(.0,-.128,.108,.071,.014,.046,BRONZE,.004)
+    jewel(m,0,-.137,.129,.013,GOLD)
+
+
+def mantle(m,rng):
+    """A rough fold, draped over the inside of the ledge, weighted by a belt."""
+    def p(u,t,b):
+        x=.638*(u-.5)
+        h=.024*sin(13.*u+2.*t)+.013*cos(34.*u-1.6*t)+.01*cos(41*u+t)
+        y=.143-.381*min(1.,t/.462)
+        z=.062+.026*sin(pi*min(1.,t/.462))
+        drop=max(0.,t-.461)
+        return (x+.02*sin(3*t), y-.066*sin(2*drop)-max(0.,-h)*2.*min(1.,drop*9)+b,
+                z+h+b-drop*(1.+.12*cos(17*u)+.18*sin(pi*u)))
+    for i in range(21):
+        dye=BRAID if i in (1,3,18,19) else "56_68_65_50"
+        rows=[]
+        for j in range(19):
+            rows.append([p((i+k)/21,j/18,b) for k,b in
+                         ((0.,0.),(1.,0.),(1.,.007),(0.,.007))])
+        m.loft(rows,dye)
+        for j in range(2):
+            a,b,c=p((i+.5*j)/21,1.,0.)
+            m.tube([(a,b,c),(a+.006,b-.004,c-.021),
+                    (a+.011,b-.01,c-rng.uniform(.034,.119))],
+                   [.003,.004,.001],dye,4)
+    for h in (0.,.014):
+        m.tube([(.184*cos(t),.106*sin(t)-.021,.121+h+.011*cos(t*4))
+                for t in circle(25)],.011,LEATHER[3],6,True,axis=(0,0,1))
+    m.tube([(-.067,-.124,.123),(-.049,-.186,.097),(.021,-.247,.075),
+            (.028,-.298,.061),(.03,-.313,-.108)],.016,LEATHER[0],6)
+    m.tablet(.029,-.315,-.091,.056,.011,.056,BRASS,.004)
+    m.tablet(.029,-.324,-.079,.039,.008,.029,LEATHER[0],.003)
+    bolt(m,.031,-.331,-.064,.006)
+
+
+def effects(m,rng):
+    """On a makeshift shelf at the +X side. Keep the ledge inside the rail."""
+    with place(m,5.988,4.902,.488,angle=-pi*.5,scale=.945):
+        # Three supports fitted against the inside of the return chain.
+        for x in (-.853,-.037,.804):
+            beam(m,(x,-.152,0.),(x,-.149,.453),.086,.106,DRIFT[1],.009)
+            beam(m,(x,.116,0.),(x,.111,.452),.077,.075,DRIFT[2],.006)
+            for h in (.039,.361):
+                m.tablet(x,-.148,h,.097,.112,.032,IRON,.005)
+                bolt(m,x,-.211,h+.017,.012)
+        for i in range(3):
+            m.tablet(0,(i-1)*.142,.414,1.932,.14,.066,DRIFT[i],.009)
+        for i in range(21):
+            x=-.939+i*.092
+            if i in (1,10,19):
+                m.tablet(x,-.19,.394,.053,.061,.09,IRON,.004)
+                bolt(m,x,-.221,.437,.01)
+            else:
+                s=rng.uniform(.006,.029)
+                m.tube([(x,-.213,.463),(x+s,-.207,.48),(x+s,-.178,.481)],
+                       [.002,.003,.001],BARK,4)
+        with place(m,-.502,0.,.48):
+            mantle(m,rng)
+        with place(m,-.022,.024,.477,angle=.27):
+            purse(m,rng)
+        for i in range(9):
+            coin(m,rng.uniform(-.155,.205),rng.uniform(-.203,-.115),
+                 .481+.003*(i%2),.015,BRASS,i==4)
+        for i,(x,y,t) in enumerate(((.325,-.029,.368),(.568,.032,-.156))):
+            with place(m,x,y,.478,angle=t):
+                shoe(m,rng,LEATHER[2-i])
+        crock(m,.798,.042,.48,.51,"62_66_91_74")
+
+
+def runoff(m,rng):
+    """Rain channels beneath the lamp plinths. Moss thickens at the stone joints."""
+    for s in (-1,1):
+        for y in (3.15,8.97):
+            with place(m,s*5.7,y,angle=-s*pi*.5):
+                # Water hangs under the drip stone and leaves salt rims.
+                for j in range(8):
+                    u=rng.uniform(-.367,.374)
+                    h=rng.uniform(.075,.66)
+                    w=rng.uniform(.008,.04)
+                    dye=rng.choice(("54_53_58_46","54_62_61_54","54_39_42_37"))
+                    rows=[]
+                    for k in range(10):
+                        a=k/9
+                        z=.8-h*a
+                        d=u+.008*cos(j+7*a)
+                        r=w*(1.-.91*a)*rng.uniform(.75,1.08)
+                        rows.append([(d+p*r,q,z) for p,q in
+                                     ((-1,-.431),(-.63,-.435),(1,-.431),(1,-.43),(-1,-.429))])
+                    m.loft(rows,dye)
+                for i in range(18):
+                    a=rng.uniform(-.396,.396)
+                    h=rng.uniform(.018,.235)
+                    r=rng.uniform(.009,.039)
+                    m.tube([(a,-.43,h),(a,-.44,h+r*.12),(a,-.445,h+r*.15)],
+                           [r,r*.84,r*.4],rng.choice(("54_72_78_42","54_84_89_52",SALT)),6)
+                # Blackened hinge straps with a trefoil boss and two pendants.
+                for j in (-1,1):
+                    x=j*.308
+                    m.tablet(x,-.444,.327,.063,.021,.414,IRON,.008)
+                    for z in (.376,.479,.527):
+                        bolt(m,x,-.454,z,.012)
+                    for k in (-1,1):
+                        m.tube([(x,-.453,.465),(x+.061*k,-.459,.541),
+                                (x+.072*k,-.449,.596),(x+.037*k,-.447,.609),
+                                (x+.032*k,-.451,.576)],.011,IRON,6,axis=(0,1,0))
+                with place(m,0.,-.455,.482,angle=-pi/2):
+                    m.rosette(.004,0.,0.,.176,7,BRONZE,.098,42)
+                    m.rosette(.019,0.,0.,.122,7,EDGE,.089,42)
+                jewel(m,0.,-.446,.48,.063,IRON)
+                jewel(m,0.,-.476,.48,.044,BRASS)
+                for j in (-1,1):
+                    candle(m,.367*j,-.355,.948,.027,.107 if j==s else .058,
+                           rng,False,True)
+                wet_patch(m,0,-.647,.001,.465,.175,rng)
+                for i in range(5):
+                    a=rng.uniform(-.416,.385)
+                    wet_patch(m,a,-.844,.002,.041,rng.uniform(.17,.304),rng)
+        # Split oak leaves, twig litter, escaped cord and loose gravel.
+        # Thin ribbons of silt and chaff stop short of the centre of the walk.
+        for x,y,rx,ry in ((2.662,3.677,.326,.321),(4.414,.681,1.063,.202),
+                          (5.448,6.49,.242,1.842),(4.73,11.284,.762,.462),
+                          (2.824,9.241,.238,.664),(1.87,2.45,.195,.222)):
+            for j in range(22):
+                u=s*(x+rng.uniform(-rx,rx))
+                v=y+rng.uniform(-ry,ry)
+                r=.013+rng.random()**2*.064
+                t=rng.uniform(-tau,tau)
+                if j%2:
+                    leaf(m,V((u,v,-.002)),(.143*cos(t),.143*sin(t),.022),
+                         r*.55,rng.choice((*DRY,*FERN)))
+                else:
+                    outline=[(r*cos(a),r*sin(a)*.653) for a in circle(5)]
+                    m.loft([[(u+p*k,v+q*k,h+q*.096) for p,q in outline]
+                            for k,h in ((.79,-.025),(1.,.004),(.48,.021))],
+                           rng.choice((RIB,SLATE,"54_68_64_55")))
+            for j in range(3):
+                t=rng.uniform(.0,tau)
+                u=s*(x+rng.uniform(-rx,rx))
+                v=y+rng.uniform(-ry,ry)
+                m.tube([(u+cos(t)*i*.044,v+sin(t)*i*.044+.013*cos(i),
+                         .007+.017*sin(i*.71)) for i in range(6)],
+                       [.008,.006,.005,.006,.003,.001],BARK,4,axis=(0,0,1))
+
+
+def handbell(m,x,y,z):
+    """Small cast bell with a turned lip, swivel eye and clapper."""
+    with place(m,x,y,z):
+        m.turn(0,0,0,[(0,.073),(.006,.078),(.016,.076),(.022,.067),
+                     (.046,.054),(.111,.042),(.121,.034),(.127,.018)],BRONZE,13)
+        for h,r in ((.013,.077),(.025,.065),(.089,.047)):
+            m.turn(0,0,h,[(0,r),(.006,r+.003)],BRASS,13)
+        m.turn(0,0,-.034,[(0,.009),(.013,.021),(.025,.016),(.049,.008)],EDGE,8)
+        with place(m,0,0,.139,angle=-pi*.5):
+            m.rosette(0,0,0,.021,0,IRON,.35,10)
+
+
+def ribbons(m,rng,x,y,z,drop):
+    """Tokens tied to the eye of an iron staple, torn along the warp."""
+    with place(m,x,y,z):
+        m.tube([(.036*cos(t),.035*sin(t),.014*sin(2.*t)) for t in circle(12)],
+               .012,DYE[0],5,True,axis=(0,0,1))
+        for j in range(4):
+            angle=(j-1.5)*.082
+            d=drop*rng.uniform(.52,1.07)
+            k=rng.uniform(2.,8.)
+            rows=[]
+            for i in range(13):
+                u=i/12
+                w=.012+.013*sin(pi*u)**2
+                rows.append([(.014*(j-1.5)+u*angle+side*w+.031*sin(3*u),
+                              .008*j+v-.042*sin(pi*u)+.032*sin(13*u+k)*u,
+                              -u*d+.046*side*u**7+.011*sin(pi*u+k))
+                             for side,v in ((-1.,0.),(1.,0.),(1.,.005),(-1.,.005))])
+            m.loft(rows,DYE[j%3] if j!=2 else BRAID)
+            for a in (0,1):
+                q,r,h=rows[-1][a]
+                m.tube([(q,r,h+.003),(q+.003,r-.004,h-.024),
+                        (q+.018,r+.005,h-rng.uniform(.044,.096))],
+                       [.0028,.0019,.0007],HEMP,4)
+
+
+def offerings_at_edge(m,rng):
+    # Only the solid lengths of coping carry offerings. Leave the two
+    # downward sight lines through the centre bays empty.
+    for s in (-1.,1.):
+        x=3.015*s
+        with place(m,x,12.17,.0):
+            ribbons(m,rng,.066*s,-.365,.647,.365 if s>0 else .288)
+            m.tube([(-.131*s,-.248,.888),(-.166*s,-.354,.82),
+                    (-.169*s,-.373,.763)],.009,IRON,6)
+            handbell(m,-.169*s,-.373,.611)
+            # Fluted cap and old, peened mounting nails on the weather cap.
+            m.turn(0,0,1.098,[(0.,.126),(.041,.107),(.057,.092)],BRONZE,12,.133)
+            for a in circle(7):
+                m.turn(.191*cos(a),.191*sin(a),1.055,
+                       [(0,.017),(.012,.019),(.018,.011)],RUST,7)
+    # A blackthorn wreath below the old bronze crest. Trace two twisted
+    # canes around the ring before adding the lighter, dry side of the crown.
+    with place(m,0.,11.857,.735):
+        for s in (-1,1):
+            path=[]
+            for i in range(62):
+                t=tau*i/62
+                r=.209+s*.008*sin(14*t)
+                path.append((r*cos(t),.006*s*cos(t*14),r*.926*sin(t)))
+            m.tube(path,.008,DRIFT[2] if s>0 else BARK,5,True,axis=(0,1,0))
+        for i,t in enumerate(circle(25)):
+            a,b=cos(t),sin(t)
+            c,d=cos(t+.33),sin(t+.33)
+            p=V((.206*a,.0,.191*b))
+            q=V((.244*c,-.013,.224*d))
+            e=V((.261*c,-.016,.24*d))
+            m.tube([p,q,e],[.006,.004,.001],BARK,4,axis=(0,1,0))
+            if i%5!=2:
+                leaf(m,q,(-.062*d-.028*c,-.023,.065*c-.022*d),
+                     rng.uniform(.012,.024),rng.choice(DRY if a<0 else FERN))
+            if i%4==0:
+                jewel(m,q.x,q.y-.011,q.z,.011,GARNET)
+        ribbons(m,rng,-.17,-.019,-.121,.289)
+    with place(m,.548,12.124,.488):
+        m.turn(0,0,0,[(0,.142),(.021,.166),(.024,.148),(.009,.131)],PATINA,15)
+        for i,(x,y,r,h) in enumerate(((.02,.013,.041,.229),(.084,-.049,.03,.168),
+                                     (-.079,-.041,.043,.102),(.002,-.084,.028,.073),
+                                     (-.046,.071,.03,.122))):
+            candle(m,x,y,.014,r,h,rng,i==1,True)
+    with place(m,-.539,12.065,.488,angle=-.127,scale=.716):
+        warrant(m)
+    # Small ballast stone, holding down the last sealed letter.
+    m.turn(-.485,12.055,.502,[(0,.044),(.023,.055),(.052,.026)],SLATE,7,.19)
+
+
+
+def offerings(m,rng):
+    with place(m,2.74,1.268,1.107,angle=pi):
+        memorial(m,rng)
+    with place(m,-2.74,1.268,1.107,angle=pi):
+        ledger(m,rng)
+    for s in (-1,1):
+        pledge(m,rng,2.38*s,s)
+    effects(m,rng)
+    runoff(m,rng)
+    offerings_at_edge(m,rng)
+
+
 def build():
     m=Carving()
     derrick(m,Random(2671))
     remnants(m,Random(1093))
     broken_face(m,Random(7251))
     blackthorn(m,Random(3982))
+    offerings(m,Random(4304))
+    roost(m)
     return {"ValeYardRelics":[m.finish("ValeYardRelics")]}

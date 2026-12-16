@@ -124,10 +124,10 @@ def atlas():
              (6.144, 1.536), .842, True)
     bake(pixels[:, 1024:1536, 3], [instance("GaolWatch")], (2.3, -2.85), (2, 4), .987, True)
     bake(pixels[512:, :1024, 3], [instance("SeatThrone", 42, 0, .85)], (37, -3), (12, 6), .85)
-    yard = [instance("Yard"+key) for key in ("Gate", "Edge", "Stage")]
+    yard = [instance("Yard"+key) for key in ("Gate", "Edge", "Stage", "Relics")]
     bake(pixels[:512, 1536:, 3], yard, (-6.4, -.2), (12.8, 12.8))
     # The moving figure casts live shadows. Don't leave ghost boots behind.
-    deck = [instance("YardStage")]
+    deck = [instance("YardStage"), instance("YardRelics")]
     bake(pixels[512:, 1536:, 3], deck, (-2.56, 4.), (5.12, 5.76), .48)
     assert pixels[:, :, :3].mean() < 95
     # Alpha is data. Prevent PNG importers from infilling fully transparent
@@ -140,8 +140,71 @@ def chunk(tag, data):
     return struct.pack(">I", len(data))+tag+data+struct.pack(">I", zlib.crc32(tag+data))
 
 
-if __name__ == "__main__":
-    data = b"".join(b"\0"+row.tobytes() for row in atlas())
-    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 6, 0, 0, 0))
+def overhead(triangles, size):
+    """Topmost surface at each texel of the 10 m square below the parapet."""
+    depth = np.full((size, size), -40., np.float32)
+    points = triangles.copy()
+    points[:, :, :2] = (points[:, :, :2]-(-5., 15.75))*(size/10.)-.5
+    start = np.clip(np.ceil(points[:, :, :2].min(1)), 0, size).astype(int)
+    end = np.clip(np.floor(points[:, :, :2].max(1))+1, 0, size).astype(int)
+    counts = (end-start).prod(1)
+    # Bound memory even for the large triangles on the outside of the shelf.
+    budget = counts.cumsum()
+    i = 0
+    while i < len(counts):
+        limit = (budget[i-1] if i else 0) + 700000
+        j = max(i+1, int(np.searchsorted(budget, limit, side='right')))
+        run = counts[i:j]
+        f = np.repeat(np.arange(i,j), run)
+        i = j
+        if not len(f):
+            continue
+        v,u = np.divmod(np.arange(len(f))-np.repeat(run.cumsum()-run,run), end[f,0]-start[f,0])
+        u += start[f,0]
+        v += start[f,1]
+        a,b,c = points[f].transpose(1,2,0)
+        b,c = b-a,c-a
+        x,y = u-a[0],v-a[1]
+        den = b[0]*c[1]-b[1]*c[0]
+        den[abs(den)<1.e-8] = np.nan
+        p = (x*c[1]-y*c[0])/den
+        q = (b[0]*y-b[1]*x)/den
+        hit = (p>=0.) & (q>=0.) & (p+q<=1.)
+        z = a[2] + p*b[2] + q*c[2]
+        np.maximum.at(depth, (v[hit],u[hit]), z[hit])
+    return depth
+
+
+def burial(size=1024):
+    """Bake the rock shelf separately so the slope and loose remains agree."""
+    raw = (ROOT / 'ValeYardOssuary.btk').read_bytes()
+    _, vertices, faces, slots = struct.unpack_from('<4I', raw)
+    finish = np.ndarray((faces,), 'u1', raw, 16+32*slots+13*vertices+4, (41,))
+    tris = mesh('YardOssuary')
+    ground = overhead(tris[finish==85], size)
+    obj = overhead(tris[finish!=85], size)
+    assert (ground[96:-96,96:-96]>-20.).all()
+    # Fine shadows under extremities, soft under the ribs and dense at
+    # the bases of boulders. Keep elevation in the independent alpha block.
+    delta = obj-ground
+    mass = np.clip((delta+.004)*95.,0.,1.)
+    pebble = blur(mass,1)
+    shade = blur(mass,5)
+    foot = blur(mass,17)
+    field = np.stack((pebble,shade,foot,np.clip((ground+15.)*.2,.005,1.)),axis=2)
+    assert np.isfinite(field).all() and .03<mass.mean()<.95
+    print("Burial shelf coverage",round(float(mass.mean()),4))
+    return (field*255.).round().astype(np.uint8)
+
+
+def save(name, pixels):
+    h,w,_ = pixels.shape
+    data = b"".join(b"\0"+row.tobytes() for row in pixels)
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
            + chunk(b"IDAT", zlib.compress(data, 7))+chunk(b"IEND", b""))
-    (ROOT / "KeepContacts.png").write_bytes(png)
+    (ROOT / name).write_bytes(png)
+
+
+if __name__ == "__main__":
+    save("KeepContacts.png", atlas())
+    save("BoneContacts.png", burial())

@@ -1,4 +1,5 @@
 #include "Explorer.h"
+#include "BayManeComponent.h"
 #include "Survey.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/SkeletalMeshActor.h"
@@ -8,6 +9,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "InputKeyEventArgs.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/FileHelper.h"
 #include "UnrealClient.h"
@@ -48,6 +50,8 @@ void ARoamController::VisitHorse()
     Mesh->SetSkeletalMesh(Body);
     Mesh->SetCastContactShadow(true);
     Mesh->PlayAnimation(Idle,true);
+    if(!UBayManeComponent::Attach(Mesh,true))
+        UE_LOG(LogTemp,Warning,TEXT("BayVisit could not bind the mane"));
     auto Block=[Actor,Mesh](FVector Location,FVector Extent)
     {
         auto* Box=NewObject<UBoxComponent>(Actor);
@@ -92,10 +96,25 @@ void ARoamController::InspectHorse()
     int32 Local=InspectionFrame++;
     if(FParse::Param(FCommandLine::Get(),TEXT("ValeHorse")))
     {
+        auto* Actor=FindObject<ASkeletalMeshActor>(GetWorld()->PersistentLevel,TEXT("BayVisit"));
+        auto* Hair=Actor?Actor->FindComponentByClass<UBayManeComponent>():nullptr;
+        if(!Hair) return Fail(TEXT("walk-up mane"));
+        if(Local==10) Hair->SetSheltered(true);
+        if(Local==24 || Local==25)
+        {
+            // Exercise the walk-up input path without a real OS keypress.
+            InputKey(FInputKeyEventArgs(nullptr,FInputDeviceId::CreateFromInternalId(0),EKeys::G,
+                Local==24?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));
+        }
+        if(Local==39)
+        {
+            UE_LOG(LogTemp,Display,TEXT("HORSE_WIND G key mane=%.3f m tail=%.3f m"),Hair->ManeReach(),Hair->TailReach());
+            if(Hair->ManeReach()<.07 || Hair->TailReach()<.16) return Fail(TEXT("gust input"));
+            Hair->SetSheltered(false);
+        }
         if(Local==96)
         {
-            auto* Actor=FindObject<ASkeletalMeshActor>(GetWorld()->PersistentLevel,TEXT("BayVisit"));
-            if(!Actor || !Actor->GetSkeletalMeshComponent()->IsPlaying() ||
+            if(!Actor->GetSkeletalMeshComponent()->IsPlaying() ||
                !GetCharacter()->GetCharacterMovement()->IsMovingOnGround()) return Fail(TEXT("walk-up"));
             FScreenshotRequest::RequestScreenshot(TEXT("BayVisit.png"),false,false);
         }
@@ -122,11 +141,73 @@ void ARoamController::InspectHorse()
         Horse->SetCastContactShadow(true);
         Horse->SetBoundsScale(1.16f);
         Horse->RegisterComponent();
+        if(!UBayManeComponent::Attach(Horse)) return Fail(TEXT("hair response"));
         PrepareCoat(GetWorld());
         if(Horse->GetNumMaterials()!=2 || !Horse->GetMaterial(0) || !Horse->GetMaterial(1))
             return Fail(TEXT("coat and hair materials"));
         UE_LOG(LogTemp,Display,TEXT("HORSE_REVIEW body joints=%d lods=%d materials=%d"),
                Horse->GetNumBones(),Body->GetLODNum(),Horse->GetNumMaterials());
+    }
+    // Hold every bone still to isolate the wind, first at the head and then
+    // in profile. After each burst let the springs settle in still air.
+    if(FParse::Param(FCommandLine::Get(),TEXT("HorseWind")))
+    {
+        constexpr int32 Warm=38, Frames=174;
+        const int32 Cut=Local/(Warm+Frames), I=Local%(Warm+Frames)-Warm;
+        auto* Hair=GetPawn()->FindComponentByClass<UBayManeComponent>();
+        if(!Hair) return Fail(TEXT("missing wind component"));
+        if(Cut==2)
+        {
+            // In still air, translate the frozen skin and turn it on the
+            // spot. Each manoeuvre must cause drag and then settle.
+            if(I==-Warm) Hair->SetSheltered(true);
+            if(I>=0 && I<12) Horse->AddWorldOffset(FVector(0.,.085,0.)*Survey::WorldScale);
+            if(I>=54 && I<66) Horse->AddWorldRotation(FRotator(0.,4.,0.));
+            if(I==12 || I==66 || I==53 || I==112)
+            {
+                const double Extent=FMath::Max(Hair->ManeReach(),Hair->TailReach());
+                UE_LOG(LogTemp,Display,TEXT("HORSE_WIND motion frame=%d response=%.3f m"),I,Extent);
+                if(I==12 || I==66)
+                {
+                    if(Extent<.035) return Fail(TEXT("movement response"));
+                }
+                else if(Extent>.003) return Fail(TEXT("movement settling"));
+            }
+            if(I<112) return;
+            UE_LOG(LogTemp,Display,TEXT("HORSE_REVIEW PASS gust frames=%d"),2*Frames);
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        if(I==-Warm)
+        {
+            auto* Idle=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Figures/ValeHorse_Idle.ValeHorse_Idle"));
+            if(!Idle) return Fail(TEXT("wind test idle"));
+            Horse->PlayAnimation(Idle,true);
+            Horse->SetPlayRate(0.f);
+            Horse->SetPosition(1.f,false);
+            const FVector Origin(-177.25,25.56,10.018);
+            Horse->SetWorldLocationAndRotation(Origin*Survey::WorldScale,FRotator(0.,90.,0.));
+            Hair->SetSheltered(true);
+            const FVector Aim=Origin+(Cut?FVector(0.,.07,1.17):FVector(.09,.91,1.80));
+            const FVector Eye=Aim+(Cut?FVector(3.27,.97,.29):FVector(1.20,.64,.09));
+            GetPawn()->SetActorLocation((Eye-FVector::UpVector*.77)*Survey::WorldScale,false,nullptr,ETeleportType::TeleportPhysics);
+            SetControlRotation((Aim-Eye).Rotation());
+            PlayerCameraManager->SetGameCameraCutThisFrame();
+        }
+        if(I<0) return;
+        if(I==17) Hair->Gust();
+        if(I==104) Hair->SetSheltered(false);
+        if(I==0 || I==31 || I==98 || I==158)
+        {
+            const double Mane=Hair->ManeReach(),Tail=Hair->TailReach();
+            UE_LOG(LogTemp,Display,TEXT("HORSE_WIND camera=%d frame=%d mane=%.3f m tail=%.3f m pose=%.3f s"),
+                Cut,I,Mane,Tail,Horse->GetPosition());
+            if(FMath::Abs(Horse->GetPosition()-1.f)>.001f) return Fail(TEXT("wind pose"));
+            if(I==31 && (Mane<.07 || Tail<.16)) return Fail(TEXT("gust response"));
+            if((I==0 || I==98) && FMath::Max(Mane,Tail)>.003) return Fail(TEXT("wind settling"));
+        }
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Wind%03d.png"),Cut*Frames+I),false,false);
+        return;
     }
     // Compare the walking horse to an empty bridge or a reference material.
     // Skip the camera cut, streaming warm-up and screenshot in each timed pass.
@@ -165,10 +246,12 @@ void ARoamController::InspectHorse()
             {
                 // Remove both the scene proxy and animation tick for this pass.
                 if(Horse->IsRegistered()) Horse->UnregisterComponent();
+                GetPawn()->FindComponentByClass<UBayManeComponent>()->SetComponentTickEnabled(false);
             }
             else
             {
                 if(!Horse->IsRegistered()) Horse->RegisterComponent();
+                GetPawn()->FindComponentByClass<UBayManeComponent>()->SetComponentTickEnabled(true);
                 UMaterialInterface* Alternate=Baseline?LoadObject<UMaterialInterface>(nullptr,*Reference):nullptr;
                 if(Baseline && !Alternate) return Fail(TEXT("comparison material"));
                 Horse->SetMaterial(0,Alternate);

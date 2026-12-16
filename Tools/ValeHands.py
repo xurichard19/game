@@ -26,6 +26,7 @@ BLACK = "82_39_42_42"
 
 RIGHT = (-32,-239,-53)
 LEFT = (83,-221,-78)
+SUPPORT = (90,-213,-93)
 CHANGE = (72,-241,-166)
 
 
@@ -176,8 +177,8 @@ def palm(m,path,side):
             # instead of projecting it edge-on under the fingers.
             near=max(0.,-sin(a))
             bridge=exp(-((u-2.65)/2.7)**2)
-            d+=bridge*(2.6+5.2*near)
-            r+=bridge*(6.*near+5.*back)
+            d+=bridge*(4.6+7.1*near)
+            r+=bridge*(8.5*near+7.5*back)
             # Round out the heel on the visible side of the wrist. The
             # thumb pad runs obliquely into it below the first knuckle.
             # Leave clearance for the bell under the first sliding plate.
@@ -268,7 +269,7 @@ def palm(m,path,side):
 def wrist(m,origin,side,wrapped=False):
     """A broad padded wrist with a deep turn-in under the glove and cuff."""
     c=V(origin)
-    axis=V((side*.46,-.71,-.53)).normalized()
+    axis=V((.50,-.61,-.62) if wrapped else (side*.46,-.71,-.53)).normalized()
     x=V((0,0,1)).cross(axis).normalized()
     z=axis.cross(x)
     def pt(s,t,r):
@@ -277,8 +278,9 @@ def wrist(m,origin,side,wrapped=False):
         roll=t-side*.22
         swell=1.16*cos(2*roll)+.7*cos(3*roll+.4)
         if wrapped:
-            # Fill the open side of the bell as the joint turns. Fade
-            # back into the original fit under the mail inside the sleeve.
+            # Carry the padding under the widened bell and feather it out
+            # at the heel. All the hems and mail follow this same profile.
+            swell+=4.7*exp(-((s+10.)/36.)**2)
             swell+=(3.8+1.3*cos(2*roll))*exp(-((s+19.)/21.)**2)
         fold=.91*sin(4*t+s*.14)+.28*cos(9*t-s*.31)
         return c+(s+fold)*axis+(cos(t)*x+sin(t)*z)*(r+swell)
@@ -484,13 +486,15 @@ def support(m,pose="compact"):
     rest of the hand across the underside. The fingertip paths below are
     offsets from the centre in the hand's local transverse plane.
     """
-    wrist(m,LEFT,1,wrapped=True)
+    # The supporting palm faces up. Give the heel its own wrist socket
+    # so the forearm continues through the middle of the metacarpals.
+    wrist(m,SUPPORT,1,wrapped=True)
     lift={"compact":0,"rifle":3,"reach":2}[pose]
     heel=len(m.p)
-    palm(m,[(83,-232,-79,20,23,0),(79,-219,-65,28,31,-.08),
-            (62,-204,-57,30,39,-.12),(45,-190,-50,27,42,-.01),
-            (39,-174,-46,23,44,.18),(42+lift,-157,-42,18,45,.22),
-            (44+lift,-141,-40,16,43,.06),(42+lift,-126,-40,12,38,-.11),
+    palm(m,[(94,-224,-96,20,22,.02),(82,-209,-82,27,30,.02),
+            (68,-196,-68,29,37,.05),(54,-184,-55,27,42,.09),
+            (44,-171,-47,23,44,.14),(42+lift,-157,-42,18,45,.15),
+            (44+lift,-141,-40,16,43,.05),(42+lift,-126,-40,12,38,-.09),
             (37+lift,-115,-40,7,31,-.23)],1)
     # Compression of the leather along the lower edge. The compact is
     # oval in section while the rifle has a chamfer into a flat underside.
@@ -502,39 +506,40 @@ def support(m,pose="compact"):
         if gap>-4:
             m.p[i]=V((x+(gap+4)**2/16,y,z))
 
-    # The thumb turns at its base, then bends back over the crown.
+    # Lead with the thumb pad alongside the first finger. The last joint
+    # follows the long edge without pulling the wrist up over the palm.
     # The other fingertips reach unequal heights, with the little finger
     # drawing in earlier and closer to the palm during the return.
     if pose=="compact":
-        thumb=[(43,-202,-57,22),(25,-199,-50,19),(8,-190,-41,15),
-               (-6,-180,-32,13),(-22,-170,-26,12),(-32,-156,-23,11),
-               (-34,-145,-23,8),(-32,-139,-24,3)]
+        thumb=[(46,-195,-64,21),(27,-190,-51,18),(9,-182,-37,15),
+               (-5,-175,-21,13),(-13,-171,-7,12),(-15,-168,6,11),
+               (-14,-165,16,8),(-12,-162,21,3)]
         arcs=[
             [(43,-5),(39,11),(28,25),(13,34),(-4,36),(-19,30),(-27,22),(-28,18)],
             [(44,-2),(38,15),(25,29),(8,36),(-11,35),(-25,27),(-32,16),(-32,11)],
             [(44,-3),(39,14),(28,27),(12,34),(-6,35),(-20,29),(-26,22),(-27,18)],
             [(43,-8),(39,8),(30,22),(18,30),(4,34),(-8,33),(-15,29),(-17,25)]]
-        nail=(-.89,-.82,-.45)
+        nail=(-.43,-1.,-.19)
     elif pose=="rifle":
-        thumb=[(43,-202,-57,22),(23,-199,-51,19),(4,-190,-44,15),
-               (-12,-181,-37,13),(-28,-171,-32,12),(-40,-160,-29,11),
-               (-43,-150,-29,8),(-42,-144,-30,3)]
+        thumb=[(46,-195,-64,21),(27,-190,-52,18),(7,-182,-39,15),
+               (-7,-175,-24,13),(-15,-172,-10,12),(-18,-170,4,11),
+               (-17,-167,14,8),(-15,-164,19,3)]
         arcs=[
             [(45,-6),(41,11),(33,26),(16,34),(-2,35),(-18,34),(-27,30),(-29,26)],
             [(46,-2),(40,16),(29,31),(11,36),(-9,35),(-25,33),(-32,26),(-34,21)],
             [(46,-3),(41,15),(31,28),(14,35),(-4,34),(-18,34),(-25,30),(-27,26)],
             [(45,-8),(40,9),(33,22),(21,31),(7,34),(-5,33),(-13,30),(-15,27)]]
-        nail=(-.86,-.78,-.46)
+        nail=(-.46,-1.,-.18)
     else:
-        thumb=[(43,-202,-57,22),(24,-204,-50,19),(6,-202,-38,15),
-               (-9,-197,-24,13),(-22,-193,-13,12),(-30,-185,-3,11),
-               (-34,-176,5,8),(-34,-172,8,3)]
+        thumb=[(46,-195,-64,21),(27,-199,-50,18),(10,-200,-36,15),
+               (-4,-199,-20,13),(-15,-195,-6,12),(-21,-190,7,11),
+               (-22,-185,16,8),(-21,-181,20,3)]
         arcs=[
             [(44,-5),(42,12),(35,30),(24,45),(10,56),(-3,62),(-12,63),(-16,62)],
             [(45,-2),(42,16),(35,34),(22,49),(6,59),(-10,62),(-21,61),(-25,59)],
             [(45,-3),(41,14),(33,30),(20,44),(5,52),(-10,54),(-18,52),(-22,50)],
             [(44,-8),(40,9),(32,23),(20,33),(8,39),(-4,40),(-11,38),(-14,36)]]
-        nail=(-.65,-.88,-.42)
+        nail=(-.46,-1.,-.24)
     starts=[len(m.p)]
     finger(m,thumb,1,True,0.,nail,wrapped=True)
     for arc,(z,r,drift,roll) in zip(arcs,[(-7,11.3,5,.17),(-30,11.7,2,.04),

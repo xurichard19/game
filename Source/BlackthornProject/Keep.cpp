@@ -194,6 +194,7 @@ namespace BlackKeep
                 Flame(Gate+V(S*2.71,1.36,2.47),79.f,5.6f,{1.f,.36f,.086f});
                 Flame(Gate+V(S*5.48,8.97,2.25),91.f,7.9f,{1.f,.396f,.113f});
             }
+            Flame(Gate+V(2.75,1.67,1.48),12.f,1.38f,{1.f,.417f,.15f});
             // A continuous chain guards the brink. In the two broken bays
             // the walker can approach the iron without standing on masonry.
             Block(Gate+V(0.,12.237,.843),{12.36,.108,1.72});
@@ -258,7 +259,7 @@ namespace BlackKeep
             Rift->SetSourceRadius(38.f);
             Rift->SetShadowBias(.14f);
             Rift->SetVolumetricScatteringIntensity(.012f);
-            Rift->ComponentTags.Add(TEXT("YardSun"));
+            Rift->ComponentTags.Add(TEXT("ShelfLight"));
             Rift->RegisterComponent();
         }
 
@@ -436,9 +437,12 @@ void AGroundsMode::LightKeep()
         TInlineComponentArray<ULightComponent*> Lights(Wing.Get());
         for(auto* L:Lights)
         {
-            if(L->ComponentHasTag(TEXT("YardSun")))
+            const bool Shelf=L->ComponentHasTag(TEXT("ShelfLight"));
+            if(Shelf || L->ComponentHasTag(TEXT("YardSun")))
             {
-                L->SetLightColor(FMath::Lerp(FLinearColor(.125f,.235f,.442f),FLinearColor(.872f,.565f,.302f),Day),false);
+                // The ledge sees open sky, but none of the lamps on the walk.
+                const FLinearColor Moon=Shelf?FLinearColor(.308f,.452f,.682f):FLinearColor(.125f,.235f,.442f);
+                L->SetLightColor(FMath::Lerp(Moon,FLinearColor(.872f,.565f,.302f),Day),false);
                 continue;
             }
             if(!L->ComponentHasTag(TEXT("Daylight"))) continue;

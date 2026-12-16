@@ -22,15 +22,32 @@ private:
     struct FLeg
     {
         int32 Hip=0,Knee=0,Ankle=0;
-        double Yaw=4.;
+        double Yaw=4.,Lift=0.;
     };
     FLeg Legs[2];
-    int32 Eyes[2]={},Spine=0,Chest=0,Head=0,Neck=0,Apron=0;
+    struct FArm
+    {
+        int32 Shoulder=0,Elbow=0,Hand=0;
+    };
+    FArm Arms[2];
+    struct FSway
+    {
+        double Position=0.,Velocity=0.;
+        double Follow(double Target,double Dt,float Frequency,float Damping);
+    };
+    FSway ShoulderLag,ElbowLag,HandLag,Settle;
+    int32 Lids[4]={};
+    FRandomStream BlinkTiming{79173};
+    double NextBlink=52./30.;
+    int32 Eyes[2]={},Pelvis=0,Spine=0,Chest=0,Head=0,Neck=0,Apron=0;
     double Time=0.,Facing=4.,Torso=0.,Nod=0.,Look=0.,From=4.,To=4.,Step=1.;
+    double Ready=0.,Shift=0.,Drop=0.;
     FQuat EyeTurn[2]={FQuat::Identity,FQuat::Identity};
     int32 Lead=0,Turns=0;
     bool Review=false;
+    void AnimateLids();
     void Turn(double Bearing,double Dt);
-    void Plant(const FLeg& Leg,double Lift);
+    void Plant(const FLeg& Leg,bool Leading);
+    void SwayArms(double ChestDelta,double Dt);
     FTransform Joint(int32 Index) const;
 };

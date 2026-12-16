@@ -12,9 +12,13 @@
 
 namespace
 {
+    // Zero-based samples from HeadsmanRig.blink in the 30 Hz standing loop.
+    constexpr int BlinkStart=52;
+    constexpr int BlinkLength=9;
     constexpr double Rad=UE_DOUBLE_PI/180.;
     FQuat YawQ(double Angle) { return FQuat(FVector::UpVector,Angle*Rad); }
-    double Ease(double T) { return FMath::SmoothStep(0.,1.,T); }
+    constexpr double StrideSeconds=1.06;
+    constexpr double MaxTurn=52.;
     double Approach(double Old,double Goal,double Rate,double Dt)
     {
         return Old+(Goal-Old)*(1.-FMath::Exp(-Rate*Dt));
@@ -30,7 +34,7 @@ UCourtWatch::UCourtWatch()
 void UCourtWatch::Station(AActor* Wing,FVector Feet,UMaterialInterface* Finish,UMaterialInstanceDynamic* Deck)
 {
     auto* Data=LoadObject<UFigureSteps>(nullptr,TEXT("/Game/Figures/ValeHeadsman_Steps.ValeHeadsman_Steps"));
-    if(!Data || !Data->Body || Data->IdleFrames<2 ||
+    if(!Data || !Data->Body || Data->IdleFrames<=BlinkStart+BlinkLength ||
        Data->Samples.Num()!=Data->Body->GetRefSkeleton().GetNum()*Data->IdleFrames)
     {
         UE_LOG(LogTemp,Error,TEXT("BLACKTHORN_MISSING ValeHeadsman rig"));
@@ -70,6 +74,7 @@ void UCourtWatch::Station(AActor* Wing,FVector Feet,UMaterialInterface* Finish,U
     Light->SetSourceRadius(4.f);
     Light->SetCastShadows(false);
     Light->RegisterComponent();
+    Watch->Pelvis=Mesh->GetBoneIndex(TEXT("Pelvis"));
     Watch->Spine=Mesh->GetBoneIndex(TEXT("Spine"));
     Watch->Chest=Mesh->GetBoneIndex(TEXT("Chest"));
     Watch->Head=Mesh->GetBoneIndex(TEXT("Head"));
@@ -79,8 +84,23 @@ void UCourtWatch::Station(AActor* Wing,FVector Feet,UMaterialInterface* Finish,U
     {
         auto Bone=[&](const TCHAR* Stem){return Mesh->GetBoneIndex(FName(*(FString(Stem)+(I?TEXT("L"):TEXT("R")))));};
         Watch->Eyes[I]=Bone(TEXT("Eye"));
+        Watch->Lids[2*I]=Bone(TEXT("UpperLid"));
+        Watch->Lids[2*I+1]=Bone(TEXT("LowerLid"));
         Watch->Legs[I]={Bone(TEXT("Hip")),Bone(TEXT("Knee")),Bone(TEXT("Ankle")),4.};
+        Watch->Arms[I]={Bone(TEXT("Shoulder")),Bone(TEXT("Elbow")),Bone(TEXT("Hand"))};
+        const auto& Arm=Watch->Arms[I];
+        if(Arm.Shoulder==INDEX_NONE || Arm.Elbow==INDEX_NONE || Arm.Hand==INDEX_NONE)
+        {
+            UE_LOG(LogTemp,Error,TEXT("BLACKTHORN_MISSING ValeHeadsman arm chain"));
+            return;
+        }
     }
+    for(int32 Lid:Watch->Lids)
+        if(Lid==INDEX_NONE)
+        {
+            UE_LOG(LogTemp,Error,TEXT("BLACKTHORN_MISSING ValeHeadsman eyelids"));
+            return;
+        }
     UE_LOG(LogTemp,Display,TEXT("KEEP_WATCH bones=%d idle=%d"),Mesh->BoneSpaceTransforms.Num(),Data->IdleFrames);
     Watch->RegisterComponent();
 }
@@ -94,54 +114,147 @@ FTransform UCourtWatch::Joint(int32 Index) const
     return T;
 }
 
-// A short pivot, one boot at a time. The foot on the outside opens first.
-// Keep a continuous angle through the point directly behind his back.
+// Play the authored lid gesture independently of the breathing loop and
+// the eye pivots. Looking around never interrupts a blink or restarts it.
+void UCourtWatch::AnimateLids()
+{
+    const double Frame=(Time-NextBlink)*30.;
+    if(Frame>=BlinkLength)
+    {
+        if(Review) UE_LOG(LogTemp,Display,TEXT("KEEP_BLINK start=%.3f closed=%.3f"),NextBlink,NextBlink+.1);
+        NextBlink+=BlinkTiming.FRandRange(3.35f,5.95f);
+    }
+    const double Gesture=Frame>=0. && Frame<BlinkLength?Frame:0.;
+    const int A=BlinkStart+int(Gesture);
+    const double Blend=Gesture-int(Gesture);
+    auto& Pose=Body->BoneSpaceTransforms;
+    for(int32 Lid:Lids)
+        Pose[Lid].Blend(Idle->Samples[A*Pose.Num()+Lid],Idle->Samples[(A+1)*Pose.Num()+Lid],Blend);
+}
+
+// Commit only to the current pair of steps. With both soles down, sample
+// the shortest route again. Someone running past his back can overtake him.
 void UCourtWatch::Turn(double Bearing,double Dt)
 {
-    const double Gap=FMath::UnwindDegrees(Bearing-Facing);
-    if(Step>=1. && FMath::Abs(Gap)>39.)
+    if(Step>=1.)
     {
+        const double Gap=FMath::UnwindDegrees(Bearing-Facing);
+        // Let a fast target clear the blind spot before choosing a side.
+        Ready=FMath::Abs(Gap)>39.?Ready+Dt:0.;
+        if(Ready<(FMath::Abs(Gap)>165.?.18:.08)) return;
+        Ready=0.;
         From=Facing;
-        To=From+FMath::Clamp(Gap,-58.,58.);
+        To=From+FMath::Clamp(Gap,-MaxTurn,MaxTurn);
         Lead=Gap>0.?1:0;
         Step=0.;
         ++Turns;
+        if(Review) UE_LOG(LogTemp,Display,TEXT("KEEP_PIVOT time=%.3f start=%.2f target=%.2f delta=%.2f"),Time,From,Bearing,To-From);
     }
-    if(Step<1.)
+    Step=FMath::Min(1.,Step+Dt/StrideSeconds);
+    auto Phase=[this](double Start,double End){ return FMath::SmoothStep(Start,End,Step); };
+    auto Swing=[&](FLeg& Leg,double Start,double End)
     {
-        Step=FMath::Min(1.,Step+Dt/.49);
-        Facing=FMath::Lerp(From,To,Ease(Step));
-        Legs[Lead].Yaw=FMath::Lerp(From,To,Ease(Step*2.));
-        Legs[1-Lead].Yaw=FMath::Lerp(From,To,Ease(Step*2.-1.));
-    }
+        const double T=FMath::Clamp((Step-Start)/(End-Start),0.,1.);
+        Leg.Lift=FMath::Square(FMath::Sin(T*UE_DOUBLE_PI));
+        Leg.Yaw=FMath::Lerp(From,To,Phase(Start,End));
+    };
+    Swing(Legs[Lead],.14,.46);
+    Swing(Legs[1-Lead],.57,.89);
+    const double Midpoint=.5*(Legs[0].Yaw+Legs[1].Yaw);
+    Facing=FMath::Lerp(Midpoint,FMath::Lerp(From,To,Phase(.10,.93)),.30);
+
+    // Load the supporting leg, transfer through double support, then settle.
+    // Compress slightly on each landing and rise as the other foot clears.
+    Shift=(Lead?5.4:-5.4)*(2.*Phase(.29,.70)-Phase(0.,.21)-Phase(.74,1.));
+    const double Land=Phase(.40,.48)-Phase(.48,.59)+Phase(.82,.90)-Phase(.90,.99);
+    Drop=1.4*(Phase(0.,.14)-Phase(.89,1.))+.65*Land-.5*(Legs[0].Lift+Legs[1].Lift);
 }
 
 // Two-link solve to a fixed ankle. Bend the knee along the turning toe,
 // then cancel the chain rotation so a planted sole remains flush.
-void UCourtWatch::Plant(const FLeg& L,double Lift)
+void UCourtWatch::Plant(const FLeg& L,bool Leading)
 {
     auto& Pose=Body->BoneSpaceTransforms;
     const FTransform Parent=Joint(Idle->Body->GetRefSkeleton().GetParentIndex(L.Hip));
     const FVector A=Parent.TransformPosition(Pose[L.Hip].GetLocation());
     const FVector AB=Pose[L.Knee].GetLocation();
     const FVector BC=Pose[L.Ankle].GetLocation();
-    const FQuat Foot=YawQ(L.Yaw);
+    const FQuat Heading=YawQ(L.Yaw);
+    // The opening foot steps back toe-low. The following heel lands first.
+    const FQuat Foot=Heading*FQuat(FVector::ForwardVector,(Leading?4.:-4.)*L.Lift*Rad);
     const auto& Ref=Idle->Body->GetRefSkeleton();
-    const FVector C=Foot.RotateVector(Pose[L.Hip].GetLocation()+AB+BC+
-        Ref.GetRefBonePose()[Ref.GetParentIndex(L.Hip)].GetLocation())+FVector(0.,0.,Lift);
+    const FVector C=Heading.RotateVector(Pose[L.Hip].GetLocation()+AB+BC+
+        Ref.GetRefBonePose()[Ref.GetParentIndex(L.Hip)].GetLocation())+FVector(0.,0.,4.2*L.Lift);
     const FVector D=C-A;
     const double Dist=FMath::Max(.01,D.Size());
     const FVector Axis=D/Dist;
     const double X=(AB.SizeSquared()-BC.SizeSquared()+Dist*Dist)/(2.*Dist);
     const double Height=FMath::Sqrt(FMath::Max(0.,AB.SizeSquared()-X*X));
-    const FVector Forward=YawQ((Facing+L.Yaw)*.5).RotateVector({0.,-1.,0.});
+    // The pelvis and each foot have continuous yaw, even across +/-180.
+    // Carry their shared heading through the whole leg. A shortest swing
+    // from the bind pose alone loses twist and folds the boot in on itself.
+    const FQuat LegFrame=YawQ((Facing+L.Yaw)*.5);
+    const FVector Pole=FVector::VectorPlaneProject(AB,(AB+BC).GetSafeNormal()).GetSafeNormal();
+    const FVector Forward=LegFrame.RotateVector(Pole);
     const FVector B=A+Axis*X+FVector::VectorPlaneProject(Forward,Axis).GetSafeNormal()*Height;
-    const FQuat Thigh=FQuat::FindBetweenNormals(AB.GetSafeNormal(),(B-A).GetSafeNormal());
-    const FQuat Shin=FQuat::FindBetweenNormals(BC.GetSafeNormal(),(C-B).GetSafeNormal());
+    auto Align=[&LegFrame](const FVector& Rest,const FVector& Solved)
+    {
+        const FVector Local=LegFrame.UnrotateVector(Solved);
+        return LegFrame*FQuat::FindBetweenNormals(Rest.GetSafeNormal(),Local.GetSafeNormal());
+    };
+    const FQuat Thigh=Align(AB,B-A);
+    const FQuat Shin=Align(BC,C-B);
     Pose[L.Hip].SetRotation(Parent.GetRotation().Inverse()*Thigh);
     Pose[L.Knee].SetRotation(Thigh.Inverse()*Shin);
     Pose[L.Ankle].SetRotation(Shin.Inverse()*Foot);
     Pose[L.Ankle].SetTranslation(Shin.UnrotateVector(C-B));
+    if(Review)
+    {
+        // A correctly placed ankle can still be twisted inside the boot.
+        const double Hip=Pose[L.Hip].GetRotation().AngularDistance(FQuat::Identity)/Rad;
+        const double Ankle=Pose[L.Ankle].GetRotation().AngularDistance(FQuat::Identity)/Rad;
+        const double Miss=FVector::Dist(Joint(L.Ankle).GetTranslation(),C);
+        if(Hip>50. || Ankle>50. || Miss>.01)
+            UE_LOG(LogTemp,Error,TEXT("KEEP_STANCE FAIL facing=%.1f hip=%.2f ankle=%.2f missCm=%.4f"),Facing,Hip,Ankle,Miss);
+    }
+}
+
+double UCourtWatch::FSway::Follow(double Target,double Dt,float Frequency,float Damping)
+{
+    FMath::SpringDamper(Position,Velocity,Target,0.,float(Dt),Frequency,Damping);
+    return FMath::Clamp(Position,-1.,1.);
+}
+
+void UCourtWatch::SwayArms(double ChestDelta,double Dt)
+{
+    // Follow actual chest motion and alternating footfalls. All angles here
+    // are continuous, including when the player moves across the rear seam.
+    const double Rate=FMath::Clamp(ChestDelta/FMath::Max(.001,Dt)/78.,-1.,1.);
+    const double Stride=Legs[1].Lift-Legs[0].Lift;
+    const double Shoulder=ShoulderLag.Follow(.62*Rate+.84*Stride,Dt,3.2f,.76f);
+    const double Elbow=ElbowLag.Follow(Shoulder,Dt,2.8f,.71f);
+    const double Hand=HandLag.Follow(.64*Elbow+.36*Rate,Dt,1.85f,.54f);
+    const double Load=Shift/5.4;
+    const double Bounce=Drop*.5-Settle.Follow(Drop*.5,Dt,2.25f,.64f);
+    auto& Pose=Body->BoneSpaceTransforms;
+    auto Bend=[&Pose](int32 Bone,double X,double Y,double Z)
+    {
+        const FQuat Change=YawQ(Z)*FQuat(FVector::RightVector,Y*Rad)*FQuat(FVector::ForwardVector,X*Rad);
+        Pose[Bone].SetRotation((Pose[Bone].GetRotation()*Change).GetNormalized());
+    };
+    // The open hand counterbalances the step. Keep the loaded arm close,
+    // with a slower return at the wrist. Glove and prop share HandR.
+    const FArm& Free=Arms[1];
+    Bend(Free.Shoulder,-6.4*Shoulder,-1.25*FMath::Abs(Shoulder)-.85*FMath::Abs(Load),0.);
+    Bend(Free.Elbow,-3.7*Elbow,0.,-1.25*Elbow);
+    Bend(Free.Hand,3.*Elbow,-Load,-2.*Hand);
+    const FArm& Held=Arms[0];
+    Bend(Held.Shoulder,(Shoulder>0.?.4:2.6)*Shoulder,.40*Shoulder+.75*FMath::Abs(Load),0.);
+    Bend(Held.Elbow,(Elbow>0.?.9:1.6)*Elbow,0.,.8*Elbow);
+    Bend(Held.Hand,-3.5*Hand,1.3*Load+.92*Bounce,-5.6*Hand);
+    if(Review && int(Time*10.)!=int((Time-Dt)*10.))
+        UE_LOG(LogTemp,Display,TEXT("KEEP_ARMS time=%.2f swing=%.3f elbow=%.3f wrist=%.3f settle=%.3f"),
+            Time,Shoulder,Elbow,Hand,Bounce);
 }
 
 void UCourtWatch::TickComponent(float DeltaTime,ELevelTick Type,FActorComponentTickFunction* Tick)
@@ -157,6 +270,7 @@ void UCourtWatch::TickComponent(float DeltaTime,ELevelTick Type,FActorComponentT
     const double Dt=FMath::Min(.075,double(DeltaTime));
     const bool Sees=Target.Y> -785. || (Target.Y> -1640. && FMath::Abs(Target.X-62.)<165.);
     const double Bearing=Sees?FMath::Atan2(Target.X,-Target.Y)/Rad:4.;
+    const double PreviousChest=Facing+Torso;
     Turn(Bearing,Dt);
     Time+=Dt;
     auto& Pose=Body->BoneSpaceTransforms;
@@ -164,30 +278,39 @@ void UCourtWatch::TickComponent(float DeltaTime,ELevelTick Type,FActorComponentT
     const int I=int(Frame),J=(I+1)%Idle->IdleFrames;
     for(int K=0;K<Pose.Num();++K)
         Pose[K].Blend(Idle->Samples[I*Pose.Num()+K],Idle->Samples[J*Pose.Num()+K],Frame-I);
+    AnimateLids();
     Pose[0].SetRotation(YawQ(Facing));
+    Pose[Pelvis].AddToTranslation({Shift,0.,-Drop});
     // Close the turn with the shoulders before the feet catch up. Limit
     // neck travel and let the eyes finish the last few degrees of aim.
-    const double Gap=FMath::UnwindDegrees(Bearing-Facing);
-    Torso=Approach(Torso,FMath::Clamp(.42*Gap,-24.,24.),6.8,Dt);
-    Look=Approach(Look,FMath::Clamp(.85*(Gap-Torso),-46.,46.),10.,Dt);
+    double Gap=FMath::UnwindDegrees(Bearing-Facing);
+    // Keep looking over the same shoulder while the player straddles the
+    // rear seam. Limit the speed of the return glance when they clear it.
+    if(FMath::Abs(Gap)>170. && FMath::Abs(Look)>20.)
+        Gap=FMath::Sign(Look)*FMath::Abs(Gap);
+    auto Follow=[Dt](double Current,double Goal,double Rate,double Speed)
+    {
+        return FMath::Clamp(Approach(Current,Goal,Rate,Dt),Current-Speed*Dt,Current+Speed*Dt);
+    };
+    Torso=Follow(Torso,FMath::Clamp(.42*Gap,-24.,24.),5.2,85.);
+    Look=Follow(Look,FMath::Clamp(.85*(Gap-Torso),-46.,46.),7.5,155.);
     auto Add=[&](int Index,FQuat Change)
     {
         Pose[Index].SetRotation((Pose[Index].GetRotation()*Change).GetNormalized());
     };
-    Add(Spine,YawQ(.44*Torso));
+    // The shoulder follows the load. Keep the head upright during the shift.
+    const double Lean=.47*Shift*Rad;
+    Add(Spine,YawQ(.44*Torso)*FQuat(FVector::RightVector,Lean));
     Add(Chest,YawQ(.56*Torso));
-    double Lift[2];
-    for(int L=0;L<2;++L)
-    {
-        const double Rise=FMath::Clamp(Step*2.-(L==Lead?0.:1.),0.,1.);
-        Lift[L]=FMath::Square(FMath::Sin(Rise*UE_DOUBLE_PI));
-        Plant(Legs[L],3.6*Lift[L]);
-    }
-    // Let the hanging leather swing clear of a rising knee. Contact shadows
-    // follow the planted soles, fading as each boot leaves the boards.
-    const double Flare=6.7+7.*FMath::Sin(Step*UE_DOUBLE_PI)+6.4*(Lift[0]+Lift[1]);
-    Add(Apron,YawQ(-.06*Torso)*FQuat(FVector::ForwardVector,-Flare*Rad));
-    Floor->SetVectorParameterValue(TEXT("Soles"),FLinearColor(Legs[0].Yaw*Rad,Legs[1].Yaw*Rad,Lift[0],Lift[1]));
+    SwayArms(Facing+Torso-PreviousChest,Dt);
+    Add(Neck,FQuat(FVector::RightVector,-.82*Lean));
+    for(int L=0;L<2;++L) Plant(Legs[L],L==Lead);
+    // A small swing keeps the rear hem clear of the forward boot cuff.
+    // The idle pose already carries the resting tilt of the leather.
+    const double Flare=2.*FMath::Sin(Step*UE_DOUBLE_PI);
+    // Let the hem hang between the boots as the waist shifts above it.
+    Add(Apron,FQuat(FVector::ForwardVector,-Flare*Rad)*FQuat(FVector::RightVector,Shift/60.));
+    Floor->SetVectorParameterValue(TEXT("Soles"),FLinearColor(Legs[0].Yaw*Rad,Legs[1].Yaw*Rad,Legs[0].Lift,Legs[1].Lift));
     const FVector Aim=Target-Joint(Head).GetTranslation()-FVector(0.,0.,9.7);
     const double Pitch=Sees?FMath::Clamp(-.87*Aim.Rotation().Pitch,-22.,32.):4.;
     Nod=Approach(Nod,Pitch,8.4,Dt);
@@ -201,12 +324,15 @@ void UCourtWatch::TickComponent(float DeltaTime,ELevelTick Type,FActorComponentT
     for(int L=0;L<2;++L)
     {
         const FVector Ray=Skull.InverseTransformPosition(Target)-Pose[Eyes[L]].GetLocation();
-        const double Horizontal=FMath::Clamp(FMath::Atan2(Ray.X,-Ray.Y)/Rad,-23.,23.);
+        const double Horizontal=FMath::Abs(Gap)>110.?FMath::Sign(Gap)*21.:
+            FMath::Clamp(FMath::Atan2(Ray.X,-Ray.Y)/Rad,-23.,23.);
         const double Vertical=FMath::Clamp(-Ray.Rotation().Pitch,-16.,18.);
         // Account for the small inward cant of each iris in the portrait.
         const double Bias=L==0?1.12:-1.12;
         const FQuat Gaze=Sees?YawQ(Horizontal-Bias)*FQuat(FVector::ForwardVector,(Vertical+.38)*Rad):FQuat::Identity;
-        EyeTurn[L]=FQuat::Slerp(EyeTurn[L],Gaze,1.-FMath::Exp(-35.*Dt)).GetNormalized();
+        const double Travel=EyeTurn[L].AngularDistance(Gaze);
+        const double Blend=FMath::Min(1.-FMath::Exp(-35.*Dt),380.*Rad*Dt/FMath::Max(Travel,.001));
+        EyeTurn[L]=FQuat::Slerp(EyeTurn[L],Gaze,Blend).GetNormalized();
         Pose[Eyes[L]].SetRotation(EyeTurn[L]);
         if(Review)
         {
@@ -218,6 +344,6 @@ void UCourtWatch::TickComponent(float DeltaTime,ELevelTick Type,FActorComponentT
     Body->MarkRefreshTransformDirty();
     Body->RefreshBoneTransforms();
     if(Review && Sees && int(Time*10.)!=int((Time-Dt)*10.))
-        UE_LOG(LogTemp,Display,TEXT("KEEP_GAZE time=%.2f feet=%.1f turns=%d neck=%.2f nod=%.2f eye=%.2f error=%.2f"),
-            Time,Facing,Turns,Look,Nod,EyeTurn[0].Rotator().Yaw,Worst);
+        UE_LOG(LogTemp,Display,TEXT("KEEP_GAZE time=%.2f feet=%.1f turns=%d neck=%.2f nod=%.2f eye=%.2f error=%.2f shift=%.2f drop=%.2f right=%.3f left=%.3f"),
+            Time,Facing,Turns,Look,Nod,EyeTurn[0].Rotator().Yaw,Worst,Shift,Drop,Legs[0].Lift,Legs[1].Lift);
 }

@@ -73,23 +73,36 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
     auto CheckBurst=[&](int Start,int Stop,FName Prop,double Interval)
     {
         if(Sample<Start*Rate || Sample>Stop*Rate) return;
-        static FVector LastPosition;
-        static double MaxTravel,MaxSlip;
+        static FVector LastPosition,RestContact;
+        static FQuat RestHand;
+        static double MaxTravel,MaxSlip,MaxFlex,MaxSlide,MaxCuffRoll,MaxBend;
         static double Rest,Previous,Peak,Drop,RestX,MaxBack,FirstTime,MaxDrift;
         static uint32 Before,AlignedFrames;
         static bool FacingForward;
-        UStaticMeshComponent* Body=nullptr;
+        UStaticMeshComponent *Body=nullptr,*Hand=nullptr,*Cuff=nullptr;
         TInlineComponentArray<UStaticMeshComponent*> Parts(Walker);
         for(auto* Part:Parts)
-            if(Part->IsVisible() && Part->GetStaticMesh() && Part->GetStaticMesh()->GetFName()==Prop)
-                { Body=Part; break; }
-        if(!Item || !Body) { Check(false,TEXT("visible primary during burst")); return; }
+        {
+            if(!Part->IsVisible() || !Part->GetStaticMesh()) continue;
+            const FName Asset=Part->GetStaticMesh()->GetFName();
+            if(Asset==Prop) Body=Part;
+            if(Asset==TEXT("ValeHandSupport") || Asset==TEXT("ValeHandRifle")) Hand=Part;
+            if(Asset==TEXT("ValeVambraceLeft")) Cuff=Part;
+        }
+        if(!Item || !Body || !Hand || !Cuff) { Check(false,TEXT("visible primary and glove during burst")); return; }
         const auto Pose=Body->GetRelativeTransform();
+        // The centre of the cupped fingers in ValeHands.support stays on
+        // the prop even as the wrist moves. Test it separately from roll.
+        const auto Glove=Hand->GetRelativeTransform().GetRelativeTransform(Pose);
+        const FVector Contact=Glove.TransformPosition(FVector(0.,-.138,-.042)*Survey::WorldScale);
         const double Pitch=Pose.GetRotation().GetAxisY().Rotation().Pitch;
         const auto& Cue=Item->LastShot();
         if(Sample==Start*Rate)
         {
             LastPosition=Pose.GetLocation();
+            RestContact=Contact;
+            RestHand=Glove.GetRotation();
+            MaxFlex=MaxSlide=MaxCuffRoll=MaxBend=0.;
             MaxTravel=MaxSlip=0.;
             Rest=Previous=Pitch;
             RestX=Pose.GetLocation().X;
@@ -100,6 +113,16 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
             FirstTime=-1.;
         }
         MaxTravel=FMath::Max(MaxTravel,FVector::Distance(LastPosition,Pose.GetLocation()));
+        MaxFlex=FMath::Max(MaxFlex,FMath::RadiansToDegrees(RestHand.AngularDistance(Glove.GetRotation())));
+        MaxSlide=FMath::Max(MaxSlide,FVector::Distance(RestContact,Contact));
+        // Check the crease as well as the contact. A fixed palm can still
+        // hide a twisted sleeve or a sharp bend through the wrist band.
+        const FQuat Sleeve=Cuff->GetRelativeTransform().GetRotation();
+        const FVector Arm=Sleeve.GetAxisY();
+        const FVector Neutral=FQuat::FindBetweenNormals(FVector::ForwardVector,Arm).RotateVector(-FVector::RightVector);
+        const FVector Band=Hand->GetRelativeTransform().TransformVectorNoScale(FVector(-.50,.61,.62).GetSafeNormal());
+        MaxCuffRoll=FMath::Max(MaxCuffRoll,FMath::RadiansToDegrees(FMath::Acos(Neutral|Sleeve.GetAxisX())));
+        MaxBend=FMath::Max(MaxBend,FMath::RadiansToDegrees(FMath::Acos(Arm|Band)));
         LastPosition=Pose.GetLocation();
         Peak=FMath::Max(Peak,Pitch-Rest);
         MaxBack=FMath::Max(MaxBack,RestX-Pose.GetLocation().X);
@@ -135,6 +158,10 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
             UE_LOG(LogTemp,Display,TEXT("WYND_BURST %s hz=%d shots=%u drift=%.4fs rise=%.2fdeg dip=%.2fdeg back=%.2fcm step=%.2fcm slip=%.4fpx"),
                    *Prop.ToString(),30*Rate,Count,MaxDrift,Peak,Drop,MaxBack,MaxTravel,MaxSlip);
             Check(AlignedFrames>=Count && FacingForward && MaxSlip<.1,TEXT("streak follows projected mesh axis"));
+            UE_LOG(LogTemp,Display,TEXT("WYND_WRIST %s flex=%.2fdeg slide=%.4fcm roll=%.2fdeg bend=%.2fdeg"),
+                   *Prop.ToString(),MaxFlex,MaxSlide,MaxCuffRoll,MaxBend);
+            Check(MaxFlex>2. && MaxFlex<6. && MaxSlide<.05,TEXT("wrist flex with fixed palm contact"));
+            Check(MaxCuffRoll<35. && MaxBend<22.,TEXT("support cuff follows wrist band"));
             Check(Count==7 && MaxDrift<=1./(30.*Rate)+.0001,TEXT("burst cadence within one tick"));
             Check(MaxBack>=3.,TEXT("visible backward kick"));
             Check(MaxTravel<=(Rate==1?4.2:2.6),TEXT("continuous kick and recovery"));
@@ -193,8 +220,9 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
                   Error<.05 && Turn.AngularDistance(RestTurn)<.005,TEXT("smooth return to grip"));
         }
     };
-    CheckReturn(82,118,145,TEXT("ValeCompactView"),TEXT("ValeHandSupport"));
-    CheckReturn(252,292,325,TEXT("ValeLongCaseView"),TEXT("ValeHandRifle"));
+    // Take the neutral reference before the burst, while the cuff is unloaded.
+    CheckReturn(52,118,145,TEXT("ValeCompactView"),TEXT("ValeHandSupport"));
+    CheckReturn(219,292,325,TEXT("ValeLongCaseView"),TEXT("ValeHandRifle"));
     if(Tick==0) { bMinimap=false; SetLighting(false); Passed=true; }
     if(Tick==0 || F==440 || F==659)
         Passed&=FinishTravel((Door.Sill+Door.Out*1.92+FVector::UpVector*.99)*Survey::WorldScale,Door.View(-7.,0.));

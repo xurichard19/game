@@ -264,6 +264,9 @@ if "--vale" in sys.argv:
             # Bind after projection so the point order is identical to BTK3.
             import HeadsmanRig
             HeadsmanRig.bind(objects,OUT)
+            import CourtPatina, CourtRegalia
+            CourtPatina.bake(OUT)
+            CourtRegalia.preview(objects[1],OUT/'CourtPatina.png')
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(module+".blend")),compress=True)
     sys.exit(0)
 

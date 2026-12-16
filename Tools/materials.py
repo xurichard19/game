@@ -340,9 +340,11 @@ if not selection or {"M_Armory","M_Stores","M_Gauntlet","M_Keep"}.intersection(s
         for suffix,key in (("diff","Color"),("nor_dx","Normal"),("arm","ARM")):
             source(tag+key,wynd/(stem+"_"+suffix+"_2k.jpg"),suffix!="diff")
 if not selection or "M_Keep" in selection:
+    source("CourtPatina",FOREST.parent/"Workshop"/"CourtPatina.png",True,"/Game/Surfaces",refresh=True)
+    source("Burial",FOREST.parent/"Workshop"/"BoneContacts.png",True,"/Game/Surfaces",refresh=True)
     source("Contact",FOREST.parent/"Workshop"/"KeepContacts.png",True,"/Game/Surfaces",refresh=True)
-    build("M_Keep",{**interior,"Soles":ue.MaterialExpressionVectorParameter,"Sculpt":ue.MaterialExpressionPreSkinnedPosition,"Contact":obj,"Peel":obj,"Eye":ue.MaterialExpressionCameraVectorWS,
-                    "Batch":ue.MaterialExpressionPerInstanceRandom,
+    build("M_Keep",{**interior,"Soles":ue.MaterialExpressionVectorParameter,"Sculpt":ue.MaterialExpressionPreSkinnedPosition,"Contact":obj,"Burial":obj,"Peel":obj,"Eye":ue.MaterialExpressionCameraVectorWS,
+                    "Batch":ue.MaterialExpressionPerInstanceRandom,"CourtPatina":obj,
                     "FloorColor":obj,"FloorNormal":obj,"FloorARM":obj,"PatinaColor":obj,
                     "PatinaNormal":obj,"PatinaARM":obj},finishes,tangent=True)
 if not selection or {"M_Armory","M_Stores","M_Gauntlet"}.intersection(selection):

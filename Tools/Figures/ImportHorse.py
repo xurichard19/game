@@ -12,7 +12,7 @@ assets = u.EditorAssetLibrary
 tools = u.AssetToolsHelpers.get_asset_tools()
 mesh_tools = u.get_editor_subsystem(u.SkeletalMeshEditorSubsystem)
 rebuild = os.getenv('BAY_STAGE','all')
-if rebuild!='material':
+if rebuild not in ('material','wind'):
     data = json.loads(source.with_suffix('.motion').read_text())
 
 
@@ -53,10 +53,57 @@ def coat_map(label):
     return image
 
 
+def hair_movement(mat):
+    # Offset only the masked locks. Previous offsets give temporal AA a
+    # matching velocity instead of leaving streaks across the neck.
+    edit = u.MaterialEditingLibrary
+    def node(kind,x,y):
+        return edit.create_material_expression(mat,kind,x,y)
+    wave = node(u.MaterialExpressionCustom,-515,-1130)
+    wave.set_editor_property('description','Bay wind and inertia')
+    wave.set_editor_property('code',(root/'Tools/BayWind.hlsl').read_text())
+    wave.set_editor_property('output_type',u.CustomMaterialOutputType.CMOT_FLOAT3)
+    inputs = {
+        'Coord':node(u.MaterialExpressionTextureCoordinate,-950,-2260),
+        'Finish':node(u.MaterialExpressionTextureCoordinate,-950,-2110),
+        'Sculpt':node(u.MaterialExpressionPreSkinnedPosition,-950,-1960),
+        'TimeSec':node(u.MaterialExpressionTime,-950,-1810),
+        'LiveFlow':node(u.MaterialExpressionScalarParameter,-950,-1660)
+    }
+    inputs['Finish'].set_editor_property('coordinate_index',1)
+    inputs['LiveFlow'].set_editor_property('parameter_name','LiveFlow')
+    for i,key in enumerate(('Brow','Crest','Ridge','Withers','Switch')):
+        y = -1470+i*295
+        history = node(u.MaterialExpressionPreviousFrameSwitch,-920,y)
+        for prev,pin in enumerate(('Current Frame','Previous Frame')):
+            param = node(u.MaterialExpressionVectorParameter,-1270,y+prev*136)
+            param.set_editor_property('parameter_name',('Prev' if prev else '')+key)
+            assert edit.connect_material_expressions(param,'',history,pin)
+        inputs[key if key!='Switch' else 'Brush'] = history
+    pins = []
+    for name in inputs:
+        pin = u.CustomInput()
+        pin.set_editor_property('input_name',name)
+        pins.append(pin)
+    wave.set_editor_property('inputs',pins)
+    for name,source_node in inputs.items():
+        assert edit.connect_material_expressions(source_node,'',wave,name)
+    world = node(u.MaterialExpressionTransform,-240,-1120)
+    world.set_editor_property('transform_source_type',u.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)
+    world.set_editor_property('transform_type',u.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    assert edit.connect_material_expressions(wave,'',world,'')
+    assert edit.connect_material_property(world,'',u.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+
 def material(hair=False):
     # Only the hair needs the masked depth pass. Keep all the coat and
     # eye work out of the overlapping layers of the mane and tail.
-    maps = {'Strand':coat_map('Hair')} if hair else {'Coat':coat_map('Coat'),'Nap':coat_map('Nap')}
+    if hair:
+        atlas = assets.load_asset('/Game/Surfaces/T_BayHair') if rebuild=='wind' else coat_map('Hair')
+        assert atlas
+        maps = {'Strand':atlas}
+    else:
+        maps = {'Coat':coat_map('Coat'),'Nap':coat_map('Nap')}
     name = 'M_BayHair' if hair else 'M_Bay'
     path = '/Game/Materials/'+name
     edit = u.MaterialEditingLibrary
@@ -119,6 +166,8 @@ def material(hair=False):
     assert edit.connect_material_property(custom,'',prop.MP_BASE_COLOR)
     for label,pin in outputs.items():
         assert edit.connect_material_property(custom,label,pin)
+    if hair:
+        hair_movement(mat)
     # The headless import saves the graph. The render pass compiles it for SM6.
     save(mat)
 
@@ -188,6 +237,7 @@ def check_compressed(clip,name,frames):
 
 if rebuild in ('all','material'):
     material()
+if rebuild in ('all','material','wind'):
     material(hair=True)
 if rebuild in ('all','skin'):
     assert u.BlackthornForge.bake_model(str(source.with_suffix('.btk')))
@@ -201,7 +251,7 @@ if rebuild in ('all','clips','skin','lods'):
     for name,frames in data['frames'].items():
         make_clip(name,frames)
     save(skeleton)
-if rebuild!='material':
+if rebuild not in ('material','wind'):
     assert mesh_tools.get_lod_count(body)==3
     counts = [mesh_tools.get_num_verts(body,i) for i in range(3)]
     assert counts[0]>counts[1]>counts[2]>0,counts

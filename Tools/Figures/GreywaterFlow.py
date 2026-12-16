@@ -160,3 +160,70 @@ def groom_controls(rig,guides,proxy):
     groom_modifier(rig,[b.data.objects['Mane | Forelock']],'Brow wind','Forelock')
     groom_modifier(rig,[b.data.objects['Tail | Switch'],b.data.objects['Road | Caught meadow grass']],
                    'Trailing switch','TailTip')
+
+
+def preview_wind(scene,rig,skin,weights):
+    """Blender's interactive wind layer, separate from the nine FK actions.
+
+    Offset the free ends before skinning. The live Gust slider works even on
+    a stationary rig. Only Blender's built-in simple drivers are required.
+    """
+    for name,default,help_text in (
+        ('Breeze',.86,'Ambient movement of the long hair during playback'),
+        ('Gust',0.,'Sweep the free ends back from the neck, even while paused')):
+        rig[name] = default
+        rig.id_properties_ui(name).update(min=0.,max=1.,default=default,description=help_text)
+    rest = skin.shape_key_add(name='Basis')
+    p = np.empty((len(rest.data),3),'f')
+    rest.data.foreach_get('co',p.ravel())
+    side = np.where(p[:,1]<0,-1.,1.)
+    for i,(tip,_,_,_) in enumerate(TIPS):
+        shift = np.empty_like(p)
+        if tip=='Forelock':
+            shift[:] = (-.024,-.061,.022)
+        elif tip=='TailTip':
+            shift[:] = (.168,-.173,.065)
+        else:
+            shift[:] = (.082,-.059,.043)
+            shift[:,1] *= -side
+            shift[side>0] *= .52
+        lock = skin.shape_key_add(name='Wind | '+tip,from_mix=False)
+        lock.data.foreach_set('co',(p+shift*weights[:,i,None]).ravel())
+        driver = lock.driver_add('value').driver
+        for label,obj,path in (('gust',rig,'["Gust"]'),('air',rig,'["Breeze"]'),
+                               ('end',scene,'frame_end')):
+            v = driver.variables.new()
+            v.name = label
+            v.type = 'SINGLE_PROP'
+            if obj==scene:
+                v.targets[0].id_type = 'SCENE'
+            v.targets[0].id = obj
+            v.targets[0].data_path = path
+        # A ripple travels along the crest. Match the chosen playback range
+        # so the breeze is continuous at each wrap of the timeline.
+        a = f'(6.2831853*(frame-1)/max(end,1)-{.61*i:.4f})'
+        driver.expression = f'gust+(1-gust)*air*(.38+.255*sin({a})+.12*sin(2*{a}+{.35*i:.4f}))'
+    skin.data.update()
+
+
+def check_preview(scene,rig,skin,weights):
+    import bpy as b
+    def sample(gust):
+        rig['Gust'] = gust
+        rig.update_tag()
+        b.context.view_layer.update()
+        geo = skin.evaluated_get(b.context.evaluated_depsgraph_get()).data
+        p = np.empty((len(geo.vertices),3),'f')
+        geo.vertices.foreach_get('co',p.ravel())
+        return p
+    scene.frame_set(1)
+    wind = sample(0.)
+    change = np.linalg.norm(sample(1.)-wind,axis=1)
+    assert np.isfinite(change).all() and change[weights.sum(1)==0].max()<.00001
+    assert all(d.driver.is_valid and d.driver.is_simple_expression
+               for d in skin.data.shape_keys.animation_data.drivers)
+    for i,(tip,_,_,_) in enumerate(TIPS):
+        peak = change[weights[:,i]>.1].max()
+        print('BAY_PREVIEW',tip,'gust travel',round(1000*peak,1),'mm',flush=True)
+        assert .008<peak<.30
+    assert np.allclose(wind,sample(0.),atol=.00001)

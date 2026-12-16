@@ -1,0 +1,48 @@
+// The skinned card already carries the gait. Add live movement in the
+// horse's local frame. UV0.y runs along the lock, not down the texture page.
+float u=saturate((Coord.y-.005)/.99);
+float freeEnd=smoothstep(.055,1.,u);
+if(Finish.x>4.5 || freeEnd<=0.) return float3(0.,0.,0.); // lashes and whiskers
+float3 p=Sculpt*.01;
+float lane=floor(Coord.x*8.);
+float head=smoothstep(1.073,1.119,p.x);
+float tail=1.-smoothstep(-.73,-.46,p.x);
+float3 lower=lerp(Withers,Ridge,smoothstep(.30,.64,p.x));
+float3 mane=lerp(lower,Crest,smoothstep(.63,.93,p.x));
+float3 shift=lerp(lerp(mane,Brow,head),Brush,tail);
+
+// An unmounted asset in the editor gets a breeze too. Gameplay supplies
+// five independent, inertial offsets from the physical motion of the horse.
+float t=TimeSec;
+if(LiveFlow<.5)
+{
+    float wave=sin(2.46*t+4.*p.x)+.46*sin(4.95*t+2.*p.x);
+    shift=lerp(float3(-.034*wave,-.025*(1.+.63*wave),.014*abs(wave)),
+               float3(.012,-.033*wave,.01),head);
+    shift=lerp(shift,float3(-.04,.089*wave,.026*abs(wave)),tail);
+}
+
+// Vary the response of each group of strands. The outer veil is lightest.
+// Adjacent edges of one card share the same phase and longitudinal weight.
+float loose=smoothstep(4.,5.,lane);
+float flutter=sin(t*9.2+lane*2.73+4.4*p.x-3.2*u);
+float travel=sin(t*5.37-3.7*u+lane*1.29+3.1*p.x);
+float force=length(shift);
+float flex=.79+.19*loose+.13*travel+.06*flutter;
+float3 d=shift*flex;
+d.z+=force*(.092*flutter+.12*travel)*u;
+d.y+=force*(.13*flutter+.14*travel)*u;
+d.x+=force*(.14*travel-.053*flutter)*u;
+
+// Sweep over the neck instead of into it. Short reverse-side locks move
+// less. Lift the tips with the arc and stop the tail at the rump.
+float side=p.y<0.?-1.:1.;
+float3 fall=d;
+fall.y=side*max(-.006,d.y*side+.23*force);
+fall.x-=.26*abs(min(d.y*side,0.));
+fall.z=max(-.012,fall.z)+min(.023,1.12*dot(fall.xy,fall.xy));
+fall*=lerp(1.,.58,smoothstep(.01,.11,p.y));
+float3 fringe=float3(max(-.004,d.x),d.y,max(-.006,d.z));
+float3 end=float3(min(.028,d.x),d.y,max(-.006,d.z));
+float3 offset=lerp(lerp(fall,fringe,head),end,tail);
+return 100.*offset*freeEnd*lerp(.77+.23*u,u,tail);

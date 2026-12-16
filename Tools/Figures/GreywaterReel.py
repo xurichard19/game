@@ -1,4 +1,4 @@
-"""Studio gait study for V7, --v8 or --v9. Use --bridge for Unreal's film
+"""Studio gait study for V7, --v8 or --v9. Use --bridge or --wind for Unreal
 or --compare <previous capture folder> to review matching strides."""
 from pathlib import Path
 from mathutils import Vector
@@ -101,16 +101,19 @@ def movie(scene,output):
     b.ops.render.render(animation=True)
 
 
-def bridge():
+def bridge(wind=False):
     b.ops.wm.read_factory_settings(use_empty=True)
     scene = b.context.scene
     scene.view_settings.view_transform = 'Standard'
-    folder = ROOT/'Saved/Dev/Valehorsecheck/Saved/Screenshots/WindowsEditor'
-    count = 120+sum(gait.frames*(3 if i==0 else 4) for i,gait in enumerate(GAITS))
-    shots = [folder/f'Bay{i:03d}.png' for i in range(count)]
+    source = 'Valehorsewind' if wind else 'Valehorsecheck'
+    folder = ROOT/'Saved/Dev'/source/'Saved/Screenshots/WindowsEditor'
+    count = 348 if wind else 120+sum(gait.frames*(3 if i==0 else 4) for i,gait in enumerate(GAITS))
+    prefix = 'Wind' if wind else 'Bay'
+    mode = 'wind' if wind else 'film'
+    shots = [folder/f'{prefix}{i:03d}.png' for i in range(count)]
     for shot in shots:
         if not shot.is_file():
-            raise FileNotFoundError(str(shot)+' is missing. Run Play.cmd horsecheck 900p film.')
+            raise FileNotFoundError(str(shot)+f' is missing. Run Play.cmd horsecheck 900p {mode}.')
     strip = scene.sequence_editor_create().strips.new_image('Market Bridge',str(shots[0]),1,1)
     for shot in shots[1:]:
         strip.elements.append(shot.name)
@@ -120,7 +123,7 @@ def bridge():
     r.fps = FPS
     r.resolution_percentage = 100
     r.resolution_x,r.resolution_y = strip.elements[0].orig_width,strip.elements[0].orig_height
-    movie(scene,'ValeHorse-Bridge.mp4')
+    movie(scene,'ValeHorse-Wind.mp4' if wind else 'ValeHorse-Bridge.mp4')
 
 
 def compare(previous):
@@ -221,8 +224,8 @@ def assemble():
     movie(scene,STEM+'-Gaits.mp4')
 
 
-if __name__=='__main__' and '--bridge' in sys.argv:
-    bridge()
+if __name__=='__main__' and ('--bridge' in sys.argv or '--wind' in sys.argv):
+    bridge('--wind' in sys.argv)
 elif __name__=='__main__' and '--compare' in sys.argv:
     compare(Path(sys.argv[sys.argv.index('--compare')+1]).resolve())
 elif __name__=='__main__':

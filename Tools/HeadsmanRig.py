@@ -1,11 +1,32 @@
 """Bind the court portrait in its native metre space (+Z up, face -Y).
 The editable Blender rest pose, six-second idle and UE vertex IDs agree.
 """
-from math import sin, cos, tau, radians
+from math import sin, cos, tau, radians, sqrt
 from mathutils import Vector, Euler
 import bpy
 import numpy as np
 import struct
+
+
+# Both lids pivot about the sclera, independently of each eye's gaze.
+LID_TRAVEL=(-15.6,36.7)
+
+
+def eye_centre(side):
+    return (side*.03272,-.13094,1.77983)
+
+
+def blink(name,frame):
+    # Fast downward sweep, brief seal, then a softer release. Sample both
+    # lids every frame. Unreal reuses the first gesture at varying intervals.
+    upper=name.startswith('Upper')
+    curve=(0.,.33,.87,1.,1.,.74,.41,.17,.048,0.) if upper else (
+           0.,.10,.54,1.,1.,.89,.58,.27,.105,0.)
+    for start in (52,151):
+        i=frame-start
+        if 0<=i<len(curve):
+            return LID_TRAVEL[upper]*curve[i]
+    return 0.
 
 
 def skeleton():
@@ -21,13 +42,18 @@ def skeleton():
     add('Apron','Pelvis',0,-.19,.91)
     for side,s in [('R',-1),('L',1)]:
         # Eye pivots are the centres of the two sclera meshes.
-        add('Eye'+side,'Head',s*.03272,-.13094,1.77983)
+        for part in ('Eye','UpperLid','LowerLid'):
+            add(part+side,'Head',*eye_centre(s))
         add('Shoulder'+side,'Chest',s*.228,-.016,1.486)
         add('Elbow'+side,'Shoulder'+side,s*.269,-.047,1.174)
-        add('Hand'+side,'Elbow'+side,s*(.284 if s<0 else .348),-.161,.942)
-        add('Hip'+side,'Pelvis',s*.112,-.012,.908)
-        add('Knee'+side,'Hip'+side,s*.147,-.098,.502)
-        add('Ankle'+side,'Knee'+side,s*.171,-.058,.105)
+        add('Hand'+side,'Elbow'+side,s*(.284 if s<0 else .363),-.198 if s<0 else -.090,.942)
+        # The right boot sits a hand behind the left in the portrait.
+        # Keep each hinge inside its own leg, with a small bend at rest.
+        hip,knee,ankle=(((.112,.025),(.145,-.021),(.164,.055)) if s<0 else
+                        ((.112,-.013),(.150,-.098),(.169,-.066)))
+        add('Hip'+side,'Pelvis',s*hip[0],hip[1],.908)
+        add('Knee'+side,'Hip'+side,s*knee[0],knee[1],.502)
+        add('Ankle'+side,'Knee'+side,s*ankle[0],ankle[1],.105)
     return bones
 
 
@@ -56,10 +82,12 @@ def weights(ob,names,held):
             prev=name
         w[mask,names.index(prev)]=remain[mask]
     cloth=(role==4)|((role==0)&(z<.398))
-    arms=(role==3)&((abs(x)>.184)|(z<1.3))
+    # The torso and arms share one sculpt. Keep the centre of the chest
+    # out of the elbow weights when the hands trail a turn.
+    arms=(role==3)&(abs(x)>.184)
     eyes=role==1
     loose=(role==5)&(z<.97)
-    rest=~(cloth|arms|eyes|loose)
+    rest=~(cloth|arms|eyes|loose|(role==6)|(role==7))
     set_chain(rest,'Pelvis',('Spine',ease(1.,1.19)),('Chest',ease(1.18,1.392)),
               ('Neck',ease(1.537,1.642)*(1.-ease(.094,.201,abs(x)))),
               ('Head',ease(1.607,1.71)))
@@ -67,6 +95,8 @@ def weights(ob,names,held):
     for end,s in [('R',-1),('L',1)]:
         side=(x<0) if s<0 else (x>=0)
         set_chain(side&eyes,'Eye'+end)
+        set_chain(side&(role==6),'UpperLid'+end)
+        set_chain(side&(role==7),'LowerLid'+end)
         set_chain(side&cloth,'Pelvis',('Hip'+end,1.-ease(.773,.958)),
                   ('Knee'+end,1.-ease(.411,.581)),('Ankle'+end,1.-ease(.135,.298)))
         set_chain(side&arms,'Chest',('Shoulder'+end,1.-ease(1.399,1.591)),
@@ -90,11 +120,42 @@ def idle(name,u):
         change.z=.004*air
     elif name=='Neck':angles=(.62*air,-.45*sway,-.38*cos(t))
     elif name=='Head':angles=(.59*sin(t+.41),-.92*sin(t+.22),.62*sin(2*t))
+    elif 'Lid' in name:angles=(blink(name,round(u*180)),0.,0.)
     elif name.startswith('Shoulder'):
-        angles=(.72*air-.41*sway,-.55*sway,.34*air)
-    elif name.startswith('Elbow'):angles=(.61*cos(2*t),.32*sway,0.)
-    elif name=='Apron':angles=(.51*cos(2*t+.28),.93*sin(t-.67),-.77*cos(t-.58))
+        free=name.endswith('L')
+        swing=.58*air+(.94 if free else -.53)*sin(t-.27)
+        angles=(swing if free else swing-2.5,(-3. if free else 2.5)-.46*sway,.38*air)
+    elif name.startswith('Elbow'):
+        angles=(.64*cos(2*t-.36),.38*sin(t-.47),.4*sin(t-.23))
+    elif name.startswith('Hand'):
+        angles=(-.71*cos(2*t-.82),.41*sin(t-.69),.73*sin(t-.62))
+    elif name=='Apron':angles=(-4.+.51*cos(2*t+.28),.93*sin(t-.67),-.77*cos(t-.58))
     return change,Euler(tuple(map(radians,angles))).to_quaternion()
+
+
+def standing_pose(bones,u):
+    # The editable idle has the same two fixed sole targets as CourtWatch.
+    # Solve the bend in the plane of the sculpted knee as the pelvis sways.
+    pose={name:idle(name,u) for name in bones}
+    pelvis=bones['Pelvis'][1]
+    shift,tilt=pose['Pelvis']
+    for side in ('R','L'):
+        hip,knee,ankle=('Hip'+side,'Knee'+side,'Ankle'+side)
+        h,k,c=(bones[name][1] for name in (hip,knee,ankle))
+        a=pelvis+shift+tilt@(h-pelvis)
+        axis=(c-a).normalized()
+        ab,bc=k-h,c-k
+        pole=ab-ab.project(c-h)
+        bend=(pole-pole.project(axis)).normalized()
+        x=(ab.length_squared-bc.length_squared+(c-a).length_squared)/(2*(c-a).length)
+        b=a+x*axis+sqrt(max(0.,ab.length_squared-x*x))*bend
+        thigh=ab.rotation_difference(b-a)
+        shin=bc.rotation_difference(c-b)
+        pose[hip]=(Vector(),tilt.inverted()@thigh)
+        pose[knee]=(Vector(),thigh.inverted()@shin)
+        pose[ankle]=(Vector(),shin.inverted())
+    return pose
+
 
 def bind(objects,out):
     bones=skeleton()
@@ -112,6 +173,7 @@ def bind(objects,out):
         bone.head=point
         child=next((pos for key,(joint,pos) in bones.items() if joint==name and not key.startswith('Eye')),None)
         bone.tail=child if child is not None else point+Vector((0,-.031 if name.startswith('Eye') else -.11,0))
+        if 'Lid' in name:bone.tail=point+Vector((0,-.016,.008 if name.startswith('Upper') else -.007))
         if name=='Head':bone.tail=point+Vector((0,0,.19))
         if parent:bone.parent=arm.edit_bones[parent]
     bpy.ops.object.mode_set(mode='OBJECT')
@@ -146,12 +208,13 @@ def bind(objects,out):
             f.write(struct.pack('<32si3f',name.encode(),names.index(parent) if parent else -1,*offset))
         f.write(skin.tobytes())
         for i in range(frames+1):
+            pose=standing_pose(bones,i/frames)
             for name,(parent,pos) in bones.items():
                 offset=pos-bones[parent][1] if parent else pos
-                delta,rot=idle(name,i/frames)
+                delta,rot=pose[name]
                 if i<frames:
                     f.write(struct.pack('<7f',*(offset+delta),rot.x,rot.y,rot.z,rot.w))
-                if i%3==0:
+                if i%3==0 or 'Lid' in name:
                     joint=rig.pose.bones[name]
                     basis=joint.bone.matrix_local.to_quaternion()
                     joint.rotation_quaternion=basis.inverted()@rot@basis

@@ -15,7 +15,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from Cast import WORK, FOLDER, exposure
 from GreywaterCoat import HIDE_RATIO, reduced
 from GreywaterStride import GAITS, LEGS, FPS
-from GreywaterFlow import TIPS, follow
+from GreywaterFlow import TIPS, follow, preview_wind, check_preview
 
 start = time.perf_counter()
 model = 'ValeHorse'
@@ -400,8 +400,8 @@ with (WORK/(model+'.motion')).open('w',encoding='utf-8') as fh:
 print('BAY_GAME',len(p),'bind points',len(f),'triangles',len(names),'bones',len(clips),
       'actions',round(time.perf_counter()-start,2),'s',flush=True)
 
-# Keep a portable Blender counterpart to the engine data. The source armature,
-# constraints, node drivers and expensive groom never enter this scene.
+# The portable Blender copy adds a wind preview after the runtime export.
+# The high-detail groom, controls and IK stay in the authoring file.
 b.ops.wm.read_factory_settings(use_empty=True)
 b.context.preferences.filepaths.save_version = 0
 scene = b.context.scene
@@ -588,6 +588,7 @@ for title,frames in clips.items():
                     if title.endswith('Travel') and curve.data_path==target.pose.bones['root'].path_from_id('location'):
                         mod.mode_before = mod.mode_after = 'REPEAT_OFFSET'
 target.animation_data.action = b.data.actions['Bay | Walk']
+preview_wind(scene,target,skin,w[:,len(rig_names):])
 scene.frame_set(1)
 for area in b.context.screen.areas:
     space = area.spaces.active
@@ -619,6 +620,7 @@ for name,size in (('T_BayCoat.png',8192),('T_BayNap.png',4096),('T_BayHair.png',
 assert len(mesh.materials)==2 and sum(p.material_index for p in mesh.polygons)==int((channels>=4).sum())
 assert len(b.data.actions)==9 and len(target.pose.bones)==len(names)
 assert all(0<len(v.groups)<=4 and abs(sum(g.weight for g in v.groups)-1)<1.e-5 for v in mesh.vertices)
+check_preview(scene,target,b.data.objects['ValeHorse_Body'],w[:,len(rig_names):])
 for gait in GAITS:
     target.animation_data.action = b.data.actions['Bay | '+gait.name.replace(' ','')+'Travel']
     plants = {}
