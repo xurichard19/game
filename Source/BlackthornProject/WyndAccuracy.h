@@ -32,11 +32,13 @@ struct FWyndAccuracy
         return Burst*(1.f-FMath::SmoothStep(.12f,.38f+.11f*Burst,Quiet));
     }
 
-    float Radius(float Scale) const
+    float RadiusAt(float Scale,float RepeatBloom) const
     {
         const float Repeat=Low?.024f:.036f-.018f*FMath::SmoothStep(0.f,.16f,Motion);
-        return Scale*(Motion+Bloom()*Repeat);
+        return Scale*(Motion+RepeatBloom*Repeat);
     }
+
+    float Radius(float Scale) const { return RadiusAt(Scale,Bloom()); }
 
     // Authored screen-space curves. Each entry steers the next point left
     // or right of vertical within the disc. A shared radial envelope keeps

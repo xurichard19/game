@@ -9,3 +9,6 @@ for source in sources:
     if not unreal.BlackthornForge.bake_model(str(source)):
         raise RuntimeError("Unreal did not save " + source.name)
     unreal.log("BLACKTHORN_MODEL " + source.stem)
+    if source.stem=="ValeHeadsman":
+        if not unreal.BlackthornForge.bake_figure(str(source.with_suffix(".btr"))):
+            raise RuntimeError("Executioner bind failed")

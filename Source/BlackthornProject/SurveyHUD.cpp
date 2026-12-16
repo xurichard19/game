@@ -161,40 +161,41 @@ void ASurveyHUD::DrawShot(const UWyndSidearm& Item,float FocalLength)
     const auto& Shot=Item.LastShot();
     const double Age=GetWorld()->GetTimeSeconds()-Shot.Time;
     if(Age<0. || Age>=.046 || !Shot.Index) return;
-    const FVector Tip=Item.FlashAnchor();
-    if(Tip.X<=1.) return;
+    const auto Pose=Item.FlashPose();
+    const FVector2D Forward=Pose.Forward;
+    if(Forward.IsNearlyZero()) return;
     const FVector2D Centre(Canvas->SizeX*.5,Canvas->SizeY*.5);
-    const FVector2D Start=Centre+FVector2D(Tip.Y,-Tip.Z)*(FocalLength/Tip.X);
+    const FVector2D Start=Centre+Pose.Lip*FocalLength;
+    const double Tilt=FMath::RadiansToDegrees(FMath::Atan2(Forward.Y,Forward.X));
     const FVector End=Project(Shot.End);
-    const FVector2D Line=Shot.Trail*FocalLength;
-    const double Span=Line.Size();
+    const FVector2D Delta=FVector2D(End)-Start;
+    const double Span=FVector2D::DotProduct(Delta,Forward);
     const double Unit=FocalLength*.001;
     auto Glow=[&](FVector2D Pos,double W,double H,double Angle,FLinearColor Ink)
     {
         DrawTexture(ShotGlow,Pos.X-W*.5,Pos.Y-H*.5,W,H,0,0,1,1,Ink,BLEND_Translucent,
                     1.f,false,Angle,FVector2D(.5,.5));
     };
-    // Short head with a faint tapered wake. Leave a clean interval between
-    // successive impulses even during a continuous hold.
-    if(End.Z>0. && Span>12.*Unit && Span<.43*Canvas->SizeX)
+    // Show only the near end of the streak. The world impact caps its
+    // travel, but must never drag it sideways during a turn or a kick.
+    if(End.Z>0. && Span>12.*Unit)
     {
         const double Travel=1.-FMath::Square(1.-Age/.046);
-        const double Width=FMath::Min(94.*Unit,Span)*(.61-.45*Travel);
-        const FVector2D At=FVector2D(End)-Line*(.55-.46*Travel);
-        const FVector2D Axis=Line/Span;
-        const double Angle=FMath::RadiansToDegrees(FMath::Atan2(Line.Y,Line.X));
-        const float Fade=Shot.Brightness*(1.-FMath::SmoothStep(.004,.046,Age));
-        Glow(At,Width,5.6*Unit,Angle,{1.f,.57f,.28f,.11f*Fade});
-        Glow(At,Width,2.7*Unit,Angle,{1.f,.77f,.46f,.26f*Fade});
-        Glow(At+Axis*(.15*Width),.56*Width,2.2*Unit,Angle,{1.f,.91f,.71f,.26f*Fade});
+        const double Reach=FMath::Min(104.*Unit,Span);
+        const double Width=Reach*(.64-.42*Travel);
+        const FVector2D At=Start+Forward*(Reach*(.36+.47*Travel));
+        const double Across=FMath::Abs(FVector2D::CrossProduct(Delta,Forward));
+        const double Visible=1.-FMath::SmoothStep(.35,1.4,Across/Span);
+        const float Fade=Shot.Brightness*Visible*(1.-FMath::SmoothStep(.004,.046,Age));
+        Glow(At,Width,5.6*Unit,Tilt,{1.f,.57f,.28f,.11f*Fade});
+        Glow(At,Width,2.7*Unit,Tilt,{1.f,.77f,.46f,.26f*Fade});
+        Glow(At+Forward*(.15*Width),.56*Width,2.2*Unit,Tilt,{1.f,.91f,.71f,.26f*Fade});
     }
     if(Age>=.041) return;
     const float Light=1.-FMath::SmoothStep(.004,.041,Age);
     const double Size=Unit*(Item.Selected()==Wynd::EItem::Rifle?1.08:Item.Selected()==Wynd::EItem::Compact?.89:.82);
     // Keep the bloom on the lip. Vary the two small tongues without
     // drawing random numbers from the scatter or sound streams.
-    const FVector2D Forward=(Centre-Start).GetSafeNormal();
-    const double Tilt=FMath::RadiansToDegrees(FMath::Atan2(Forward.Y,Forward.X));
     const double Flicker=FMath::Sin(Shot.Index*2.4);
     Glow(Start,62*Size,49*Size,Tilt,{1.f,.33f,.059f,.23f*Light});
     Glow(Start+Forward*(4.*Size),29*Size,16*Size,Tilt,{1.f,.53f,.15f,.76f*Light});
@@ -225,7 +226,7 @@ void ASurveyHUD::DrawSidearm(const UWyndSidearm& Item)
         if(!Item.IsKnife())
         {
             // Project the same disc used by the shot, across resolutions.
-            const float Gap=FMath::Max(5.f*S,FocalLength*Item.Spread());
+            const float Gap=FMath::Max(5.f*S,FocalLength*Item.ReticleRadius());
             const float Length=7.f*S,Width=2.f*S;
             for(float Sign:{-1.f,1.f})
             {

@@ -178,6 +178,13 @@ def palm(m,path,side):
             bridge=exp(-((u-2.65)/2.7)**2)
             d+=bridge*(2.6+5.2*near)
             r+=bridge*(6.*near+5.*back)
+            # Round out the heel on the visible side of the wrist. The
+            # thumb pad runs obliquely into it below the first knuckle.
+            # Leave clearance for the bell under the first sliding plate.
+            roll=exp(-((u-2.25)/1.25)**2)
+            d+=roll*(2.1+1.6*near)
+            r+=roll*(1.9+2.1*back)
+            y-=roll*(2.5+4.8*max(0.,-cos(a)))
         h+=.54*heel*sin(12*u+2.1*sin(3*a))
         # Turn the palm sections individually to keep the heel seated
         # while the outer knuckles curl up into the supported shape.
@@ -258,7 +265,7 @@ def palm(m,path,side):
             stud(m,c,c-at(.62,a,-1),2.43)
 
 
-def wrist(m,origin,side):
+def wrist(m,origin,side,wrapped=False):
     """A broad padded wrist with a deep turn-in under the glove and cuff."""
     c=V(origin)
     axis=V((side*.46,-.71,-.53)).normalized()
@@ -269,6 +276,10 @@ def wrist(m,origin,side):
         # side towards the thumb and let the padded folds follow the turn.
         roll=t-side*.22
         swell=1.16*cos(2*roll)+.7*cos(3*roll+.4)
+        if wrapped:
+            # Fill the open side of the bell as the joint turns. Fade
+            # back into the original fit under the mail inside the sleeve.
+            swell+=(3.8+1.3*cos(2*roll))*exp(-((s+19.)/21.)**2)
         fold=.91*sin(4*t+s*.14)+.28*cos(9*t-s*.31)
         return c+(s+fold)*axis+(cos(t)*x+sin(t)*z)*(r+swell)
     def band(points,material):
@@ -473,7 +484,7 @@ def support(m,pose="compact"):
     rest of the hand across the underside. The fingertip paths below are
     offsets from the centre in the hand's local transverse plane.
     """
-    wrist(m,LEFT,1)
+    wrist(m,LEFT,1,wrapped=True)
     lift={"compact":0,"rifle":3,"reach":2}[pose]
     heel=len(m.p)
     palm(m,[(83,-232,-79,20,23,0),(79,-219,-65,28,31,-.08),
@@ -495,9 +506,9 @@ def support(m,pose="compact"):
     # The other fingertips reach unequal heights, with the little finger
     # drawing in earlier and closer to the palm during the return.
     if pose=="compact":
-        thumb=[(39,-195,-54,18),(21,-191,-45,16),(4,-181,-37,14),
-               (-10,-174,-29,13),(-23,-168,-22,12),(-32,-156,-18,11),
-               (-34,-145,-17,8),(-32,-139,-17,3)]
+        thumb=[(43,-202,-57,22),(25,-199,-50,19),(8,-190,-41,15),
+               (-6,-180,-32,13),(-22,-170,-26,12),(-32,-156,-23,11),
+               (-34,-145,-23,8),(-32,-139,-24,3)]
         arcs=[
             [(43,-5),(39,11),(28,25),(13,34),(-4,36),(-19,30),(-27,22),(-28,18)],
             [(44,-2),(38,15),(25,29),(8,36),(-11,35),(-25,27),(-32,16),(-32,11)],
@@ -505,9 +516,9 @@ def support(m,pose="compact"):
             [(43,-8),(39,8),(30,22),(18,30),(4,34),(-8,33),(-15,29),(-17,25)]]
         nail=(-.89,-.82,-.45)
     elif pose=="rifle":
-        thumb=[(39,-195,-54,18),(19,-191,-48,16),(0,-181,-42,14),
-               (-15,-174,-35,13),(-28,-168,-28,12),(-40,-160,-23,11),
-               (-43,-150,-21,8),(-42,-144,-21,3)]
+        thumb=[(43,-202,-57,22),(23,-199,-51,19),(4,-190,-44,15),
+               (-12,-181,-37,13),(-28,-171,-32,12),(-40,-160,-29,11),
+               (-43,-150,-29,8),(-42,-144,-30,3)]
         arcs=[
             [(45,-6),(41,11),(33,26),(16,34),(-2,35),(-18,34),(-27,30),(-29,26)],
             [(46,-2),(40,16),(29,31),(11,36),(-9,35),(-25,33),(-32,26),(-34,21)],
@@ -515,7 +526,7 @@ def support(m,pose="compact"):
             [(45,-8),(40,9),(33,22),(21,31),(7,34),(-5,33),(-13,30),(-15,27)]]
         nail=(-.86,-.78,-.46)
     else:
-        thumb=[(39,-195,-54,18),(20,-198,-45,16),(5,-199,-35,14),
+        thumb=[(43,-202,-57,22),(24,-204,-50,19),(6,-202,-38,15),
                (-9,-197,-24,13),(-22,-193,-13,12),(-30,-185,-3,11),
                (-34,-176,5,8),(-34,-172,8,3)]
         arcs=[

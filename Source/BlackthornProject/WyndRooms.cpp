@@ -1,6 +1,7 @@
 #include "WyndRooms.h"
 #include "WyndFire.h"
 #include "WyndImpact.h"
+#include "WyndAcoustics.h"
 #include "Explorer.h"
 #include "GroundsMode.h"
 #include "Workshop.h"
@@ -454,6 +455,8 @@ void AGroundsMode::PrepareWynd(FVector Where)
                           TEXT("RifleA"),TEXT("RifleB"),TEXT("RifleC"),TEXT("RifleD"),TEXT("RifleReload")})
         Paths.Emplace(FString::Printf(TEXT("/Game/Audio/Wynd%s.Wynd%s"),Key,Key));
     for(const TCHAR* Key:Wynd::ImpactCues)
+        Paths.Emplace(FString::Printf(TEXT("/Game/Audio/Wynd%s.Wynd%s"),Key,Key));
+    for(const TCHAR* Key:Wynd::EchoCues)
         Paths.Emplace(FString::Printf(TEXT("/Game/Audio/Wynd%s.Wynd%s"),Key,Key));
     WyndAssets=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
 }

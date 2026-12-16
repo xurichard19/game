@@ -58,7 +58,7 @@ void AGroundsMode::PrepareInteriors(FVector Position)
     PrepareWynd(Position);
     // Stream on approach, retaining the kit across room changes and short
     // retreats. Only entering a door creates lights, actors and collision.
-    auto Warm=[Position](TSharedPtr<FStreamableHandle>& Assets,FVector Gate,
+    auto Warm=[this,Position](TSharedPtr<FStreamableHandle>& Assets,FVector Gate,
                          const TCHAR* Material,std::initializer_list<const TCHAR*> Models)
     {
         const double Range=FVector::DistSquared(Position,Gate*Survey::WorldScale);
@@ -67,6 +67,7 @@ void AGroundsMode::PrepareInteriors(FVector Position)
         TArray<FSoftObjectPath> Paths;
         Paths.Reserve(Models.size()+1);
         Paths.Emplace(Material);
+        if(&Assets==&KeepAssets) Paths.Emplace(TEXT("/Game/Figures/ValeHeadsman_Steps.ValeHeadsman_Steps"));
         for(const TCHAR* Key:Models)
             Paths.Emplace(FString::Printf(TEXT("/Game/Workshop/Vale%s.Vale%s"),Key,Key));
         Assets=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
@@ -80,7 +81,9 @@ void AGroundsMode::PrepareInteriors(FVector Position)
         TEXT("SeatBrazier"),TEXT("SeatCrest"),TEXT("SeatDais"),TEXT("SeatRunner"),
         TEXT("SeatStandard"),TEXT("SeatThrone"),TEXT("GaolVault"),TEXT("GaolPier"),
         TEXT("GaolLamp"),TEXT("GaolCell"),TEXT("GaolOpen"),TEXT("GaolEntry"),
-        TEXT("GaolWatch"),TEXT("GaolSluice")
+        TEXT("GaolWatch"),TEXT("GaolSluice"),TEXT("YardFlags"),TEXT("YardGate"),
+        TEXT("YardEdge"),TEXT("YardStage"),TEXT("YardScars"),TEXT("YardRidge"),
+        TEXT("YardSky"),TEXT("YardRelics"),TEXT("YardOssuary")
     });
     Warm(ChurchAssets,Orra::West(),TEXT("/Game/Materials/M_Orra.M_Orra"),{
         TEXT("OrraMarble"),TEXT("OrraIntarsia"),TEXT("OrraDome"),TEXT("OrraVault"),

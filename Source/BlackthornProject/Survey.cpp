@@ -157,6 +157,19 @@ namespace Survey
                 const double Basin=Noise(X-372.,Y+104.,545.);
                 double Crest=90.+180.*Ridge*Ridge+175.*Basin+41.*Noise(U,V,147.);
                 Crest+=Ridge*(23.*Noise(U,V,70.)+11.*Noise(V,U,39.));
+                // Beyond the walkable valley, cut subsidiary spurs along the
+                // strike of the ridge. A broad glen gathers the shorter
+                // channels, leaving occasional shoulders below the skyline.
+                if(Outer>560.)
+                {
+                    const double Flank=U+39.*Noise(V,U,171.);
+                    const double Spur=Noise(Flank,V*.47,134.)+.16*Noise(Flank,V*.7,75.);
+                    const double Rib=Fade(.76,.02,FMath::Abs(Spur));
+                    const double Glen=Fade(.35,.03,FMath::Abs(Noise(Flank+69.,V*.53,238.)));
+                    const double Drop=Fade(52.,216.,Crest);
+                    Crest+=Fade(560.,960.,Outer)*Drop*((Rib-.46)*(9.+19.*Ridge)
+                        -Glen*(14.+9.*Ridge)+4.*Noise(U+V*.23,V,71.));
+                }
                 H+=Rim*FMath::Max(28.,Crest)+Fade(1380.,1900.,Outer)*(76.+98.*Basin);
             }
             return H;

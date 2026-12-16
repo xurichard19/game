@@ -13,8 +13,8 @@ namespace Wynd
         float Pace,Interval,ReloadSeconds,SpreadScale;
     };
     inline constexpr FItemStyle Styles[]={
-        {TEXT("1   AR"),    TEXT("Take suppressed AR"),    30,.82f,.113f,2.12f,1.f},
-        {TEXT("1   SMG"),   TEXT("Take suppressed SMG"),   24,.92f,.084f,1.82f,1.15f},
+        {TEXT("1   AR"),    TEXT("Take suppressed AR"),    30,.82f,.150f,2.12f,1.f},
+        {TEXT("1   SMG"),   TEXT("Take suppressed SMG"),   24,.92f,.113f,1.82f,1.15f},
         {TEXT("2   Pistol"),TEXT("Take suppressed pistol"),12,.96f,.160f,1.55f,1.08f},
         {TEXT("3   Knife"), TEXT("Take knife"),             0,1.f,0.f,0.f,1.f}
     };

@@ -321,12 +321,79 @@ def nurse_log(m, rng):
                "30_144_121_86" if i%2 else "30_98_75_48")
 
 
+def foxglove(m, rng):
+    # A second stem rises from a basal rosette. Older flowers hang below
+    # the buds on one face of the stem, exposing the pale lower lips.
+    greens = ("30_67_85_54","30_72_96_53","30_91_104_65","30_78_84_45")
+    pinks = ("31_157_82_108","31_147_73_102","31_123_61_91","31_170_100_123")
+    for i, size in enumerate((1.04,.71,.39)):
+        root = ray(i*2.4)*(.21 if i else 0.)
+        front = ray(i*1.37+.8)
+        edge = Z.cross(front)
+        def stem(t):
+            return root+size*(Z*t+front*(.022*t+.093*t*t)-edge*.037*t)
+        m.tube([stem(t) for t in (-.09,.24,.58,.84,1.05)],
+               [.011,.01,.007,.004,.0015],greens[2],5)
+        for j in range(21):
+            t = .045+.51*(j/21.)**2
+            v = ray(j*2.4+.76*i)
+            span = (.29-.23*t)*rng.uniform(.72,1.1)*size**.48
+            blade(m,stem(t),(.91*v+Z*(.61+t))*span,
+                  Z.cross(v)*span*.205,rng.choice(greens),-Z*span*(.88-.69*t))
+        if i==2:
+            continue
+        for j in range(17):
+            t = .56+j*.029
+            base = stem(t)
+            v = ray(i*1.37+.8+(-1 if j%2 else 1)*rng.uniform(.19,1.03))
+            side = Z.cross(v)
+            length = size*(1.-.68*(j/17.)**4)
+            angle = -.55+.81*(j/16.)**2
+            # Flared corolla, faceted throat and a longer lower lip.
+            throat = base+length*(.017*v+Z*.004)
+            mouth = throat+length*(.039*v+Z*(.048*angle))
+            m.tube([base,throat,mouth],[.002,.0075*length,.014*length],
+                   rng.choice(pinks) if j<14 else greens[2],6,axis=side)
+            if j<14:
+                blade(m,mouth-Z*.011*length,(v*.015-Z*.004)*length,
+                      side*.012*length,"31_202_159_157",-Z*.005*length)
+
+
+def whin(m, rng):
+    # Wind-clipped gorse. Ragged spines cover a knot of older bare wood.
+    green = ("30_79_88_41","30_56_74_46","30_75_79_42","30_65_81_50")
+    blossom = ("31_185_132_39","31_161_112_38","31_219_165_52")
+    for i in range(27):
+        v=ray(2.4*i)
+        side=Z.cross(v)
+        t=((i+.6)/27)**.63
+        base=v*(t*.31)
+        foot=base-Z*.145
+        fork=base+v*.16+Z*(.23-.1*t)
+        head=fork+Z*(.64-.29*t+rng.uniform(-.08,.11))+v*(.41*t)+ray(.3)*.17
+        m.tube([foot,fork,head],[.022,.012,.003],"30_75_66_43",4)
+        for j in range(6):
+            u=fork.lerp(head,.21+.132*j)
+            sprig=ray(i*2.4+j*2.41)
+            end=u+Z*rng.uniform(.12,.22)+sprig*.14
+            for k in range(4):
+                tip=ray(i+j*2.41+k*2.4)
+                p=u.lerp(end,k*.25)
+                blade(m,p,(end-p)*.84+tip*.076+Z*.047,Z.cross(tip)*.039,
+                      rng.choice(green),tip*.042)
+            if i%4==0 and j>=3:
+                for k in range(3):
+                    blade(m,end+side*(k-1)*.025,sprig*.026+Z*.037,
+                          Z.cross(sprig)*.018,rng.choice(blossom),-Z*.012)
+
+
 def build():
     result = {}
     for name, grow in (("ValeBent",bent), ("ValeBracken",bracken), ("ValeHeather",heather),
                        ("ValeDuff",duff), ("ValeRoots",roots), ("ValeSward",sward),
                        ("ValeBogMyrtle",myrtle), ("ValeSnag",snag),
-                       ("ValeNurseLog",nurse_log)):
+                       ("ValeNurseLog",nurse_log), ("ValeFoxglove",foxglove),
+                       ("ValeWhin",whin)):
         m = Carving()
         grow(m,Random(65943))
         result[name] = [m.finish(name)]

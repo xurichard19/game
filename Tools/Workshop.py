@@ -242,13 +242,13 @@ def export(name,objects,finish="Inn"):
 if "--vale" in sys.argv:
     from importlib import import_module
     church=["ValeSanctuary","ValeRites","ValeSepulchre","ValeProcession"]
-    keep=["ValeFeast","ValeTurnpike","ValeAudience","ValeSeat","ValeGaol"]
+    keep=["ValeFeast","ValeTurnpike","ValeAudience","ValeSeat","ValeGaol","ValeYardCourt","ValeHeadsman","ValeOssuary","ValeCliffWork"]
     wynd=["ValeRooms","ValeHearth","ValeHousehold","ValeTrades","ValeGarret","ValeRemnants","ValeGoods"]
     armory=["ValeArmory","ValeDisplay","ValeLockers","ValeConsole"]
     stores=["ValeKnife","ValeSidearm","ValeCompact","ValeLongCase","ValeHands"]
     selection=sys.argv[sys.argv.index("--vale")+1:]
     for module in selection or ["ValeKeep","ValeCathedral","ValeHouses","ValeStreet","ValeBridges","ValeCrags","ValeYard","ValeIron","ValeTrade","ValeBanks",
-                                "ValeLanding","ValeWynd","ValeUnderwood","ValeWayside","ValeChurchyard","ValeQuayside",
+                                "ValeLanding","ValeWynd","ValeUnderwood","ValeWayside","ValeChurchyard","ValeQuayside","ValeCrofts",
                                 *church,*keep,*wynd,*armory,*stores]:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         finish=next((name for name,group in (("Armory",armory),("Stores",stores),("Bothy",wynd),
@@ -256,7 +256,14 @@ if "--vale" in sys.argv:
         for name,objects in import_module(module).build().items():
             assert name.startswith("Vale")
             moving_hands=("ValeHandLeft","ValeHandSupport","ValeHandRifle","ValeHandRight","ValeHandKnife")
-            export(name,objects,"Gauntlet" if name in moving_hands else finish)
+            if name in ("ValeBent","ValeBracken","ValeSward","ValeHeather","ValeWhin","ValeFoxglove"):
+                export(name,objects,"Sward")
+            else:
+                export(name,objects,"Gauntlet" if name in moving_hands else finish)
+        if module=="ValeHeadsman":
+            # Bind after projection so the point order is identical to BTK3.
+            import HeadsmanRig
+            HeadsmanRig.bind(objects,OUT)
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(module+".blend")),compress=True)
     sys.exit(0)
 

@@ -11,6 +11,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundConcurrency.h"
 #include "Sound/SoundAttenuation.h"
 
 int32 ARoamController::PickupSlot() const
@@ -150,6 +151,14 @@ bool UWyndSidearm::Equip(AWalker* Owner,int32 Slot)
     for(const TCHAR* Take:{TEXT("RifleA"),TEXT("RifleB"),TEXT("RifleC"),TEXT("RifleD"),
                             TEXT("CompactA"),TEXT("CompactB"),TEXT("CompactC"),TEXT("CompactD"),
                             TEXT("ShotA"),TEXT("ShotB"),TEXT("ShotC")}) Shots.Add(Sound(Take));
+    for(const TCHAR* Take:Wynd::EchoCues) Echoes.Add(Sound(Take));
+    Space=FWyndAcoustics::At(*Mode,Owner->GetActorLocation()/Survey::WorldScale);
+    // The return voices have their own budget so even a long burst at
+    // the edge of the street cannot evict the direct shots or footsteps.
+    EchoLimit=NewObject<USoundConcurrency>(Owner);
+    EchoLimit->Concurrency.MaxCount=6;
+    EchoLimit->Concurrency.ResolutionRule=EMaxConcurrentResolutionRule::StopOldest;
+    EchoLimit->Concurrency.VoiceStealReleaseTime=.045f;
     for(const TCHAR* Take:{TEXT("RifleReload"),TEXT("CompactReload"),TEXT("Reload")}) Reloads.Add(Sound(Take));
     for(const TCHAR* Take:{TEXT("SwishA"),TEXT("SwishB")}) Swishes.Add(Sound(Take));
     Contact=Sound(TEXT("Contact"));
@@ -207,7 +216,7 @@ void UWyndSidearm::Exchange()
     Swing=-1.f;
     bInterrupted=false;
     HintAge=0.f;
-    Impulse=ImpulseVelocity=FVector::ZeroVector;
+    for(auto& Stroke:Strokes) Stroke=FStroke{};
     if(bPickup)
     {
         if(Reserved.IsValid()) Reserved->SetVisibility(false);
@@ -228,7 +237,7 @@ void UWyndSidearm::BeginReload()
     UGameplayStatics::PlaySound2D(Walker,Harness,.28f,.94f);
 }
 
-FVector UWyndSidearm::FlashAnchor() const
+UWyndSidearm::FFlashPose UWyndSidearm::FlashPose() const
 {
     // Local centres of the three front rings in the workshop art. Uniform
     // first-person scaling about the eye leaves their projection unchanged.
@@ -236,13 +245,16 @@ FVector UWyndSidearm::FlashAnchor() const
         Current==Wynd::EItem::Compact?FVector(0.,.39958,.080):FVector(0.,.208,.05849);
     const FTransform& Rig=Model->GetRelativeTransform();
     const FVector Centre=Rig.TransformPosition(Tip*Survey::WorldScale);
-    if(Centre.X<=1.) return Centre;
+    if(Centre.X<=1.) return {};
     // The ring centre is hidden behind the curved side in first person.
     // Move to its leading silhouette along the projected local axis.
     const FVector Axis=Rig.GetUnitAxis(EAxis::Y);
     const FVector Leading=(Axis-Centre*(Axis.X/Centre.X)).GetSafeNormal();
     const double Rim=Current==Wynd::EItem::Pistol?.01685:.0195;
-    return Centre+Leading*(Rim*Survey::WorldScale);
+    const FVector Lip=Centre+Leading*(Rim*Survey::WorldScale);
+    // Leading is the perspective derivative along the mesh axis. Use it
+    // for both the streak and the flash, including mid-recovery frames.
+    return {FVector2D(Lip.Y,-Lip.Z)/Lip.X,FVector2D(Leading.Y,-Leading.Z)};
 }
 
 void UWyndSidearm::UpdateAccuracy(float Dt,const ARoamController* PC)
@@ -318,19 +330,16 @@ void UWyndSidearm::Input(ARoamController* PC)
     LastScatter=Offset.Size();
     const FQuat View=PC->GetControlRotation().Quaternion();
     const FVector Direction=View.RotateVector(FVector(1.,Offset.X,Offset.Y).GetSafeNormal());
-    // Keep the kick in the viewmodel. The same curve that steers the shot
-    // gives the wrists a small sideways twist, independent of movement noise.
-    if(Automatic)
-    {
-        const bool Heavy=Current==Wynd::EItem::Rifle;
-        const double Lean=Accuracy.Lean;
-        ImpulseVelocity+=FVector((Heavy?319.:291.)+24.*Chain,26.+92.*Lean,103.-74.*Lean);
-    }
-    else
-        ImpulseVelocity+=FVector(Accent.FRandRange(206,246)+64*Chain,Accent.FRandRange(-30,35)+190.*Offset.X,Accent.FRandRange(22,56));
+    // Give each stroke its own follow-through, even during a held burst.
+    Strokes[2]=Strokes[1];
+    Strokes[1]=Strokes[0];
+    PreviousBloom=Chain;
+    Strokes[0]={0.,1.+.08*Chain+.07*Accuracy.Lean,Accuracy.Lean};
     // Give the darker AR samples 4 dB more presence without raising the rest of the mix.
     const float ShotGain=Current==Wynd::EItem::Rifle?1.27f:Automatic?.80f:.93f;
-    UGameplayStatics::PlaySound2D(Walker,Shots[int32(Current)*4+NextShot],ShotGain,Accent.FRandRange(.978f,1.022f));
+    const float Pitch=Accent.FRandRange(.978f,1.022f);
+    UGameplayStatics::PlaySound2D(Walker,Shots[int32(Current)*4+NextShot],ShotGain,Pitch);
+    PlayEcho(ShotGain,Pitch,Chain);
     NextShot=(NextShot+(Automatic && Accent.RandRange(0,3)==0?2:1))%(Automatic?4:3);
     // Preserve one world endpoint through camera movement. Use a separate
     // clock because the automatic cadence carries a fractional frame.
@@ -338,14 +347,12 @@ void UWyndSidearm::Input(ARoamController* PC)
     Cue.End=Eye+Direction*(Survey::Edge*Survey::WorldScale);
     Cue.Time=Walker->GetWorld()->GetTimeSeconds();
     Cue.Brightness=1.f-.35f*Chain;
-    ShotOffset=Offset;
-    bLaunch=true;
     ++Cue.Index;
     Cue.Surface=Wynd::PlaceImpact(Walker,Eye,Direction,Cue.End);
-    if(Cue.Surface!=Wynd::EHitSurface::Miss) PlayImpact();
+    if(Cue.Surface!=Wynd::EHitSurface::Miss) PlayImpact(Chain);
 }
 
-void UWyndSidearm::PlayImpact()
+void UWyndSidearm::PlayImpact(float Chain)
 {
     // Each mono cue has a slightly different quiet lead so the material
     // response cuts through the main sound without scheduling a timer.
@@ -353,7 +360,10 @@ void UWyndSidearm::PlayImpact()
     int32& Take=LastTake[Bank];
     Take=(Take+ContactMix.RandRange(1,Wynd::Variations-1))%Wynd::Variations;
     const int32 Slot=Bank*Wynd::Variations+Take;
-    const float Gain=(Current==Wynd::EItem::Compact?.44f:.59f)+(Cue.Surface==Wynd::EHitSurface::Wood?.04f:0.f);
+    // Leave space for the next attack. A nearby metallic transient used
+    // to sound like a second shot, especially on the pistol.
+    const float Surface=Cue.Surface==Wynd::EHitSurface::Metal?.66f:Cue.Surface==Wynd::EHitSurface::Wood?1.06f:1.f;
+    const float Gain=(Current==Wynd::EItem::Compact?.44f:.59f)*Surface*(1.f-.22f*Chain);
     UGameplayStatics::PlaySoundAtLocation(Walker,Impacts[Slot],Cue.End,Gain,ContactMix.FRandRange(.983f,1.017f),0.f,ImpactFalloff);
 }
 
@@ -399,6 +409,9 @@ void UWyndSidearm::Animate(float Dt,float Gait,float Phase,float Dip)
     Age+=Dt;
     HintAge+=Dt;
     SinceShot+=Dt;
+    // Track the listener through door animations and while stowed.
+    const auto* Mode=Walker->GetWorld()->GetAuthGameMode<AGroundsMode>();
+    if(Mode) Space.Approach(FWyndAcoustics::At(*Mode,Walker->GetActorLocation()/Survey::WorldScale),Dt);
     if(!Playing) { bRepeat=false; Buffer=0.f; }
     const auto* Move=Walker->GetCharacterMovement();
     UpdateAccuracy(Dt,PC);
@@ -469,10 +482,10 @@ void UWyndSidearm::Animate(float Dt,float Gait,float Phase,float Dip)
     const FVector Rate=FVector(Turn.Pitch,Turn.Yaw,0.)/FMath::Max(.001f,Dt);
     const FVector Target=Show?Rate.GetClampedToMaxSize(270.)*.0095:FVector::ZeroVector;
     Spring(Lag,LagVelocity,Target,16.,11.,Dt);
-    // Let each automatic stroke pass through neutral before the next one.
-    // A slower shoulder response in PoseHands carries the sustained load.
-    const bool Heavy=Current==Wynd::EItem::Rifle,Compact=Current==Wynd::EItem::Compact;
-    Spring(Impulse,ImpulseVelocity,FVector::ZeroVector,Heavy?21.:Compact?26.:15.,Heavy?35.:Compact?45.:19.,Dt);
+    // Sample the first visible frame near its midpoint. Never consume a
+    // hitch's entire duration on a newly accepted input.
+    for(auto& Stroke:Strokes)
+        if(Stroke.Time<.25) Stroke.Time+=Stroke.Time==0.?FMath::Min(.012,.5*Dt):Dt;
     // Two filtered velocities give a bounded start/stop response. Both
     // settle to the same value during steady travel, even at low frame rates.
     // Use movement velocity so a map jump cannot throw the arms off screen.
@@ -492,7 +505,6 @@ void UWyndSidearm::Animate(float Dt,float Gait,float Phase,float Dip)
         Insert->SetVisibility(false);
         return;
     }
-    const auto* Mode=Walker->GetWorld()->GetAuthGameMode<AGroundsMode>();
     const auto* Home=Mode?Mode->OccupiedHome():nullptr;
     const float Lighting=Home && Home->Home==EWyndHome::Armory?2.f:1.f;
     if(ViewLighting!=Lighting)
@@ -503,13 +515,4 @@ void UWyndSidearm::Animate(float Dt,float Gait,float Phase,float Dip)
         Grasp->SetScalarParameterValue(TEXT("ViewLighting"),Lighting);
     }
     PoseHands(Gait,Phase,Dip);
-    if(bLaunch)
-    {
-        // Freeze the projected stroke at launch. The endpoint can move in
-        // the view as the camera pans, but the returning wrist can't bend it.
-        const FVector Tip=FlashAnchor();
-        Cue.Trail=Tip.X>1. ? FVector2D(ShotOffset.X-Tip.Y/Tip.X,Tip.Z/Tip.X-ShotOffset.Y)
-                           : FVector2D::ZeroVector;
-        bLaunch=false;
-    }
 }

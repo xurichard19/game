@@ -32,11 +32,12 @@ float opacity = max(stain, max(.86 * lip, hole));
 
 // The short bloom of powdered material shares the surface and its lighting.
 // Lifetime falls from one to zero over nine seconds. Fade in the last 1.5 s.
-float t = saturate((1. - Life) * 36.);
-float radius = .27 + .58 * t * (2. - t);
+float t = saturate((1. - Life) * 74.);
+float radius = .23 + .48 * t * (2. - t);
 float plume = (1. - smoothstep(.05, radius, r + .12 * grit + .045 * cos(6.*a))) * (1. - t);
 float motes = smoothstep(.35, .47, grit) * (1. - smoothstep(.04, .16, abs(r - radius))) * (1. - t);
-float dust = saturate(.76 * plume + motes);
+// Keep the new chip legible while the debris fans out around it.
+float dust = saturate(.53 * plume * smoothstep(.04, .21, r) + .65 * motes);
 Coverage = max(dust, opacity) * smoothstep(0., 1./6., Life);
 Finish = .87;
 return lerp(pigment, float3(.68,.58,.43), dust);

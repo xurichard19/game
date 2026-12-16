@@ -2,11 +2,10 @@
 #include "GroundsMode.h"
 #include "WyndImpact.h"
 #include "WyndSidearm.h"
-#include "AudioMixerBlueprintLibrary.h"
+#include "WyndReelAudio.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
 #include "UnrealClient.h"
 
@@ -16,29 +15,25 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
 {
     using Wynd::EItem;
     static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("ValeReel"));
+    static const bool Steady=FParse::Param(FCommandLine::Get(),TEXT("ValeSteady"));
     const int Rate=Film?2:FApp::UseFixedTimeStep()?FMath::Max(1,FMath::RoundToInt(1./(30.*FApp::GetFixedDeltaTime()))):1;
     const int Sample=Tick-100*Rate;
     const int F=Tick/Rate-100;
     const double Time=double(Sample)/Rate;
     constexpr int End=650;
     const auto InTake=[](int T){return (T>=0 && T<330) || (T>=350 && T<434) || (T>=562 && T<650);};
-    // End on an even sample so the mixer keeps pumping during the
-    // post-recording inventory checks.
-    if(Film && Sample>=0 && Sample<=End*Rate)
-    {
-        static auto* Mixer=IConsoleManager::Get().FindConsoleVariable(TEXT("au.nrt.RenderEveryTick"));
-        if(Mixer) Mixer->Set(Tick%Rate==0?1:0,ECVF_SetByCode);
-        if(InTake(F)) FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Primary%04d.png"),Sample),false,false);
-    }
+    if(Film && InTake(F))
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Primary%04d.png"),Sample),false,false);
     if(F>=-15 && F<330)
     {
-        const double Pan=FMath::SmoothStep(26.,58.,Time);
+        const double Pan=FMath::SmoothStep(26.,Steady?43.:58.,Time);
         const double Next=FMath::SmoothStep(142.,176.,Time);
-        const double Return=FMath::SmoothStep(201.,235.,Time);
+        const double Return=FMath::SmoothStep(Steady?190.:201.,Steady?209.:235.,Time);
         SetControlRotation(Door.View(-5.6-3.*Pan+3.*Next-2.5*Return,
-            27.8+32.*Pan-92.4*Next-65.*Return+2.3*FMath::Sin(.118*Time)*Return));
+            27.8+32.*Pan-92.4*Next-65.*Return+(Steady?0.:2.3*FMath::Sin(.118*Time)*Return)));
     }
-    if(Tick%Rate) return;
+    if(Steady && ((F>=52 && F<86) || (F>=219 && F<255)))
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Steady%04d.png"),Sample),false,false);
     static bool Passed;
     static double MinRoll,MaxRoll;
     auto* Walker=CastChecked<AWalker>(GetPawn());
@@ -77,9 +72,12 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
     // it kicks back. Shot times retain the actual subframe timing at 60 Hz.
     auto CheckBurst=[&](int Start,int Stop,FName Prop,double Interval)
     {
-        if(F<Start || F>Stop) return;
+        if(Sample<Start*Rate || Sample>Stop*Rate) return;
+        static FVector LastPosition;
+        static double MaxTravel,MaxSlip;
         static double Rest,Previous,Peak,Drop,RestX,MaxBack,FirstTime,MaxDrift;
-        static uint32 Before;
+        static uint32 Before,AlignedFrames;
+        static bool FacingForward;
         UStaticMeshComponent* Body=nullptr;
         TInlineComponentArray<UStaticMeshComponent*> Parts(Walker);
         for(auto* Part:Parts)
@@ -89,32 +87,69 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
         const auto Pose=Body->GetRelativeTransform();
         const double Pitch=Pose.GetRotation().GetAxisY().Rotation().Pitch;
         const auto& Cue=Item->LastShot();
-        if(F==Start)
+        if(Sample==Start*Rate)
         {
+            LastPosition=Pose.GetLocation();
+            MaxTravel=MaxSlip=0.;
             Rest=Previous=Pitch;
             RestX=Pose.GetLocation().X;
             Peak=Drop=MaxBack=MaxDrift=0.;
             Before=Cue.Index;
+            AlignedFrames=0;
+            FacingForward=true;
             FirstTime=-1.;
         }
+        MaxTravel=FMath::Max(MaxTravel,FVector::Distance(LastPosition,Pose.GetLocation()));
+        LastPosition=Pose.GetLocation();
         Peak=FMath::Max(Peak,Pitch-Rest);
         MaxBack=FMath::Max(MaxBack,RestX-Pose.GetLocation().X);
         Drop=FMath::Max(Drop,Previous-Pitch);
         Previous=Pitch;
+        // Sample two points on the actual mesh centreline independently
+        // of the HUD. Measure the projected lip and the end of the longest
+        // visible streak in pixels at a 1000 px focal length.
+        if(Cue.Index>Before && GetWorld()->GetTimeSeconds()-Cue.Time<.046)
+        {
+            const double Height=Item->Selected()==EItem::Rifle?.062:.080;
+            auto Project=[&](double Y)
+            {
+                const FVector Point=Pose.TransformPosition(FVector(0.,Y,Height)*Survey::WorldScale);
+                return FVector2D(Point.Y,-Point.Z)/Point.X;
+            };
+            const FVector2D Base=Project(.24);
+            const FVector2D Axis=(Project(.38)-Base).GetSafeNormal();
+            const auto Flash=Item->FlashPose();
+            for(double Offset:{0.,.104})
+            {
+                const FVector2D Ray=Flash.Lip+Flash.Forward*Offset-Base;
+                MaxSlip=FMath::Max(MaxSlip,1000.*FMath::Abs(FVector2D::CrossProduct(Axis,Ray)));
+            }
+            ++AlignedFrames;
+            FacingForward&=FVector2D::DotProduct(Flash.Forward,Axis)>.9999;
+        }
         const uint32 Count=Cue.Index-Before;
         if(Count==1) FirstTime=Cue.Time;
         if(Count>1) MaxDrift=FMath::Max(MaxDrift,FMath::Abs(Cue.Time-FirstTime-(Count-1)*Interval));
         if(F==Stop)
         {
-            UE_LOG(LogTemp,Display,TEXT("WYND_BURST %s hz=%d shots=%u drift=%.4fs rise=%.2fdeg dip=%.2fdeg back=%.2fcm"),
-                   *Prop.ToString(),30*Rate,Count,MaxDrift,Peak,Drop,MaxBack);
-            Check(Count==9 && MaxDrift<=1./(30.*Rate)+.0001,TEXT("burst cadence within one tick"));
+            UE_LOG(LogTemp,Display,TEXT("WYND_BURST %s hz=%d shots=%u drift=%.4fs rise=%.2fdeg dip=%.2fdeg back=%.2fcm step=%.2fcm slip=%.4fpx"),
+                   *Prop.ToString(),30*Rate,Count,MaxDrift,Peak,Drop,MaxBack,MaxTravel,MaxSlip);
+            Check(AlignedFrames>=Count && FacingForward && MaxSlip<.1,TEXT("streak follows projected mesh axis"));
+            Check(Count==7 && MaxDrift<=1./(30.*Rate)+.0001,TEXT("burst cadence within one tick"));
             Check(MaxBack>=3.,TEXT("visible backward kick"));
+            Check(MaxTravel<=(Rate==1?4.2:2.6),TEXT("continuous kick and recovery"));
             Check(Peak>.6 && Peak<4. && Drop>.18,TEXT("limited rise and rebound"));
         }
     };
-    CheckBurst(55,85,TEXT("ValeCompactView"),.084);
-    CheckBurst(222,254,TEXT("ValeLongCaseView"),.113);
+    CheckBurst(55,85,TEXT("ValeCompactView"),.113);
+    CheckBurst(222,254,TEXT("ValeLongCaseView"),.150);
+    if(Tick%Rate) return;
+    if(Steady && F==255)
+    {
+        UE_LOG(LogTemp,Display,TEXT("WYND_PRIMARY %s steady"),Passed?TEXT("PASS"):TEXT("FAIL"));
+        FPlatformMisc::RequestExit(false);
+        return;
+    }
     // Sample the wrist joint on the cuff, not the shifting morph origin.
     // Work in prop space so the camera pan and shoulder sway cancel out.
     auto CheckReturn=[&](int Before,int Start,int EndFrame,FName Prop,FName Glove)
@@ -172,15 +207,15 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
     if(F==0)
     {
         Check(PickupSlot()==11,TEXT("compact bracket"));
-        if(Film) UAudioMixerBlueprintLibrary::StartRecordingOutput(this,End/30.f+1.f);
+        if(Film) Wynd::ReelAudio::Start(GetWorld(),End/30.f+1.f);
     }
     Tap(8,EKeys::E);
     if(F==34) Check(Carry(EItem::Compact) && Item->Remaining()==24 && Wall(TEXT("ValeCompact"))==2,TEXT("compact pickup"));
     // End between shots on both the 30 Hz and 60 Hz input grids.
     Button(55,77,EKeys::LeftMouseButton);
-    if(!Film && (F==55 || F==56 || F==223 || F==224))
+    if(!Film && !Steady && (F==55 || F==56 || F==223 || F==224))
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Review%03d.png"),F),false,false);
-    if(F==82) Check(Carry(EItem::Compact) && Item->Remaining()==15 && Wynd::CountImpacts(Walker)>0,TEXT("compact burst"));
+    if(F==82) Check(Carry(EItem::Compact) && Item->Remaining()==17 && Wynd::CountImpacts(Walker)>0,TEXT("compact burst"));
     Tap(86,EKeys::R);
     if(F==137) Check(Item && Item->Reloading(),TEXT("compact reload active"));
     if(F==145) Check(Carry(EItem::Compact) && Item->Remaining()==24,TEXT("compact reload settled"));
@@ -189,7 +224,7 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
     if(F==184) Check(Wall(TEXT("ValeCompact"))==2 && Wall(TEXT("ValeLongCase"))==3,TEXT("brackets wait for lowering"));
     if(F==212) Check(Carry(EItem::Rifle) && Wall(TEXT("ValeCompact"))==3 && Wall(TEXT("ValeLongCase"))==2,TEXT("rifle replaces compact"));
     Button(222,251,EKeys::LeftMouseButton);
-    if(F==252) Check(Carry(EItem::Rifle) && Item->Remaining()==21,TEXT("rifle burst"));
+    if(F==252) Check(Carry(EItem::Rifle) && Item->Remaining()==23,TEXT("rifle burst"));
     if(F==252) Check(Item && Item->LastShot().Surface==Wynd::EHitSurface::Metal,TEXT("locker metal impact"));
     Tap(255,EKeys::R);
     if(F==315) Check(Item && Item->Reloading(),TEXT("rifle reload active"));
@@ -234,8 +269,8 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
     Tap(514,EKeys::E);
     if(F==544) Check(Carry(EItem::Compact) && Wall(TEXT("ValeCompact"))==2 && Wall(TEXT("ValeLongCase"))==3,TEXT("compact replaces rifle after travel"));
     if(Film && F==End)
-        UAudioMixerBlueprintLibrary::StopRecordingOutput(this,EAudioRecordingExportType::WavFile,TEXT("Primary"),TEXT(""));
-    if(!Film && ((F>=8 && F<=328 && F%3==0) || (F>=118 && F<=141) || (F>=292 && F<=319) ||
+        Wynd::ReelAudio::Stop(GetWorld(),TEXT("Primary"));
+    if(!Film && !Steady && ((F>=8 && F<=328 && F%3==0) || (F>=118 && F<=141) || (F>=292 && F<=319) ||
                  (F>=366 && F<=408 && F%4==0) ||
                  (F>=580 && F<=620 && F%4==0)))
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Review%03d.png"),F),false,false);
@@ -253,47 +288,47 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
     if(F==822) Check(Carry(EItem::Compact),TEXT("1 selects primary"));
     Tap(823,EKeys::MouseScrollUp);
     if(F==829) Check(Carry(EItem::Compact),TEXT("wheel ceiling"));
-    Button(832,897,EKeys::LeftMouseButton);
-    if(F==907) Check(Item && Item->Reloading() && Item->Remaining()==0,TEXT("automatic refill started"));
-    if(F==967) Check(Carry(EItem::Compact) && Item->Remaining()==24,TEXT("automatic refill complete"));
-    Tap(969,EKeys::LeftMouseButton);
-    Tap(978,EKeys::R);
-    Tap(985,EKeys::Three);
-    if(F==1006) Check(Ready(EItem::Knife) && Item->Remaining(EItem::Compact)==23,TEXT("3 interrupts reload"));
-    Tap(1008,EKeys::Two);
-    if(F==1030) Check(Ready(EItem::Pistol) && Item->Remaining()==12,TEXT("2 independent count"));
-    Tap(1033,EKeys::MouseScrollUp);
-    if(F==1056) Check(Carry(EItem::Compact) && Item->Remaining()==23,TEXT("primary restored"));
-    Tap(1058,EKeys::MouseScrollDown);
-    Tap(1062,EKeys::MouseScrollDown);
-    Tap(1066,EKeys::MouseScrollDown);
-    if(F==1088)
+    Button(832,917,EKeys::LeftMouseButton);
+    if(F==927) Check(Item && Item->Reloading() && Item->Remaining()==0,TEXT("automatic refill started"));
+    if(F==987) Check(Carry(EItem::Compact) && Item->Remaining()==24,TEXT("automatic refill complete"));
+    Tap(989,EKeys::LeftMouseButton);
+    Tap(998,EKeys::R);
+    Tap(1005,EKeys::Three);
+    if(F==1026) Check(Ready(EItem::Knife) && Item->Remaining(EItem::Compact)==23,TEXT("3 interrupts reload"));
+    Tap(1028,EKeys::Two);
+    if(F==1050) Check(Ready(EItem::Pistol) && Item->Remaining()==12,TEXT("2 independent count"));
+    Tap(1053,EKeys::MouseScrollUp);
+    if(F==1076) Check(Carry(EItem::Compact) && Item->Remaining()==23,TEXT("primary restored"));
+    Tap(1078,EKeys::MouseScrollDown);
+    Tap(1082,EKeys::MouseScrollDown);
+    Tap(1086,EKeys::MouseScrollDown);
+    if(F==1108)
     {
         Check(Ready(EItem::Knife),TEXT("wheel floor"));
         SetControlRotation(Door.View(-8.,-68.));
     }
     // Swap the primary directly from a different active slot and check the
     // count of each item after returning the original to the same bracket.
-    if(F==1092) Passed&=FinishTravel(Door.Inside(3.28,-.65,.935)*Survey::WorldScale,Door.View(-5.6,-32.6));
-    Tap(1096,EKeys::E);
-    if(F==1126) Check(Carry(EItem::Rifle) && Item->Owns(EItem::Knife) && Item->Owns(EItem::Pistol),TEXT("primary swap from knife"));
-    Button(1130,1232,EKeys::LeftMouseButton);
-    if(F==1228) Check(Carry(EItem::Rifle) && Item->Remaining()==1,TEXT("rifle cadence before last round"));
-    if(F==1243) Check(Item && Item->Reloading() && Item->Remaining()==0,TEXT("rifle empty"));
-    if(F==1307)
+    if(F==1112) Passed&=FinishTravel(Door.Inside(3.28,-.65,.935)*Survey::WorldScale,Door.View(-5.6,-32.6));
+    Tap(1116,EKeys::E);
+    if(F==1146) Check(Carry(EItem::Rifle) && Item->Owns(EItem::Knife) && Item->Owns(EItem::Pistol),TEXT("primary swap from knife"));
+    Button(1150,1284,EKeys::LeftMouseButton);
+    if(F==1280) Check(Carry(EItem::Rifle) && Item->Remaining()==1,TEXT("rifle cadence before last round"));
+    if(F==1295) Check(Item && Item->Reloading() && Item->Remaining()==0,TEXT("rifle empty"));
+    if(F==1359)
     {
         Check(Carry(EItem::Rifle) && Item->Remaining()==30,TEXT("automatic rifle refill"));
         SetControlRotation(Door.View(-5.6,27.8));
     }
-    Tap(1310,EKeys::E);
-    if(F==1340) Check(Carry(EItem::Compact) && Item->Remaining()==23,TEXT("compact count survived return"));
-    if(F==1343) Passed&=FinishTravel(Survey::MarketSpawn(),FRotator(-7.,-90.,0.));
-    if(F==1363 || F==1393)
-        FScreenshotRequest::RequestScreenshot(F==1363?TEXT("PrimaryDay.png"):TEXT("PrimaryNight.png"),false,false);
-    if(F==1365) SetLighting(true);
+    Tap(1362,EKeys::E);
+    if(F==1392) Check(Carry(EItem::Compact) && Item->Remaining()==23,TEXT("compact count survived return"));
+    if(F==1395) Passed&=FinishTravel(Survey::MarketSpawn(),FRotator(-7.,-90.,0.));
+    if(F==1415 || F==1445)
+        FScreenshotRequest::RequestScreenshot(F==1415?TEXT("PrimaryDay.png"):TEXT("PrimaryNight.png"),false,false);
+    if(F==1417) SetLighting(true);
     // Continue down Market Bridge after the last capture. Sample the HUD
     // radius with no burst active and confirm each pose from the capsule.
-    constexpr int Bridge=1396;
+    constexpr int Bridge=1448;
     if(F<Bridge) return;
     Button(Bridge,Bridge+60,EKeys::W);
     Button(Bridge+16,Bridge+34,EKeys::C);
@@ -307,7 +342,7 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("CompactFlashNight%d.png"),F-Bridge-137),false,false);
     const auto* Move=Walker->GetCharacterMovement();
     const double Speed=Walker->GetVelocity().Size2D();
-    const float Radius=Item?Item->Spread():-1.f;
+    const float Radius=Item?Item->ReticleRadius():-1.f;
     const bool Upright=Move->IsMovingOnGround() && !Move->IsCrouching() && !Walker->IsSliding();
     auto CheckReticle=[&](bool OK,const TCHAR* Label)
     {

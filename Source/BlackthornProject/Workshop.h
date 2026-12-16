@@ -4,6 +4,7 @@
 #include "Workshop.generated.h"
 
 class UMaterialInstanceDynamic;
+class UAnimSequence;
 struct FStreamableHandle;
 
 namespace Masonry
@@ -39,5 +40,7 @@ public:
     static bool BakeModel(const FString& Filename);
     UFUNCTION(BlueprintCallable, Category="Blackthorn")
     static bool BakeFigure(const FString& Filename);
+    UFUNCTION(BlueprintCallable, Category="Blackthorn")
+    static void FinishFigureTracks(UAnimSequence* Sequence);
 #endif
 };

@@ -18,10 +18,11 @@ Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) genera
 | [ValeStreet.py](../Tools/ValeStreet.py) | `ValePaveA`, `ValePaveB`, `ValeTreadA`, `ValeTreadB`, `ValeWall`, `ValeWallHigh`, `ValeGutterA`, `ValeGutterB`, `ValeWyndSteps` | Cambered paving with shallow ruts, kerb debris, coping stones and a seven-step course for the steepest climb. |
 | [ValeWynd.py](../Tools/ValeWynd.py) | `ValeFace` with suffixes `Canopy`, `Crescent`, `Flax`, `Billets`, `Creel` | Stitched oilskin, drying flax, bound firewood and a woven basket. The crescent sign stays in the asset library and has no placement on High Wynd. |
 | [ValeLanding.py](../Tools/ValeLanding.py) | `ValeLanding`, `ValeSkiff`, `ValeDavit`, `ValeLouver` | Timber landings, clinker boats, rope hoist and a louvred mill roof. |
-| [ValeUnderwood.py](../Tools/ValeUnderwood.py) | `ValeBent`, `ValeBracken`, `ValeHeather`, `ValeDuff`, `ValeRoots`, `ValeSward`, `ValeSnag`, `ValeBogMyrtle`, `ValeNurseLog` | Wind-bent grass, bracken, heather, woodland litter, exposed roots, short fescue, broken pine trunks and sweet gale. |
+| [ValeUnderwood.py](../Tools/ValeUnderwood.py) | `ValeBent`, `ValeBracken`, `ValeHeather`, `ValeDuff`, `ValeRoots`, `ValeSward`, `ValeSnag`, `ValeBogMyrtle`, `ValeNurseLog`, `ValeWhin`, `ValeFoxglove` | Wind-bent grass, bracken, heather, woodland litter, exposed roots, short fescue, broken pine trunks sweet gale, gorse and foxgloves. |
 | [ValeBridges.py](../Tools/ValeBridges.py) | `ValeMarketBridge`, `ValeHighArch`, `ValeMill` | Low crossing, Gothic span and wheel mill. The mill origin is at the waterline. |
 | [ValeIron.py](../Tools/ValeIron.py) | `ValeRail`, `ValeMooring` | Forged rails along Crown Stair and iron-bound oak moorings fitted to quay height. |
-| [ValeCrags.py](../Tools/ValeCrags.py) | `ValeCragA`, `ValeCragB`, `ValeCragC` | Original basalt outcrops. Blender joins fractured blocks and reduces the eroded surface before export. |
+| [ValeCrags.py](../Tools/ValeCrags.py) | `ValeCragA`, `ValeCragB`, `ValeCragC`, `ValeShelfA`, `ValeShelfB`, `ValeSpall` | Basalt outcrops, fractured ledges and rockfall. Blender joins fractured blocks and reduces the eroded surface before export. |
+| [ValeCrofts.py](../Tools/ValeCrofts.py) | `ValeHouseH`, `ValeHouseI`, `ValeFaceDairy`, `ValeFaceFleece`, `ValeFaceLouvre` | Original dairy and wool loft on the G footprint with separate implements and a louvred drying bay for rear lanes. |
 | [ValeTrade.py](../Tools/ValeTrade.py) | `ValeCart`, `ValeStall`, `ValeWell`, `ValeCooper`, `ValeWoodpile`, `ValeTrough`, `ValeShingle`, `ValeFaceDyeLine`, `ValeFaceHouseLine`, `ValeFaceWashday`, `ValeFaceRiddles` | Carts, covered pitches, wells, barrels, log stores, water troughs and hanging signs. |
 | [ValeBanks.py](../Tools/ValeBanks.py) | `ValeRush`, `ValeDrift`, `ValeGravel` | Reed stands, fallen branches and shingle. Place at grade and align gravel with the terrain normal. |
 
@@ -44,8 +45,12 @@ The three halls measure 48 × 24 m. The stair passages add 6 m on either side. [
 | [ValeAudience.py](../Tools/ValeAudience.py) | Great window, hammerbeam roof, arcade, gallery and entrance bay |
 | [ValeSeat.py](../Tools/ValeSeat.py) | Throne, dais, runner, braziers and crowned sun heraldry |
 | [ValeGaol.py](../Tools/ValeGaol.py) | Cell blocks, watch desk, rib vaults and sluice |
+| [ValeYardCourt.py](../Tools/ValeYardCourt.py) | Gate, parapet, lanterns, stairs, scaffold, block, blood, ridges and sky. The origin is the dungeon opening at (27, 12, −9) m relative to the main hall. |
+| [ValeCliffWork.py](../Tools/ValeCliffWork.py) | Derrick, torn standards, hanging lines, cliff ledges and the ruined landing below the court. |
+| [ValeOssuary.py](../Tools/ValeOssuary.py) | Scree shelf below the two broken parapet bays. The three clothed bodies use the CC0 MakeHuman HM08 head credited below. The skeletons, shrouds, clothing, debris and terrain are original geometry. |
+| [ValeHeadsman.py](../Tools/ValeHeadsman.py) and [HeadsmanRig.py](../Tools/HeadsmanRig.py) | The [portrait](design/characters/ThreeStrangers-v8.blend) supplies the Executioner. The rig binds both globes independently, with the carried prop on HandR. The Blender action and the 180-frame idle use the same rest coordinates. |
 
-After exporting all five kits, run [KeepContacts.py](../Tools/KeepContacts.py) with Blender’s bundled Python and NumPy. It slices the actual geometry at several heights and blurs each silhouette according to its distance above the receiver. The RGB channels of `Saved/Dev/Workshop/KeepContacts.png` hold the feast hall, throne room and dungeon. Alpha holds the two table settings, desk and dais. Build `M_Keep` with `Tools/materials.py` to import the packed mask. Keep the placements in the bake aligned with `Keep.cpp`. When importing the meshes, pass `"-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=$PWD\DerivedDataCache" -NoZenAutoLaunch` to the editor so that Play can reuse the mesh cache.
+After exporting the keep kits, run [KeepContacts.py](../Tools/KeepContacts.py) with Blender’s bundled Python and NumPy. It slices the actual geometry at several heights and blurs each silhouette according to its distance above the receiver. The RGB channels of `Saved/Dev/Workshop/KeepContacts.png` hold the feast hall, throne room and dungeon. Alpha holds the two table settings, desk, dais, cliff paving and scaffold. The two new squares on the right use separate floor heights. Finishes 72–82 cover the cut end grain, blood, skin, jute, eyes, leather, rock, vegetation, sky and water. Finishes 83–89 cover bone, burial cloth, silt, scree, skin, debris and plants. The ridges use the existing Fir Wood pines. Build `M_Keep` with `Tools/materials.py` to import the packed mask. Keep the placements in the bake aligned with `Keep.cpp`. Bake only the fixed objects on the platform. The moving figure casts its own shadow. When importing the meshes, pass `"-DDC=(EnginePak=InstalledEnginePak,Local)" "-LocalDataCachePath=$PWD\DerivedDataCache" -NoZenAutoLaunch` to the editor so that Play can reuse the mesh cache.
 
 ### St Orra’s interior
 
@@ -86,7 +91,7 @@ PagDev released [Fireplace Sound loop](https://opengameart.org/content/fireplace
 
 ## Landscape textures
 
-The landscape and buildings use 26 textures restored by [DownloadScans.ps1](../Tools/DownloadScans.ps1). The [Poly Haven artists](https://polyhaven.com/) released these assets under the [CC0 1.0 public domain dedication](https://creativecommons.org/publicdomain/zero/1.0/). See [Poly Haven's license](https://polyhaven.com/license) for details.
+The landscape and buildings use 32 textures restored by [DownloadScans.ps1](../Tools/DownloadScans.ps1). The [Poly Haven artists](https://polyhaven.com/) released these assets under the [CC0 1.0 public domain dedication](https://creativecommons.org/publicdomain/zero/1.0/). See [Poly Haven's license](https://polyhaven.com/license) for details.
 
 | Source | Artists | Files used |
 | --- | --- | --- |
@@ -94,6 +99,8 @@ The landscape and buildings use 26 textures restored by [DownloadScans.ps1](../T
 | [Mossy Stone Wall](https://polyhaven.com/a/mossy_stone_wall) | Amal Kumar | 2K color, DirectX normal and ARM |
 | [Mossy Cobblestone](https://polyhaven.com/a/mossy_cobblestone) | Son Nguyễn | 2K color, DirectX normal and ARM |
 | [Sparse Grass](https://polyhaven.com/a/sparse_grass) | Amal Kumar | 2K color, DirectX normal and ARM |
+| [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) | Rob Tuytel | 2K color, DirectX normal and ARM for exposed turf and ledges, 15 m per tile |
+| [Rocky Trail](https://polyhaven.com/a/rocky_trail) | Amal Kumar | 2K color, DirectX normal and ARM for loose stone beside ruts, 2 m per tile |
 | [Grass Path 2](https://polyhaven.com/a/grass_path_2) | Rob Tuytel | 2K color, DirectX normal and ARM for tracks, gravel banks and the shallow ford |
 | [Castle Wall Slates](https://polyhaven.com/a/castle_wall_slates) | Rob Tuytel | 4K color, DirectX normal, ARM and height for rubble walls |
 | [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi and Rico Cilliers | 4K color, DirectX normal and ARM for fractured stone |
@@ -116,9 +123,9 @@ The [download script](../Tools/DownloadScans.ps1) saves missing JPEGs to `Saved/
 
 ## Forest and village sources
 
-Use `Workshop.py -- --conifers-only` to rebuild the four firs with the existing needle texture. Keep the trunk and masked needles ahead of the fine bark in the material list. The mesh reducer removes the fine branches first, and the importer checks that every level still has a needle mask.
+Use `Workshop.py -- --conifers-only` to rebuild the four firs with the existing needle texture. The scan wraps continuously over the flared root collar and up the trunk. The trunk and limbs share one opaque section. The importer checks that all four levels keep a separate needle mask.
 
-The forest, village and cliff materials bring the total to 58 imported textures in `Content/Scans`, including the branch texture rendered in Blender. [Conifers.py](../Tools/Conifers.py) combines scanned trunks with generated branches. [Workshop.py](../Tools/Workshop.py) also prepares the scanned fern clumps and moss-covered rocks. The project retains the original 42 workshop models alongside the Vale collection.
+The forest, village and cliff materials share textures in `Content/Scans`, including the branch texture rendered in Blender. [Conifers.py](../Tools/Conifers.py) combines scanned trunks with generated branches. [Workshop.py](../Tools/Workshop.py) also prepares the scanned fern clumps and moss-covered rocks. The project retains the original 42 workshop models alongside the Vale collection.
 
 The original High Wynd house still uses `MoonInn`, `InnDoor`, `InnRoof`, `InnGarden`, `InnStores` and `InnWalk`. Other parts of the original workshop, including [Vesper.py](../Tools/Vesper.py) and the earlier inn sign, remain available for reuse. The following table covers their source scripts.
 
@@ -165,7 +172,7 @@ Each model folder contains a `.gltf` scene, a `.bin` mesh buffer and a `textures
 
 ### Three strangers
 
-Open [GreywaterCast-v4.blend](design/characters/GreywaterCast-v4.blend) in Blender 5.3 for the [five-figure lineup](design/characters/ThreeStrangers-v8-Scale.png). Keep it beside [ThreeStrangers-v8.blend](design/characters/ThreeStrangers-v8.blend) and [HighWynd-v4.blend](design/characters/HighWynd-v4.blend). The small lineup file links the editable collections in those two files by relative path. Choose **Heights**, **Day** or **Night** from the view-layer selector. The latter two switch the Ripper and angel together under fixed light.
+Open [GreywaterCast-v4.blend](design/characters/GreywaterCast-v4.blend) in Blender 5.3 for the [six-figure lineup](design/characters/ThreeStrangers-v8-Scale.png). Keep it beside [ThreeStrangers-v8.blend](design/characters/ThreeStrangers-v8.blend) and [HighWynd-v4.blend](design/characters/HighWynd-v4.blend). The small lineup file links the editable collections in those two files by relative path. Choose **Heights**, **Day** or **Night** from the view-layer selector. The latter two switch the Ripper and angel together under fixed light. The mage stands between the angel and the Executioner in all three views. His dark purple robe and hood come from the 1.85 m Sorcerer in High Wynd.
 
 [Chapel portraits](design/characters/ThreeStrangers-v8-Outcasts.png) · [Front](design/characters/ThreeStrangers-v8.png) · [Back](design/characters/ThreeStrangers-v8-Reverse.png) · [High Wynd](design/characters/HighWynd-v4.png)
 
@@ -332,6 +339,8 @@ For the current surface responses run `Tools/WyndContactSound.py` in Blender, th
 
 Use `Tools/WyndAutomaticSound.py` in Blender and then in Unreal to build the ten primary cues. The four `WyndCompact` and four `WyndRifle` shots use the same credited CC0 pop, clicks, wood and metal hits above with new noise layers, synthesised transients and room responses. `WyndCompactReload` and `WyndRifleReload` use the same CC0 reload, click and impact sources with distinct timing and cloth layers.
 
+Run [WyndEcho.py](../Tools/WyndEcho.py) in Blender and then in the Unreal Python commandlet to rebuild the 11 direct shots and their 12 stereo returns together. The script uses the credited recordings above. It mixes each family's opening transients with original, seeded impulse responses for the armory, homes, street and countryside. The stereo files contain only reflected sound. Rebuild them after changing the direct mix.
+
 Run `Tools/SidearmSound.py` first in Blender 5.3 to download, verify and mix the sources to mono WAV files under `Saved/Dev/WyndSources`. Then pass the same script to the [Unreal Python commandlet](architecture.md) to import and verify the nine SoundWave assets. Use `Tools/ActionSound.py` for both steps to rebuild only the three shot variations, swishes and contact.
 
 ## Knight movement sounds
@@ -367,3 +376,148 @@ Append the collection named **Greywater Bay | Winter coat** without instancing t
 ```
 
 Omit `--gpu` to use the CPU. Add `--draft` for a lower-density study under Saved. The dense curves are for authoring and close inspection. Prepare a separate retopologized mesh, baked coat maps and lower-cost hair for Unreal. The rig has been checked in test poses. The groom has no dynamic simulation or gait validation.
+
+### Greywater Bay V4 | Riding horse
+
+[ValeHorse-v4.blend](design/characters/ValeHorse-v4.blend) contains the **Greywater Bay | Riding horse** collection. The [comparison](design/characters/ValeHorse-v4-Compare.png) shows the V3 and V4 sculpts from left to right, at matching scale without hair. Review the [finished horse](design/characters/ValeHorse-v4.png), [profile](design/characters/ValeHorse-v4-Side.png), [opposite three-quarter view](design/characters/ValeHorse-v4-Front.png), [head](design/characters/ValeHorse-v4-Head.png), [eye](design/characters/ValeHorse-v4-Eye.png) and [muzzle](design/characters/ValeHorse-v4-Muzzle.png) in Cycles.
+
+[GreywaterBuild.py](../Tools/Figures/GreywaterBuild.py) fits the V3 geometry, strands and joint locations to revised landmarks. The head turns slightly left and the far legs stand closer together along the road. The 21 bone names and hierarchy remain the same. The rest transforms have changed. Use the V4 skeleton for posing. The Volume group controls the Muscle transitions smoothing modifier and carries no skin weights. Keep that modifier ahead of Pose. All four soles are at ground level in the saved pose.
+
+The external proportion references were the [Mint horse collection](https://mint.gg/free-3d-models/collection/horses/realistic), particularly the [Dapple Gray](https://mint.gg/free-3d-models/dapple-gray-horse) and [Black Stallion](https://mint.gg/free-3d-models/black-stallion-horse), offered under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The downloaded meshes were compared in clay renders. The V4 file uses the project's own geometry and groom. No reference mesh is needed to rebuild.
+
+```powershell
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterBuild.py -- --gpu --render --eye --muzzle --compare
+```
+
+Use `--draft` to save lower-resolution reviews and the working file in Saved. Omit `--gpu` for CPU rendering. Keep V3 in place as the source. V4 is a separate Blender master and still needs runtime optimization and gait checks before use in the game.
+
+### Greywater Bay V5 | Roadworn horse
+
+[ValeHorse-v5.blend](design/characters/ValeHorse-v5.blend) contains the **Greywater Bay | Roadworn** collection. The revised skull, lids, nostrils and lip line share the V4 body mesh, UVs and 21-bone rig. The head dips at the poll and the forelock falls across the blaze. Inspect the [portrait](design/characters/ValeHorse-v5-Head.png), [front angle](design/characters/ValeHorse-v5-Gate.png), [eye](design/characters/ValeHorse-v5-Eye.png) and [muzzle](design/characters/ValeHorse-v5-Muzzle.png) in Cycles.
+
+The [full horse](design/characters/ValeHorse-v5.png), [profile](design/characters/ValeHorse-v5-Side.png), [off side](design/characters/ValeHorse-v5-Front.png) and [muddy feet](design/characters/ValeHorse-v5-Road.png) show the wear pattern. Colour on the hide and individual hairs carries the dirt stains. The hoof shader adds wet soil. Hide **Road | Splashed clay** and **Road | Caught meadow grass** to remove the raised debris separately. Both meshes use the existing rig.
+
+[GreywaterWear.py](../Tools/Figures/GreywaterWear.py) builds from the local V4 file in Blender 5.3. It uses the existing groom and generates the wear and debris with fixed seeds. No additional third-party assets are required. Run from the project root.
+
+```powershell
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterWear.py -- --gpu --render --eye --muzzle --road
+```
+
+Add `--clean` to build a separate `ValeHorse-v5-Clean.blend` with the revised head and no road dirt or debris. Add `--draft` for previews in Saved. The Blender master retains 1,053,756 strands. The pose checks cover the neck, head, front leg and tail. Unreal still needs a lighter mesh, baked coat and gait tests.
+
+### Greywater Bay V6 | Resting muzzle
+
+[ValeHorse-v6.blend](design/characters/ValeHorse-v6.blend) contains the **Greywater Bay | Roadworn V6** collection. The [comparison](design/characters/ValeHorse-v6-Compare.png) shows V5 on the left and V6 on the right at the same scale. Check the [nostril folds from the front](design/characters/ValeHorse-v6-Nose.png), [lips in profile](design/characters/ValeHorse-v6-Lips.png) and [whisker pads](design/characters/ValeHorse-v6-Muzzle.png). The [portrait](design/characters/ValeHorse-v6-Head.png), [front angle](design/characters/ValeHorse-v6-Gate.png) and [full horse](design/characters/ValeHorse-v6.png) show the fit with the rest of V5.
+
+The sculpt follows three photographs. [Mike Erskine’s Unsplash close-up](https://unsplash.com/photos/close-up-of-a-brown-horses-muzzle-with-green-background-znsz9BEfT9o) under the [Unsplash License](https://unsplash.com/license) informed the lower lip and chin. [PickPik’s public-domain close-up](https://www.pickpik.com/horse-snout-nostril-mouth-close-up-one-animal-93237) guided the mouth creases and whiskers. The [front view on Wag!](https://images.wagwalkingweb.com/media/articles/horse/epistaxis-/epistaxis-.jpg) guided the nostril spacing and inner folds. All three were visual references only. No photographs or third-party textures are distributed with the model.
+
+[GreywaterMuzzle.py](../Tools/Figures/GreywaterMuzzle.py) takes the road-worn V5 and recovers the smooth working surface from the original `ValeHorse.blend`. It preserves the V5 mesh topology and UVs, refits the whiskers and adds **Coat | Muzzle velvet**. Both sources are needed for rebuilding. The saved V6 file is self-contained.
+
+```powershell
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterMuzzle.py -- --render --compare
+```
+
+Run in Blender 5.3 from the project root. Add `--draft` for previews in Saved or `--gpu` for OptiX. The closed lips are a resting sculpt. V6 keeps the original 21 bones and has no separate jaw or lip controls.
+
+### Greywater Bay V7 | Gaits
+
+[Watch the gaits](design/characters/ValeHorse-v7-Gaits.mp4) or open [ValeHorse-v7.blend](design/characters/ValeHorse-v7.blend) and press **Space** to play the walk. The file opens in Pose Mode. Pick an action on **Horse | Rig** in the Action Editor below the viewport. Each gait has an **In place** loop and a **Travel** action that advances the root along −X. Set the end frame for the chosen loop as listed below. The key just after the last frame closes the stride. Leave it out of repeated playback.
+
+| Gait | Loop at 30 fps | Stride | Speed | Hoof contacts in order |
+| --- | --- | --- | --- | --- |
+| Walk | 1–32 | 1.60 m | 1.50 m/s | Left hind, left fore, right hind, right fore |
+| Trot | 1–22 | 2.08 m | 2.84 m/s | Left hind with right fore, right hind with left fore |
+| Canter L | 1–20 | 2.64 m | 3.96 m/s | Right hind, left hind with right fore, left fore |
+| Canter R | 1–20 | 2.64 m | 3.96 m/s | Left hind, right hind with left fore, right fore |
+
+The 33-bone rig has 21 visible controls. The horse's left side is teal (−Y) and the right side is orange (+Y). The leg suffixes now follow those anatomical sides. Move the hoof outlines with **G** and roll them about the toes with **R**. Rings at the fetlocks adjust the cannon angles and small diamonds adjust the pasterns. Two-bone IK solves the elbows and stifles. Keep manual edits within the reach of each limb. Move **Switch** to bend the lower tail. The text block **Greywater Bay | Start here** contains the controls and stride ranges.
+
+The V6 resting file stays separate. The viewport uses a ribbon mane and skips the fine coat and smoothing passes for playback. Camera 11 and Cycles show the complete groom. The reel uses in-place actions and moves the ground marks at the corresponding travel speed. This is a Blender authoring rig. Runtime use will need a lighter skin, baked grooming and baked animation tracks.
+
+The timing references were the [study of head, withers and pelvis movement at walk and trot](https://pmc.ncbi.nlm.nih.gov/articles/PMC9657284/), [fetlock kinematics](https://pubmed.ncbi.nlm.nih.gov/17546207/) and [comparison of leading and trailing limbs at canter](https://pmc.ncbi.nlm.nih.gov/articles/PMC10252091/). The animation curves are original and tuned to this horse. No outside animation data is embedded.
+
+[GreywaterStride.py](../Tools/Figures/GreywaterStride.py) defines the foot paths and body motion. [GreywaterGait.py](../Tools/Figures/GreywaterGait.py) builds the rig and actions from V6. [GreywaterFooting.py](../Tools/Figures/GreywaterFooting.py) reopens V7 and checks contact, hoof separation, rig reach and loop continuity over two strides at 120 samples per second. [GreywaterReel.py](../Tools/Figures/GreywaterReel.py) renders one stride per gait into Saved and assembles the 30 fps video. Run from the project root in Blender 5.3.
+
+```powershell
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterGait.py
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterFooting.py
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterReel.py
+```
+
+### Greywater Bay V9 | Game horse
+
+[Compare the old and new strides](design/characters/ValeHorse-Stride.mp4) at full and half speed or [watch the Unreal film on Market Bridge](design/characters/ValeHorse-Bridge.mp4). Inspect the [head and mane](design/characters/ValeHorse-Head.png) and [shoulder at full reach](design/characters/ValeHorse-Walk.png), or compare the same pose by [day](design/characters/ValeHorse-Day.png) and [night](design/characters/ValeHorse-Night.png).
+
+Use [ValeHorse-v9.blend](design/characters/ValeHorse-v9.blend) to edit the horse. Press **Space** for the walk. The V7 controls and stride table still apply. **Idle** runs from frame 1 through 120 with a small weight shift and breathing. The muzzle, worn coat and markings come from V6. The [V8 rig](design/characters/ValeHorse-v8.blend) and its [studio reel](design/characters/ValeHorse-v8-Gaits.mp4) preserve the earlier chest and shoulder pass.
+
+V9 corrects the pitch of the trunk about the hip and lets the shoulder blade slide independently of its lift. The heel rises over the planted toe, the knee folds, then the leg reaches out before landing. The walk targets peak knee flexion at 76% of the stride, following [measurements of walking horses](https://beva.onlinelibrary.wiley.com/doi/abs/10.2746/042516400777032237). The faster swings use [carpal movement at trot](https://beva.onlinelibrary.wiley.com/doi/10.2746/0425164044848037) and [differences between the canter leads](https://beva.onlinelibrary.wiley.com/doi/abs/10.1111/evj.12160) as references. The curves are original. This pass adds no outside assets or motion clips.
+
+[GreywaterFlow.py](../Tools/Figures/GreywaterFlow.py) samples the motion of the head, neck, trunk and tail. Damped springs produce a staggered response along the crest. Each loop starts in steady motion. In the studio file, edit **Forelock**, **ManeHigh**, **ManeLow** and **TailTip** under the rig's custom properties. These offsets affect the studio groom and viewport. The game exporter recalculates follow-through from the body animation for seven tip bones. The roots stay attached and shorter locks move less. No cloth simulation runs in the game.
+
+Run `.\Play.cmd horse` to start facing the idle horse beside the centre lane on Market Bridge. Walk around it with the usual controls. The two simple body and neck blockers apply only to this preview. Normal play keeps the original empty crossing. The horse has no riding controls or pathfinding.
+
+[ValeHorse-Game.blend](design/characters/ValeHorse-Game.blend) opens on the walk in Material Preview. Its 36 bones drive up to four weights per vertex. [GreywaterCoat.py](../Tools/Figures/GreywaterCoat.py) lays out the UVs on the reduced body, reprojects 1,042,990 short hairs and paints a shorter neighbouring stroke beside each one. It transfers the sculpt's pigment, folds and clay splashes. It saves the matching vertices, triangles and UVs in `Saved/Dev/Workshop/ValeHorse.uv.npz` so the exporter can reject a mismatched bake.
+
+Both Blender and Unreal use three textures. The 8192 × 8192 **T_BayCoat** stores coat colour with roughness in alpha. Unreal uses BC7 with sharpened mip levels for the [short hairs on the neck and chest](design/characters/ValeHorse-Coat.png). Filtering the height field before baking the 4096 × 4096 tangent-space normal **T_BayNap** reduces sparkle in motion. Unreal streams the textures and blends toward the vertex markings in the distance. The short coat has no individual hair geometry. Loose grass stays in the studio version.
+
+The 2048 × 2048 **T_BayHair** atlas holds seven patterns of overlapping strands and a plain strip for individual hairs. Its red, green, blue and alpha channels control tint, surface slope, depth and coverage. A separate [masked material](../Tools/M_BayHair.hlsl) keeps the body opaque. The mane, forelock and tail follow 466 curved hair cards in two layers. The fine geometry adds 86 whiskers, 100 lashes and 158 ear hairs.
+
+In Unreal, use **/Game/Figures/ValeHorse_Body** with **ValeHorse_Skeleton**. Choose **Use Animation Asset** on a skeletal mesh component and loop **ValeHorse_Idle**. Use **ValeHorse_Walk**, **ValeHorse_Trot**, **ValeHorse_CanterL** or **ValeHorse_CanterR** for movement driven by the actor. Match the speed to the table above to keep the hooves planted. The four **Travel** variants have root motion enabled. Forward is −X in Blender and +X in Unreal. Apply the travel distance only once.
+
+| Skeletal mesh | Triangles | Render vertices | Material sections |
+| --- | ---: | ---: | ---: |
+| LOD 0 | 47,130 | 36,499 | 2 |
+| LOD 1 | 11,782 | 12,267 | 2 |
+| LOD 2 | 5,891 | 6,868 | 2 |
+
+[GreywaterGame.py](../Tools/Figures/GreywaterGame.py) packs the maps into the game Blender file, bakes the IK poses and writes the BTK3 mesh, point colours, BTR1 skin and native tracks under `Saved/Dev/Workshop`. [ImportHorse.py](../Tools/Figures/ImportHorse.py) builds the two materials, three texture packages in **/Game/Surfaces**, skeletal mesh, skeleton, nine sequences and street actor step bank. [M_Bay](../Tools/M_Bay.hlsl) shades the hide, eyes and hooves. The static mesh in **/Game/Workshop** is the import source.
+
+The rig and baked gaits use four samples per Blender frame to preserve toe contact during the roll off the ground. The exporter reopens the game file and measures planted toe drift at 240 samples per second over two strides. Maximum drift measured 0.28 mm at walk, 1.42 mm at trot and 1.36 mm on both canter leads. The native Unreal gaits use 120 samples per second. Idle and the separate BTR1 bank keep their original 30 Hz timing.
+
+After importing, rerun the Unreal commandlet with `$env:BAY_STAGE = 'verify'` to sample all seven compressed hair tracks in each sequence. Clear the variable before rebuilding. The maximum local position error across the nine saved clips was 0.10 mm.
+
+Run from the project root with Blender 5.3 and the [built Blackthorn editor](architecture.md). The bridge film uses 464 frames captured at 30 fps. The review checks the travel distance of each root-motion sequence and displays both reduced meshes in the same pose after the last film frame. For an optional comparison, preserve the previous 900p frame directory before filming and run `GreywaterReel.py` with `-- --compare <previous-directory>` after the new capture.
+
+```powershell
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterGait.py -- --v9
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterFooting.py -- --v9
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterCoat.py
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterGame.py
+$editor = "$env:ProgramFiles\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+& $editor "$PWD\BlackthornProject.uproject" -run=pythonscript -EnablePlugins=PythonScriptPlugin -nullrhi -unattended "-script=$PWD\Tools\Figures\ImportHorse.py"
+.\Play.cmd horsecheck 900p film
+& $blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/GreywaterReel.py -- --bridge
+.\Play.cmd horsecheck 900p night
+Copy-Item Saved/Dev/Valehorsecheck/Saved/Screenshots/WindowsEditor/Bay030.png docs/design/characters/ValeHorse-Day.png
+Copy-Item Saved/Dev/Valehorsecheck/Saved/Screenshots/WindowsEditor/Bay128.png docs/design/characters/ValeHorse-Walk.png
+Copy-Item Saved/Dev/Valehorsecheck/Saved/Screenshots/WindowsEditor/BayHead.png docs/design/characters/ValeHorse-Head.png
+Copy-Item Saved/Dev/Valehorsenight/Saved/Screenshots/WindowsEditor/Bay030.png docs/design/characters/ValeHorse-Night.png
+```
+
+#### Horse performance on Market Bridge
+
+Run `.\Play.cmd horsecheck 1080p bench empty` or `.\Play.cmd horsecheck 1440p bench empty` to compare the same camera path with and without the walking horse. Empty passes unregister the mesh so it does no animation or rendering work. The V9 columns show the repeat run at each resolution with 512 timed frames per view and condition on an RTX 4060 with DX12. The V8 column uses the previous capture on the same machine.
+
+| Camera and resolution | V8 walking | V9 empty bridge | V9 walking |
+| --- | ---: | ---: | ---: |
+| 1080p, full horse | 9.26 ms (108.0 FPS) | 9.47 ms (105.6 FPS) | 9.24 ms (108.2 FPS) |
+| 1080p, close-up | 8.93 ms (112.0 FPS) | 9.57 ms (104.5 FPS) | 8.78 ms (113.9 FPS) |
+| 1440p, full horse | 10.40 ms (96.2 FPS) | 10.27 ms (97.4 FPS) | 10.33 ms (96.8 FPS) |
+| 1440p, close-up | 10.04 ms (99.6 FPS) | 10.10 ms (99.0 FPS) | 9.97 ms (100.3 FPS) |
+
+The first 1080p run slowed during the first three passes in the full view, averaging 14.21 ms empty and 13.10 ms with the horse across the run. The first 1440p run measured 10.13 ms empty and 10.20 ms with the horse. The repeat runs logged 2.03 s and 2.02 s for world generation including asset loads, compared with 2.18 s and 2.12 s in V8. The three Unreal texture packages grew from 29.8 MB to 74.1 MB on disk.
+
+FPS is calculated from mean wall time per rendered frame in the offscreen Unreal 5.9 game with vertical sync disabled. The horse obscures part of the background, so the difference depends on the view. Assets stay loaded throughout the comparison. These measurements cover a single animated horse. They exclude cold loading, shader compilation and crowds.
+
+Run `.\Play.cmd horsecheck 1080p visit` to check the walk-up start and `.\Play.cmd horsecheck 1080p bench` for frame timings. For a material comparison, pass a saved Unreal material object path as the fourth argument. The benchmark swaps the body material only and keeps the hair material in slot 1. Each pass discards 64 warm-up frames, including any image capture, then measures 128 frames. The 30 Hz animation clock fixes the pose sequence. The run saves `Saved/Dev/Valehorsebench/Saved/BayTiming.csv`.
+
+#### Earlier coat test with the single-material mesh
+
+| RTX 4060, Unreal 5.9, DX12 | Previous material | Baked coat |
+| --- | ---: | ---: |
+| 1080p, full horse | 9.29 ms | 9.21 ms |
+| 1080p, close-up | 8.85 ms | 8.82 ms |
+| 1440p, full horse | 10.34 ms | 10.29 ms |
+| 1440p, close-up | 9.93 ms | 9.92 ms |
+
+These averages cover three warmed runs at 1080p and one at 1440p on the earlier 44,872-triangle mesh. Both columns include one walking horse with solid hair ribbons.

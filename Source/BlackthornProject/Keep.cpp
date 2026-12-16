@@ -1,4 +1,5 @@
 #include "GroundsMode.h"
+#include "CourtWatch.h"
 #include "VaultedRoom.h"
 #include "WyndFire.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -43,7 +44,7 @@ namespace BlackKeep
             for(double S:{-1.,1.})
             {
                 const double Door=Bay==HallBay?3.:27.;
-                if((Bay==Court && S<0.) || (Bay==Prison && S>0.))
+                if(Bay==Court && S<0.)
                     Block({24.,12.*S,3.6},{48.,.72,7.4});
                 else
                 {
@@ -169,9 +170,102 @@ namespace BlackKeep
             Downlight({37.,.74,5.5},{42.,0.,3.7},141.f,10.f,48.f);
         }
 
+        void CliffCourt()
+        {
+            // Local datum at the outside face of the dungeon gate. Positive
+            // Y looks out over the ravine, with the stairs directly behind.
+            const V Gate(27.,12.,0.);
+            for(const TCHAR* Name:{TEXT("ValeYardFlags"),TEXT("ValeYardGate"),TEXT("ValeYardEdge"),
+                TEXT("ValeYardStage"),TEXT("ValeYardScars"),TEXT("ValeYardRidge"),TEXT("ValeYardSky"),
+                TEXT("ValeYardRelics"),TEXT("ValeYardOssuary")})
+                Kit.Add(FName(Name),Gate);
+            // Leave enough clear deck for a full pivot behind the block.
+            Block(Gate+V(0.,6.2,-.245),{12.4,12.4,.49});
+            for(double S:{-1.,1.})
+            {
+                Block(Gate+V(S*6.03,6.14,.84),{.48,12.36,1.72});
+                Block(Gate+V(S*4.,.16,3.7),{4.39,.5,7.4});
+                Block(Gate+V(S*2.73,.53,3.45),{1.22,1.04,6.9});
+                for(double T:{3.15,8.97})
+                    Block(Gate+V(S*5.70,T,1.34),{.89,.88,2.68});
+                Block(Gate+V(S*2.38,6.81,.69),{.10,4.38,1.38});
+                for(double T:{4.62,9.})
+                    Block(Gate+V(S*2.38,T,.82),{.23,.23,1.64});
+                Flame(Gate+V(S*2.71,1.36,2.47),79.f,5.6f,{1.f,.36f,.086f});
+                Flame(Gate+V(S*5.48,8.97,2.25),91.f,7.9f,{1.f,.396f,.113f});
+            }
+            // A continuous chain guards the brink. In the two broken bays
+            // the walker can approach the iron without standing on masonry.
+            Block(Gate+V(0.,12.237,.843),{12.36,.108,1.72});
+            Block(Gate+V(0.,12.17,.844),{1.73,.50,1.72});
+            for(double S:{-1.,1.}) Block(Gate+V(S*4.39,12.17,.844),{3.61,.50,1.72});
+            for(int I=0;I<3;++I)
+            {
+                const double Start=4.1+.38*I;
+                Block(Gate+V(0.,(Start+9.25)*.5,.08+.16*I),{4.92,9.25-Start,.16});
+            }
+            Block(Gate+V(.36,6.64,.81),{.91,.91,.69});
+            Block(Gate+V(-.62,8.,1.44),{.67,.65,1.92});
+            Block(Gate+V(1.88,8.65,.73),{.5,.53,.51});
+            // The far ledges use the same tree silhouettes as Fir Wood.
+            // Roots are buried in the lower terrace of the matching ridge.
+            FRandomStream Grove(7145);
+            const FName Fir[]={TEXT("PineA"),TEXT("PineB"),TEXT("PineC"),TEXT("PineD")};
+            for(int Row=0;Row<2;++Row)
+            for(int J=0;J<=60;++J)
+            {
+                const double T=(J/60.-.5)*4.78+.007*Row;
+                const double R=(Row?68.:39.)*(1.+.13*FMath::Sin(6.*T+Row)+.048*FMath::Sin(23.*T));
+                const double H=(Row?1.2:-6.)+(Row?10.:6.)*(.62*FMath::Sin(4.8*T-1.5+Row)
+                    +.28*FMath::Cos(14.*T-Row)+.27*FMath::Sin(22.*T+Row));
+                if(FMath::Abs(T)<.35 || FMath::Abs(T+.56)<.116) continue;
+                const int Count=Grove.RandRange(1,4);
+                for(int I=0;I<Count;++I)
+                {
+                    const double U=T+Grove.FRandRange(-.028f,.028f);
+                    const double D=R+Grove.FRandRange(-.75f,.75f);
+                    const double Size=Grove.FRandRange(.34f,.60f)*(Row?1.23:1.);
+                    const double W=Size*Grove.FRandRange(.72f,.99f);
+                    Kit.Add(Fir[Grove.RandRange(0,3)],Gate+V(D*FMath::Sin(U),6.+D*FMath::Cos(U),H-4.25),
+                            Grove.FRandRange(-180.f,180.f),V(W,W,Size));
+                }
+            }
+            // One low sun through the broken crenels, with reflected light
+            // from the sky on the other side. The hall has no outdoor sun.
+            auto* Key=Emitter<USpotLightComponent>(Gate+V(8.16,10.47,6.03),Pale,1220.f,22.f);
+            Key->SetRelativeRotation(V(-8.39,-4.26,-5.12).Rotation());
+            Key->SetInnerConeAngle(23.f);
+            Key->SetOuterConeAngle(53.f);
+            Key->SetSourceRadius(22.f);
+            Key->SetCastShadows(true);
+            Key->SetShadowBias(.22f);
+            Key->SetVolumetricScatteringIntensity(.076f);
+            Key->ComponentTags.Add(TEXT("YardSun"));
+            Key->RegisterComponent();
+            Window(Gate+V(-4.2,5.1,5.17),Gate+V(.17,7.1,1.),5.1f,4.1f,Pale,247.f,13.f);
+            Window(Gate+V(.68,11.75,4.16),Gate+V(-.36,6.9,1.63),5.1f,3.2f,Pale,226.f,12.f);
+            Window(Gate+V(.36,1.8,3.2),Gate+V(.35,-4.,1.07),3.5f,3.2f,Pale,124.f,12.f);
+            Window(Gate+V(-1.,4.04,2.18),Gate+V(-.5,7.7,1.98),2.1f,1.8f,Wax,30.f,5.9f);
+            Window(Gate+V(-2.87,4.6,3.97),Gate+V(-.5,7.3,1.3),2.74f,2.14f,{.26f,.373f,.58f},128.f,9.6f);
+            // Reflected sky in the cleft, raked from the open side. The
+            // smaller key keeps the bones legible against wet debris.
+            Window(Gate+V(-1.,21.,-5.5),Gate+V(0.,22.,-12.),9.f,8.f,Pale,565.f,20.f);
+            auto* Rift=Emitter<USpotLightComponent>(Gate+V(3.73,18.05,-6.84),Pale,845.f,16.f);
+            Rift->SetRelativeRotation(V(-3.73,3.2,-5.61).Rotation());
+            Rift->SetInnerConeAngle(25.f);
+            Rift->SetOuterConeAngle(61.f);
+            Rift->SetCastShadows(true);
+            Rift->SetSourceRadius(38.f);
+            Rift->SetShadowBias(.14f);
+            Rift->SetVolumetricScatteringIntensity(.012f);
+            Rift->ComponentTags.Add(TEXT("YardSun"));
+            Rift->RegisterComponent();
+        }
+
         void Gaol()
         {
             Shell(Prison);
+            CliffCourt();
             Kit.Add(TEXT("ValeGaolSluice"),{});
             Kit.Add(TEXT("ValeGaolWatch"),{});
             Block({3.3,-.85,.62},{2.6,4.1,1.24});
@@ -182,7 +276,7 @@ namespace BlackKeep
                 Kit.Add(TEXT("ValeGaolVault"),{X,0.,0.});
                 for(double S:{1.,-1.})
                 {
-                    const bool Entry=X==27. && S<0.;
+                    const bool Entry=X==27.;
                     const bool Open=S>0.?(X==15. || X==33.):(X==9. || X==39.);
                     Kit.Add(Entry?TEXT("ValeGaolEntry"):Open?TEXT("ValeGaolOpen"):TEXT("ValeGaolCell"),
                             {X,S*5.5,0.},S>0.?0.:180.);
@@ -236,10 +330,11 @@ namespace BlackKeep
                 Block({X==3.?0.:30.,15.*S,Z+3.},{.54,6.,7.});
                 Flame({X,15.*S,Z+4.1},96.f,5.8f,S>0.?Wax:Colour(.19f,.45f,.61f));
             }
-            Block({15.,18.*S,4.5*S},{30.,1.18,32.});
-            Block({15.,12.*S,4.5*S},{20.4,1.18,32.});
+            // End the upper stair walls above the walk from the cells to the cliff.
+            Block({15.,18.*S,4.5*S},{30.,1.18,20.});
+            Block({15.,12.*S,4.5*S},{20.4,1.18,20.});
             // Guard the far side of each opening on the OTHER storey.
-            for(double X:{3.,27.}) Block({X==3.?0.:30.,12.*S,4.5*S},{2.4,1.18,32.});
+            for(double X:{3.,27.}) Block({X==3.?0.:30.,12.*S,4.5*S},{2.4,1.18,20.});
             for(double X:{2.,7.5,13.5,19.5,26.})
             {
                 const double Z=Rise(X)*S;
@@ -277,6 +372,15 @@ void AGroundsMode::BuildKeep()
             default: checkNoEntry();
         }
         Floor.Kit.Submit(Wing,Finish);
+        if(Bay==Prison)
+        {
+            // Layer 1.25 reads the skin stream in linear colour and anchors
+            // procedural details to the undistorted bind pose.
+            auto* Skin=UMaterialInstanceDynamic::Create(Surface,Wing);
+            KeepMaterials.Add(Skin);
+            Skin->SetVectorParameterValue(TEXT("Origin"),FLinearColor(Base.X,Base.Y,Base.Z,1.25f));
+            UCourtWatch::Station(Wing,{26.38,20.,.48},Skin,Finish);
+        }
     }
 #if WITH_EDITOR
     if(!Surface->IsComplete()) Surface->EnsureIsComplete();
@@ -289,9 +393,16 @@ void AGroundsMode::BuildKeep()
 void AGroundsMode::UpdateKeep(FVector P)
 {
     using namespace BlackKeep;
+    // Blend from the cellar haze into the ravine mist as the arch opens
+    // up. Keep the near volume lit by the lamps, with blue air beyond it.
+    const float Outdoors=P.Z< -4.?FMath::SmoothStep(5.f,14.f,float(P.Y)):0.f;
+    const FLinearColor Air=CurrentSky==Roam::ESky::Night?FLinearColor(.047f,.076f,.14f):FLinearColor(.31f,.419f,.53f);
+    Haze->SetVolumetricFogDistance(FMath::Lerp(6530.f,1750.f,Outdoors));
+    Haze->SetFogDensity(.077f+.09f*Outdoors);
+    Haze->SetFogInscatteringColor(FMath::Lerp(FLinearColor(.022f,.036f,.055f),Air,Outdoors));
     // During a stair turn the player can see one landing at a time. Retain
     // collision everywhere and hide remote actors and their light sources.
-    const bool InFlight=FMath::Abs(P.Y)>11.52;
+    const bool InFlight=P.Y< -11.52 || (P.Y>11.52 && P.Z> -4.);
     const bool Above=InFlight?P.Y>0. && P.X>11.:P.Z>5.;
     const bool Below=InFlight?P.Y<0. && P.X>11.:P.Z< -4.;
     const bool HallVisible=InFlight?P.X<19.:!Above && !Below;
@@ -325,6 +436,11 @@ void AGroundsMode::LightKeep()
         TInlineComponentArray<ULightComponent*> Lights(Wing.Get());
         for(auto* L:Lights)
         {
+            if(L->ComponentHasTag(TEXT("YardSun")))
+            {
+                L->SetLightColor(FMath::Lerp(FLinearColor(.125f,.235f,.442f),FLinearColor(.872f,.565f,.302f),Day),false);
+                continue;
+            }
             if(!L->ComponentHasTag(TEXT("Daylight"))) continue;
             L->SetLightColor(FMath::Lerp(FLinearColor(.037f,.071f,.132f),FLinearColor(.249f,.29f,.34f),Day),true);
         }

@@ -23,7 +23,7 @@ UVesperStalker::UVesperStalker()
 namespace
 {
     using Survey::WorldScale;
-    const FVector Up=FVector::UpVector;
+    const FVector VesperUp=FVector::UpVector;
     constexpr double Spacing=.20;
 
     bool Blocked(ARoamController& PC,FVector From,FVector To)
@@ -38,11 +38,11 @@ namespace
         FHitResult Hit;
         FCollisionQueryParams Query(SCENE_QUERY_STAT(VesperFloor),false,PC.GetPawn());
         UWorld* World=PC.GetWorld();
-        if(!World->LineTraceSingleByChannel(Hit,(Point+Up*2.)*WorldScale,(Point-Up*4.)*WorldScale,
+        if(!World->LineTraceSingleByChannel(Hit,(Point+VesperUp*2.)*WorldScale,(Point-VesperUp*4.)*WorldScale,
                                             ECC_Visibility,Query) || Hit.ImpactNormal.Z<.76 ||
            !Hit.GetComponent() || !Hit.GetComponent()->ComponentHasTag(TEXT("OpenGround"))) return false;
         Point.Z=Hit.ImpactPoint.Z/WorldScale;
-        return !World->OverlapBlockingTestByChannel((Point+Up*1.05)*WorldScale,FQuat::Identity,ECC_Pawn,
+        return !World->OverlapBlockingTestByChannel((Point+VesperUp*1.05)*WorldScale,FQuat::Identity,ECC_Pawn,
                                                      FCollisionShape::MakeCapsule(31,84),Query);
     }
 
@@ -62,10 +62,10 @@ FVector UVesperStalker::FRoute::At(double Metres) const
 
 bool UVesperStalker::Covered(ARoamController& PC,FVector P) const
 {
-    const FVector Shoulder=(Up^(Eye-P).GetSafeNormal2D())*.45;
+    const FVector Shoulder=(VesperUp^(Eye-P).GetSafeNormal2D())*.45;
     for(double Height:{1.72,1.09,.34})
         for(double Sign:{-1.,0.,1.})
-            if(!Blocked(PC,Eye,P+Up*Height+Shoulder*Sign)) return false;
+            if(!Blocked(PC,Eye,P+VesperUp*Height+Shoulder*Sign)) return false;
     return true;
 }
 
@@ -143,7 +143,7 @@ bool UVesperStalker::ChooseCorner(ARoamController& PC)
     // out of hiding parallel to the other wall. Intersect that path with
     // the ray through the corner to find the first sliver of exposure.
     const auto& Plots=GetWorld()->GetAuthGameMode<AGroundsMode>()->TownPlots();
-    const FVector Right=(Up^Look).GetSafeNormal();
+    const FVector Right=(VesperUp^Look).GetSafeNormal();
     const double Half=FMath::DegreesToRadians(PC.PlayerCameraManager->GetFOVAngle()*.5);
     const double Width=FMath::Tan(Half);
     int32 X=0,Y=0;
@@ -158,7 +158,7 @@ bool UVesperStalker::ChooseCorner(ARoamController& PC)
         for(int32 End=0;End<4;++End)
         {
             const FVector Front=Plot.Face*((End&1)?-1.:1.);
-            const FVector Side=(Up^Plot.Face)*((End&2)?-1.:1.);
+            const FVector Side=(VesperUp^Plot.Face)*((End&2)?-1.:1.);
             const FVector Corner=Plot.Origin+Front*Plot.HalfDepth+Side*Plot.HalfWidth;
             const FVector View=Eye-Corner;
             const double Range=View.Size2D();
@@ -168,7 +168,7 @@ bool UVesperStalker::ChooseCorner(ARoamController& PC)
             const FVector Along=F>0.?Front:Side, Clear=F>0.?Side:Front;
             const double Ratio=-(View|Along)/(View|Clear);
             if(Ratio>2.9) continue;
-            const FVector Ray=Corner+Up*1.67-Eye;
+            const FVector Ray=Corner+VesperUp*1.67-Eye;
             const double Depth=Ray|Look;
             if(Depth<=0. || FMath::Abs(Ray|(Look^Right))>Depth*Height+.8) continue;
             const double Sideways=FMath::Abs(Ray|Right)/(Depth*Width);
@@ -183,7 +183,7 @@ bool UVesperStalker::ChooseCorner(ARoamController& PC)
             const double Score=Chance.FRandRange(0.f,.38f)-FMath::Abs(Sideways-.71)*1.7
                 -.088*FMath::Abs(Ahead-9.)-(Key==Path.Corner?2.7:0.);
             if(Score<=Best) continue;
-            const double Hand=((Up^View)|Along)>0.?1.:-1.;
+            const double Hand=((VesperUp^View)|Along)>0.?1.:-1.;
             for(double Offset:{.62,1.04,.46,1.55})
             {
                 const FVector Tangent=Corner+(Clear-Along*Ratio)*Offset;
@@ -191,8 +191,8 @@ bool UVesperStalker::ChooseCorner(ARoamController& PC)
                 const FVector Lip=Tangent-Along*(.19*FMath::Sqrt(1.+Ratio*Ratio));
                 FVector P=Lip;
                 if(!Floor(PC,P)) continue;
-                const FVector Probe=P+Up*1.69, Outside=(Up^View.GetSafeNormal2D())*Hand;
-                if(Blocked(PC,Eye,Probe+Outside*.30) || !Blocked(PC,Eye,P+Up*1.12+Outside*.12)) continue;
+                const FVector Probe=P+VesperUp*1.69, Outside=(VesperUp^View.GetSafeNormal2D())*Hand;
+                if(Blocked(PC,Eye,Probe+Outside*.30) || !Blocked(PC,Eye,P+VesperUp*1.12+Outside*.12)) continue;
                 FRoute Route;
                 Route.Corner=Key;
                 Route.Points.Add(P);
@@ -247,7 +247,7 @@ void UVesperStalker::Animate(double Dt)
     for(int32 I=1;I<Count;++I)
         Out[I].Blend(Sample(Idle,I,Clip->IdleFrames),Sample(Step,I,Clip->IdleFrames+Clip->WalkFrames),Motion);
 
-    const FRotator Aim=(Eye-Feet-Up*1.68).Rotation();
+    const FRotator Aim=(Eye-Feet-VesperUp*1.68).Rotation();
     const FVector Along=Path.At(Distance+.13)-Path.At(Distance-.13);
     const double Turn=FMath::FindDeltaAngleDegrees(Aim.Yaw,Along.Rotation().Yaw);
     const double Target=Aim.Yaw+FMath::Clamp(Turn,-94.,94.)*Motion;
@@ -274,9 +274,9 @@ void UVesperStalker::Animate(double Dt)
     Portrait*=Mesh->GetComponentTransform();
     if(!Night) Neutral->SetWorldTransform(Portrait);
     Neutral->SetVisibility(!Night);
-    Face=Portrait.GetLocation()/WorldScale+Up*.11;
+    Face=Portrait.GetLocation()/WorldScale+VesperUp*.11;
     const FVector Forward=(Eye-Feet).GetSafeNormal2D();
-    const FVector Bounce=Face+Forward*.79+(Up^Forward)*(.45*Lean)+Up*.34;
+    const FVector Bounce=Face+Forward*.79+(VesperUp^Forward)*(.45*Lean)+VesperUp*.34;
     Catchlight->SetWorldLocation(Bounce*WorldScale);
     Catchlight->SetLightColor(Night?FLinearColor(.57f,.72f,1.f):FLinearColor(1.f,.83f,.69f),false);
     Catchlight->SetIntensity(Night?5.2f:3.7f);
@@ -315,8 +315,8 @@ void UVesperStalker::Update(ARoamController& PC,double Dt)
     {
         // Withdraw before a sidestep exposes his torso. Once the walker
         // has moved on he can choose a different corner out of sight.
-        const FVector Outside=(Up^(Eye-Feet).GetSafeNormal2D())*Lean;
-        const bool Exposed=!Blocked(PC,Eye,Feet+Up*1.12+Outside*.10);
+        const FVector Outside=(VesperUp^(Eye-Feet).GetSafeNormal2D())*Lean;
+        const bool Exposed=!Blocked(PC,Eye,Feet+VesperUp*1.12+Outside*.10);
         const bool Passed=Age>Delay && FVector::Dist2D(Observer,Eye)>4. &&
                           (Alignment<.55 || Blocked(PC,Eye,Face));
         if(Pursued || Exposed || Passed || Range>25.)
@@ -410,7 +410,7 @@ void UVesperStalker::Inspect(ARoamController& PC)
     {
         const double N=Frame-Reveal;
         const double Aside=Ease((N-22.)/22.);
-        const FRotator Aim=(Face-Eye-Up*.08).Rotation();
+        const FRotator Aim=(Face-Eye-VesperUp*.08).Rotation();
         const double Turn=Lean*50.;
         FRotator Heading(3.,51.-Turn*Aside,0.);
         if(N>82.) Heading=FMath::Lerp(FRotator(3.,51.-Turn,0.),Aim,Ease((N-82.)/25.));
@@ -425,7 +425,7 @@ void UVesperStalker::Inspect(ARoamController& PC)
         if(Phase==EPhase::Peek && N<=22.)
         {
             const double Alignment=Look|(Face-Eye).GetSafeNormal();
-            const FVector FarShoulder=Feet+Up*1.3-(Up^(Eye-Feet).GetSafeNormal2D())*Lean*.22;
+            const FVector FarShoulder=Feet+VesperUp*1.3-(VesperUp^(Eye-Feet).GetSafeNormal2D())*Lean*.22;
             Peered|=Mesh->IsVisible() && Alignment>.78 && Alignment<.98 &&
                     !Blocked(PC,Eye,Face) && Blocked(PC,Eye,FarShoulder);
         }
@@ -435,7 +435,7 @@ void UVesperStalker::Inspect(ARoamController& PC)
             const FVector Scale=Mesh->BoneSpaceTransforms[Mesh->GetBoneIndex(TEXT("Head"))].GetScale3D();
             Expression&=Neutral->IsVisible()==!Night && Scale.Equals(Night?FVector::OneVector:FVector::ZeroVector);
             Held&=Phase==EPhase::Peek && Mesh->IsVisible() && Feet.Equals(WatchPoint,.001) &&
-                  Blocked(PC,Eye,Feet+Up*1.12);
+                  Blocked(PC,Eye,Feet+VesperUp*1.12);
             LookedAway|=(Look|(Face-Eye).GetSafeNormal())<.50;
             LookedBack|=LookedAway && (Look|(Face-Eye).GetSafeNormal())>.99 && !Blocked(PC,Eye,Face);
             if(FParse::Param(FCommandLine::Get(),TEXT("VesperCycle")))

@@ -2,6 +2,8 @@
 #include "Workshop.h"
 
 #if WITH_EDITOR
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimData/IAnimationDataController.h"
 #include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Engine/SkeletalMesh.h"
@@ -83,6 +85,13 @@ bool UFigurePaving::BakePaving()
     return StoreFigure(Bed);
 }
 
+void UBlackthornForge::FinishFigureTracks(UAnimSequence* Sequence)
+{
+    // NotifyPopulated copies the source sample rate to the platform target
+    // before compression. The Python data controller exposes only the edits.
+    if(Sequence) Sequence->GetController().NotifyPopulated();
+}
+
 bool UBlackthornForge::BakeFigure(const FString& Filename)
 {
     // The static source still owns the normals, UV seams and finish codes.
@@ -93,7 +102,10 @@ bool UBlackthornForge::BakeFigure(const FString& Filename)
     int32 Magic,Count,Bones,Idle,Walk,Poses;
     float Stride;
     File << Magic << Count << Bones << Idle << Walk << Poses << Stride;
-    if(Magic!=0x31525442 || Count<1 || Bones<1 || Bones>96 || Idle<2 || Walk<2 || Poses<1 ||
+    // Stationary rigs supply an idle loop. Their look and turn poses are
+    // solved against the player in game and have no locomotion tracks.
+    const bool IdleOnly=Walk==0 && Poses==0 && Stride==0.f;
+    if(Magic!=0x31525442 || Count<1 || Bones<1 || Bones>96 || Idle<2 || (!IdleOnly && (Walk<2 || Poses<1)) ||
        28LL+48LL*Bones+8LL*Count+28LL*Bones*(int64(Idle)+Walk+Poses)!=File.TotalSize()) return false;
     const FString Name=FPaths::GetBaseFilename(Filename);
     UStaticMesh* Static=LoadObject<UStaticMesh>(nullptr,*(TEXT("/Game/Workshop/")+Name+TEXT(".")+Name));

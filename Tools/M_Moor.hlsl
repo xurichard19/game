@@ -256,17 +256,22 @@ if(id==0 || id==1 || id==6 || id==21) {
     // Preserve the worn centre and the full paving footprint in town.
     float fringe=saturate(1.-abs(Style.y-.49)*1.93);
     float cuts=(turfMask.x-.81)+.51*(turfMask.y-.61)+.48*field+.42*detail;
+    // The downhill verge washes back into the track, especially on bends.
+    // Weight the existing coverage so bare patches cannot cut a second trail.
     float path=smoothstep(.095,.88,Style.y+(.41+.19*canopy)*large+.28*detail+.28*(turfMask.x-.81)
-                           +fringe*.62*cuts);
+                           +fringe*(.62*cuts+.21*field+.17*broad));
+    if(terrain) path*=smoothstep(.0,.16,Style.y);
     // The carter follows the hard shoulder round each bend. Repeated
     // journeys polish the ruts, leaving a broken grassy spine between them.
     float cart=terrain?saturate((Style.x-47.)/.375):0.;
     float wheel=0.;
+    float shoulder=fringe;
     if(cart>.001) {
         float offset=(Paint.b-.5)*10.+.34*(g.n(p.xy*.104)-.5)+.091*large;
         float track=abs(abs(offset)-.774+.047*detail);
         float imprint=cart*path*(1.-smoothstep(.11,.51,dist));
         wheel=(1.-smoothstep(.065,.28,track))*imprint;
+        shoulder=max(shoulder,imprint*smoothstep(.09,.32,track)*(1.-smoothstep(.41,.83,track)));
         float spine=(1.-smoothstep(.19,.61,abs(offset)+.19*detail))*imprint;
         path*=1.-spine*smoothstep(-.38,.4,large+.37*field+.19*detail)*.85;
     }
@@ -280,6 +285,30 @@ if(id==0 || id==1 || id==6 || id==21) {
     float steep=terrain?1.-smoothstep(.67,.89,slopeZ):0.;
     bedrock=max(bedrock,steep);
     path*=1.-steep;
+    // Fifteen metres of photographed turf and weathered stone span the
+    // transition between tussocks and exposed ledges. Wind scours ridges,
+    // while the lee and sheltered hollows retain the finer grass layer.
+    float exposure=smoothstep(-.39,.58,field+.67*broad+1.9*aspect-.49*N.y+.19*large);
+    float fell=terrain?(1.-bedrock)*(1.-canopy)*(1.-shade)*(1.-path)*(1.-steep):0.;
+    fell*=smoothstep(.07,.75,exposure+.23*ridge);
+    [branch] if(fell>.012) {
+        float2 matUV=(uv+warp*6.2)*(.92/15.);
+        float2 mx=gx*(.92/15.),my=gy*(.92/15.);
+        float3 patch=FellColor.SampleGrad(AtlasSampler,matUV,mx,my).rgb;
+        float gravel=1.-smoothstep(.006,.061,patch.g-patch.b);
+        float3 cropped=lerp(patch,g.lum(patch).xxx,.42)*float3(.54,.74,.68);
+        float mixFell=fell*(.61+.25*gravel);
+        grass=lerp(grass,cropped*(.87+.43*large),mixFell);
+        // The broad colour persists on distant hills, the pore and normal
+        // maps contribute only while the outcrops span several pixels.
+        float closeFell=mixFell*(1.-smoothstep(.11,.39,dist));
+        [branch] if(closeFell>.01) {
+            float2 shingle=FellNormal.SampleGrad(AtlasSampler,matUV,mx,my).rg*2.-1.;
+            float2 patina=FellARM.SampleGrad(AtlasSampler,matUV,mx,my).rg;
+            turfN=lerp(turfN,turfN*.48+shingle*1.13,closeFell);
+            turfMask=lerp(turfMask,patina,closeFell);
+        }
+    }
     // Friable soil and small fragments show through where the turf stops
     // binding the hillside. Keep undisturbed grass off the aggregate scan.
     float slip=terrain?smoothstep(.047,.169,aspect+.62*rind)*(1.-bedrock):0.;
@@ -294,6 +323,21 @@ if(id==0 || id==1 || id==6 || id==21) {
         trackN=TrackNormal.SampleGrad(AtlasSampler,groundUV,gx*.79,gy*.79).rg*2.-1.;
         trackMask=TrackARM.SampleGrad(AtlasSampler,groundUV,gx*.79,gy*.79).rg;
         soil=lerp(earth,g.lum(earth).xxx,.51)*float3(.41,.385,.345)*(.98+.27*detail+.29*field);
+        // Loose aggregate collects beside the wheel line, on eroded banks
+        // and in the shoulders of forest paths. Leave polished mud in the rut.
+        float crushed=saturate(.34+shoulder*.69+.54*slip+.32*field+.58*large+.26*detail);
+        crushed*=(1.-wheel*.91)*(1.-smoothstep(.024,.14,dist))*(1.-smoothstep(1.,1.44,Style.y));
+        [branch] if(terrain && crushed>.012) {
+            float2 stones=(uv+.94*warp)*.52;
+            float2 rx=gx*.52,ry=gy*.52;
+            float3 chips=GritColor.SampleGrad(AtlasSampler,stones,rx,ry).rgb;
+            float2 grain=GritNormal.SampleGrad(AtlasSampler,stones,rx,ry).rg*2.-1.;
+            float2 pits=GritARM.SampleGrad(AtlasSampler,stones,rx,ry).rg;
+            crushed=saturate(crushed*(1.32-.5*pits.x+.39*detail));
+            soil=lerp(soil,chips*float3(.328,.391,.428)*(.88+.34*large),crushed);
+            trackN=lerp(trackN,grain*1.14,crushed);
+            trackMask=lerp(trackMask,pits,crushed);
+        }
     }
     base=lerp(grass,soil,path)*(.93+.39*large+.17*detail);
     // Bracken and sedge follow the contours. A second, broad-scale layer
@@ -308,14 +352,16 @@ if(id==0 || id==1 || id==6 || id==21) {
     base*=lerp(1.,lerp(float3(.69,.76,.67),float3(1.56,1.19,.82),tuft)*(.79+.41*tuft),
                (1.-path)*(1.-bedrock)*(.23+.77*straw));
     base*=1.-.31*wheel;
-    float pool=g.n(uv*float2(.56,1.4))+.45*g.n(uv*float2(.24,.86))-.28*large+wheel*.41;
-    wet=path*smoothstep(.83,1.56,pool+.37*detail);
+    float pool=0.;
+    [branch] if(path+shade>0. || Style.y>1.02)
+        pool=g.n(uv*float2(.56,1.4))+.45*g.n(uv*float2(.24,.86))-.28*large+wheel*.41;
+    wet=path*smoothstep(.83,1.56,pool+.37*detail)*(1.-.24*shoulder);
     Reflectance=lerp(.095,.29+.17*wet,path);
     float2 soilMask=lerp(turfMask,trackMask,path);
     relief=lerp((.73+.24*fine)*turfN,1.04*trackN,path);
     relief+=.17*fine*fringe*turfN;
     SurfaceRoughness=lerp(.49,.23+.13*detail+.17*large-wheel*.08,path)+.56*soilMask.y;
-    h=.015*g.lum(base)+.004*detail-.034*wheel;
+    h=.015*g.lum(base)+.004*detail-.038*wheel-.009*path*(1.-trackMask.x);
     Crevices=.28+.72*soilMask.x;
     float worn=scuff*saturate(.87+1.16*(.79-turfMask.x)+.43*detail);
     base=lerp(base,soil*lerp(float3(.92,.81,.65),float3(.63,.68,.64),margin),worn);
@@ -356,7 +402,7 @@ if(id==0 || id==1 || id==6 || id==21) {
         float2 nr=LitterNormal.SampleGrad(AtlasSampler,litterUV,gx*.333,gy*.333).rg;
         float needle=smoothstep(.22,.89,drain+.42*large+.39*detail+.27*field+.57*(.82-lr.x));
         float mixAmount=forest*(.29+.71*needle);
-        float3 humus=lerp(float3(.63,.76,.48),float3(1.14,.85,.63),needle);
+        float3 humus=lerp(float3(.48,.72,.51),float3(.84,.77,.66),needle);
         base=lerp(base,litter*humus*(.96+.29*large),mixAmount);
         relief=lerp(relief,nr*2.-1.,mixAmount);
         Crevices=lerp(Crevices,lr.x,mixAmount);

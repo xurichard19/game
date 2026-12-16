@@ -33,6 +33,7 @@ images = {"SkyMap": surface("Overcast"), "Atlas": surface("Estate"), "Leaves": s
 scans = {}
 for region, ref in (("Rock","dark_rock_02"), ("Blocks","mossy_stone_wall"), ("Setts","mossy_cobblestone"),
                     ("Turf","sparse_grass"), ("Track","grass_path_2"), ("Storm","overcast_soil_puresky"),
+                    ("Fell","aerial_grass_rock"), ("Grit","rocky_trail"),
                     ("Rubble","castle_wall_slates"), ("Strata","rock_face_03"), ("Beam","dark_wooden_planks")):
     resolution = "_4k" if region in ("Rubble","Strata","Beam") else "_2k"
     for component in ([""] if region == "Storm" else ["diff","nor_dx","arm"]):
@@ -106,7 +107,7 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         mat.set_editor_property("tangent_space_normal", tangent)
     if not unlit or name=="M_Glass":
         edit.set_base_material_usage(mat,ue.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
-    if name=="M_Figures":
+    if name in ("M_Figures","M_Keep"):
         edit.set_base_material_usage(mat,ue.MaterialUsage.MATUSAGE_SKELETAL_MESH)
     if name=="M_Inn":
         edit.set_base_material_usage(mat,ue.MaterialUsage.MATUSAGE_NANITE)
@@ -340,7 +341,7 @@ if not selection or {"M_Armory","M_Stores","M_Gauntlet","M_Keep"}.intersection(s
             source(tag+key,wynd/(stem+"_"+suffix+"_2k.jpg"),suffix!="diff")
 if not selection or "M_Keep" in selection:
     source("Contact",FOREST.parent/"Workshop"/"KeepContacts.png",True,"/Game/Surfaces",refresh=True)
-    build("M_Keep",{**interior,"Contact":obj,"Peel":obj,"Eye":ue.MaterialExpressionCameraVectorWS,
+    build("M_Keep",{**interior,"Soles":ue.MaterialExpressionVectorParameter,"Sculpt":ue.MaterialExpressionPreSkinnedPosition,"Contact":obj,"Peel":obj,"Eye":ue.MaterialExpressionCameraVectorWS,
                     "Batch":ue.MaterialExpressionPerInstanceRandom,
                     "FloorColor":obj,"FloorNormal":obj,"FloorARM":obj,"PatinaColor":obj,
                     "PatinaNormal":obj,"PatinaARM":obj},finishes,tangent=True)
@@ -386,6 +387,11 @@ build("M_Inn", {"Coord":coord,"Paint":ue.MaterialExpressionVertexColor,"Pos":ue.
                 "LichenColor":obj,"LimeColor":obj,"LimeNormal":obj,
                 **{key:obj for key in scans if key.startswith(("Rubble","Strata","Beam","Slate"))},
                 "Eye":ue.MaterialExpressionCameraVectorWS},finishes,tangent=True)
+build("M_Sward", {"Paint":ue.MaterialExpressionVertexColor, "Pos":ue.MaterialExpressionWorldPosition,
+                  "Finish":coord}, [("Rough",kind.CMOT_FLOAT1,mp.MP_ROUGHNESS),
+                  ("Spec",kind.CMOT_FLOAT1,mp.MP_SPECULAR),
+                  ("Occlusion",kind.CMOT_FLOAT1,mp.MP_AMBIENT_OCCLUSION),
+                  ("BladeNormal",kind.CMOT_FLOAT3,mp.MP_NORMAL)])
 source("Needles",FOREST.parent/"Silva"/"PineBranch.png",False)
 build("M_Branch", {"Coord":coord,"Needles":obj,"Position":ue.MaterialExpressionWorldPosition},
       [("Coverage",kind.CMOT_FLOAT1,mp.MP_OPACITY_MASK),("LeafNormal",kind.CMOT_FLOAT3,mp.MP_NORMAL),

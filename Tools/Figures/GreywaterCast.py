@@ -1,4 +1,4 @@
-"""Linked scale sheet for the five Greywater studies.
+"""Linked scale sheet for the six Greywater studies.
 Run Blender with -b --factory-startup -P Tools/Figures/GreywaterCast.py -- --render
 after building ThreeStrangers-v8 and HighWynd-v4. All links are relative.
 """
@@ -16,7 +16,7 @@ wynd=folder/'HighWynd-v4.blend'
 b.ops.wm.read_factory_settings(use_empty=True)
 b.context.preferences.filepaths.save_version=0
 sc=T.sc=b.context.scene
-sc.name='Greywater Vale | the five'
+sc.name='Greywater Vale | the six'
 sc.unit_settings.system='METRIC'
 sc.render.engine='CYCLES'
 sc.cycles.samples=20
@@ -31,7 +31,7 @@ sc.cycles.sample_clamp_indirect=4
 sc.view_settings.view_transform='AgX'
 sc.view_settings.look='AgX - Medium High Contrast'
 sc.view_settings.exposure=-.53
-sc.render.resolution_x,sc.render.resolution_y=3240,1530
+sc.render.resolution_x,sc.render.resolution_y=T.SCALE_SIZE
 sc.render.resolution_percentage=100
 sc.render.image_settings.file_format='PNG'
 sc.render.image_settings.color_mode='RGB'
@@ -57,22 +57,24 @@ def read(source,names):
 
 trio=read(sculpt,['I   /   Plague Doctor','II   /   Hollow Knight','III   /   Executioner'])
 states=read(wynd,['III   The Watchman','IV   The Watchman | Wynd','I   Benediction','II   Lament'])
-fixed=T.group('Three strangers')
+mage,=read(wynd,[T.MAGE])
+fixed=T.group('Permanent cast')
 variants=[]
-def place(layer,asset,index):
+def place(layer,asset,role):
     pivot=next(o for o in asset.all_objects if not o.parent)
-    anchor=T.prop(layer,None,(T.CENTERS[index]-pivot.location.x,0,0),asset.name)
+    anchor=T.prop(layer,None,(T.CENTERS[role]-pivot.location.x,0,0),asset.name)
     anchor.instance_type='COLLECTION'
     anchor.instance_collection=asset
     anchor.empty_display_size=.09
     print('INSTANCE',anchor.name,asset.library.filepath,flush=True)
 
 
-for i,col in enumerate(trio):place(fixed,col,i*2)
+for role,col in zip(('doctor','knight','executioner'),trio):place(fixed,col,role)
+place(fixed,mage,'mage')
 for i,(col,title) in enumerate(zip(states,['Ripper | Day','Ripper | Night','Marble | At rest','Marble | Pursuit'])):
     layer=T.group(title)
     variants.append(layer)
-    place(layer,col,1 if i<2 else 3)
+    place(layer,col,'ripper' if i<2 else 'angel')
 
 # View layers select the poses without advancing the linked turntable.
 for i,(title,show) in enumerate([('Heights',(0,3)),('Day',(0,2)),('Night',(1,3))]):
@@ -105,11 +107,12 @@ for lib in b.data.libraries:
     assert lib.filepath.startswith('//') and Path(b.path.abspath(lib.filepath)).is_file()
 for layer in sc.view_layers:
     active=[ob for ob in layer.objects if ob.instance_type=='COLLECTION']
-    assert len(active)==5 and all(ob.instance_collection and len(ob.instance_collection.all_objects)>50 for ob in active)
+    assert len(active)==len(T.CENTERS) and all(ob.instance_collection and len(ob.instance_collection.all_objects)>50 for ob in active)
+    assert sum(ob.instance_collection.name==T.MAGE for ob in active)==1
     print('VISIBLE',layer.name,[o.name for o in active],flush=True)
 assert b.context.view_layer.name=='Heights'
 print('LINKED STUDY PASS',flush=True)
 if '--render' in T.args:
     # Background rendering can otherwise trace all three view layers.
     for layer in sc.view_layers:layer.use=layer==b.context.view_layer
-    T.render(sc.camera,T.STEM+'-Scale',3240,1530)
+    T.render(sc.camera,T.STEM+'-Scale',*T.SCALE_SIZE)

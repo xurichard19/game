@@ -1,4 +1,5 @@
 #include "Explorer.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Survey.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
@@ -8,7 +9,9 @@ void ARoamController::InspectKeep()
 {
     // A short lighting pass uses the same thresholds as the complete walk.
     // The full check reaches both wings on foot before taking detail views.
-    static const bool Quick=FParse::Param(FCommandLine::Get(),TEXT("KeepStudy"));
+    static const bool Orbit=FParse::Param(FCommandLine::Get(),TEXT("GuardStudy"));
+    static const bool Yard=Orbit || FParse::Param(FCommandLine::Get(),TEXT("YardStudy"));
+    static const bool Quick=Yard || FParse::Param(FCommandLine::Get(),TEXT("KeepStudy"));
     static const bool Night=FParse::Param(FCommandLine::Get(),TEXT("AuditNight"));
     struct FStop { const TCHAR* Name; double X,Y,Floor,Pitch,Yaw; bool Time=false; };
     static const FStop Views[]={
@@ -38,15 +41,32 @@ void ARoamController::InspectKeep()
         {TEXT("Watch"),7.,.4,-9.,-3.,192.},
         {TEXT("Sluice"),37.,-1.4,-9.,10.,7.},
         {TEXT("Bell"),27.,-1.65,-9.,12.,-90.},
+        {TEXT("Postern"),27.,7.23,-9.,2.,90.},
+        {TEXT("Scaffold"),26.43,14.12,-9.,-2.,85.,true},
+        {TEXT("Sentence"),28.92,15.51,-9.,-6.5,116.},
+        {TEXT("Cliffside"),23.54,17.12,-9.,-4.,45.},
+        {TEXT("Headsman"),26.13,17.54,-8.52,-12.,79.},
+        {TEXT("Gaze"),26.28,19.12,-8.52,7.5,83.},
+        {TEXT("Block"),28.36,17.33,-8.52,-43.,121.},
+        {TEXT("BoneField"),28.49,23.80,-9.,-55.,99.},
+        {TEXT("Remains"),28.49,23.80,-9.,-55.8,98.},
+        {TEXT("Pit"),25.39,23.78,-9.,-59.,82.},
+        {TEXT("Overlook"),31.14,22.62,-9.,-11.,51.},
+        {TEXT("Ravine"),24.32,22.39,-9.,-7.,-23.},
+        {TEXT("Homeward"),27.72,21.78,-9.,8.,-93.},
         {TEXT("Exit"),2.55,0.,0.,16.,180.}
     };
     static const FVector Steps[]={
         {3.,0.,0.},{3.,15.,0.},{27.,15.,9.},{27.,0.,9.},
         {39.8,0.,9.85},{27.,0.,9.},{27.,15.,9.},{3.,15.,0.},
         {3.,-15.,0.},{27.,-15.,-9.},{27.,0.,-9.},{15.,0.,-9.},
-        {15.,9.,-9.},{15.,0.,-9.},{27.,0.,-9.},{27.,-15.,-9.},{3.,-15.,0.},{3.,0.,0.}
+        {15.,9.,-9.},{15.,0.,-9.},{27.,0.,-9.},
+        {27.,14.6,-9.},{27.,17.36,-8.52},{28.42,17.36,-8.52},{28.42,19.63,-8.52},
+        {28.42,17.36,-8.52},{27.,17.36,-8.52},{27.,15.,-9.},{30.63,15.,-9.},
+        {30.63,22.65,-9.},{27.,22.65,-9.},{30.63,22.65,-9.},{30.63,15.,-9.},{27.,15.,-9.},
+        {27.,0.,-9.},{27.,-15.,-9.},{3.,-15.,0.},{3.,0.,0.}
     };
-    static int Stage=0,T=0,Leg=0,Index=0;
+    static int Stage=0,T=0,Leg=0,Index=0,ViewsTaken=0;
     static TArray<double> Times;
     static double Last=0.;
     if(Stage<0) return;
@@ -100,7 +120,11 @@ void ARoamController::InspectKeep()
         if(Stage==1 && T>=294)
         {
             if(Room()!=EOrraRoom::Keep || !Move->IsMovingOnGround()) { Fail(TEXT("arrival")); return; }
-            Stage=Quick?3:2; T=0; return;
+            if(Yard)
+            {
+                while(Index<UE_ARRAY_COUNT(Views) && FCString::Strcmp(Views[Index].Name,TEXT("Postern"))!=0) ++Index;
+            }
+            Stage=Orbit?5:Quick?3:2; T=0; return;
         }
         if(Stage==4 && T==96)
         {
@@ -110,20 +134,52 @@ void ARoamController::InspectKeep()
         }
         if(Stage==4 && T==102)
         {
-            UE_LOG(LogTemp,Display,TEXT("KEEP_CHECK PASS views=%d legs=%d"),Index,Leg);
+            UE_LOG(LogTemp,Display,TEXT("KEEP_CHECK PASS views=%d legs=%d"),ViewsTaken,Leg);
             Stage=-1;
             FPlatformMisc::RequestExit(false);
+        }
+    }
+    else if(Stage==5)
+    {
+        // Player-height orbit, including the discontinuity at +/-180.
+        // Pause in front, circle behind him, then hold the first framing.
+        const double Phase=FMath::Clamp((T-94)/625.,0.,1.);
+        const double A=2.*UE_DOUBLE_PI*(FMath::SmoothStep(0.,1.,Phase)-.043);
+        // Begin within eye range, pull back to include the boots, and
+        // come in again from the other side without a cut.
+        const double Wide=FMath::SmoothStep(.07,.32,Phase)*(1.-FMath::SmoothStep(.74,.96,Phase));
+        const double R=FMath::Lerp(.86,3.12,Wide);
+        const FVector Place(26.38+R*FMath::Sin(A),20.-R*FMath::Cos(A),-8.52+.901-.23*Wide);
+        const FRotator Aim(5.-15.*Wide,90.+FMath::RadiansToDegrees(A),0.);
+        if(T==0)
+        {
+            if(!FinishTravel((BlackKeep::Hall()+Place)*Survey::WorldScale,Aim))
+            { Fail(TEXT("orbit entry")); return; }
+            // Review camera path only. Collision is tested on foot in Stage 2.
+            Move->DisableMovement();
+            GetPawn()->SetActorEnableCollision(false);
+        }
+        GetPawn()->SetActorLocation((BlackKeep::Hall()+Place)*Survey::WorldScale);
+        SetControlRotation(Aim);
+        if(T>=61 && (T-61)%2==0)
+            Shot(*FString::Printf(TEXT("Watch%03d"),(T-61)/2));
+        if(T>=780)
+        {
+            UE_LOG(LogTemp,Display,TEXT("KEEP_ORBIT DONE"));
+            Stage=-1;
+            FPlatformMisc::RequestExit(false);
+            return;
         }
     }
     else if(Stage==2)
     {
         const FVector Goal=Steps[Leg];
         const FVector Delta=Goal-P;
+        const bool Stair=Leg>0 && FMath::Abs(Goal.Z-Steps[Leg-1].Z)>8.;
         if(T>500) { Fail(TEXT("blocked")); return; }
         if(Delta.Size2D()>.111)
         {
             const auto Dir=Delta.GetSafeNormal2D();
-            const bool Stair=Leg==2 || Leg==7 || Leg==9 || Leg==16;
             if(Stair && FMath::Abs(P.Z-.9-BlackKeep::Rise(P.X)*FMath::Sign(P.Y))>.28)
             { Fail(TEXT("slope")); return; }
             if(T==0) Press(EKeys::W,true);
@@ -134,7 +190,7 @@ void ARoamController::InspectKeep()
             Press(EKeys::W,false);
             Move->StopMovementImmediately();
             if(FMath::Abs(P.Z-.9-Goal.Z)>.22) { Fail(TEXT("landing")); return; }
-            if(Leg==2 || Leg==7 || Leg==9 || Leg==16)
+            if(Stair)
                 UE_LOG(LogTemp,Display,TEXT("KEEP_STAIR PASS leg=%d %s"),Leg,*P.ToString());
             if(++Leg==UE_ARRAY_COUNT(Steps)) Stage=3;
             T=0;
@@ -147,11 +203,13 @@ void ARoamController::InspectKeep()
         const FRotator View(Stop.Pitch,Stop.Yaw,0.);
         if(T==0 && !FinishTravel((BlackKeep::Hall()+FVector(Stop.X,Stop.Y,Stop.Floor+1.))*Survey::WorldScale,View))
         { Fail(TEXT("pose")); return; }
+        if(T==0 && FCString::Strcmp(Stop.Name,TEXT("Remains"))==0) PlayerCameraManager->SetFOV(36.f);
         if(T==32)
         {
             if(!Move->IsMovingOnGround() || FMath::Abs(P.Z-Stop.Floor-.9)>.24 ||
                FVector::Dist2D(P,FVector(Stop.X,Stop.Y,0.))>.32) { Fail(TEXT("floor")); return; }
             Shot(Stop.Name);
+            ++ViewsTaken;
             UE_LOG(LogTemp,Display,TEXT("KEEP_VIEW %s %s"),Stop.Name,*P.ToString());
         }
         if(T>=40 && Stop.Time && !Quick)
@@ -169,6 +227,7 @@ void ARoamController::InspectKeep()
         }
         if(T>=40)
         {
+            if(FCString::Strcmp(Stop.Name,TEXT("Remains"))==0) PlayerCameraManager->UnlockFOV();
             if(++Index==UE_ARRAY_COUNT(Views)) ++Stage;
             T=0;
             return;

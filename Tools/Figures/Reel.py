@@ -1,10 +1,12 @@
-"""Encode castreel, stairreel (--stairs) or vespercheck (--vesper)."""
+"""Encode castreel, stairreel (--stairs), vespercheck (--vesper) or GuardStudy (--guard)."""
 from pathlib import Path
 import sys
 import bpy as b
 
 root = Path.cwd()
-if '--vesper' in sys.argv:
+if '--guard' in sys.argv:
+    run, prefix, count, title = 'Yard/Watch', 'Watch', 360, 'CourtWatch'
+elif '--vesper' in sys.argv:
     run, prefix, count, title = 'Valevespercheck', 'Vesper', 300, 'VesperClose'
 elif '--stairs' in sys.argv:
     run, prefix, count, title = 'Valestairreel', 'WyndSteps', 510, 'HighWynd-Stairs'

@@ -7,7 +7,7 @@
 #include "AudioMixerBlueprintLibrary.h"
 #include "Components/AudioComponent.h"
 #include "Camera/CameraComponent.h"
-#include "HAL/IConsoleManager.h"
+#include "WyndReelAudio.h"
 #include "Misc/CommandLine.h"
 #include "Misc/App.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -78,13 +78,6 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
         FMath::IsNearlyEqual(FApp::GetFixedDeltaTime(),1./60.,.0001))?2:1;
     const int Frame=Tick/Rate-Start;
     const int Sample=Tick-(Start-Intro)*Rate;
-    // UE 5.9's offline mixer retains the 1/30 s step from device startup.
-    // Render one audio block per pair of video frames during this take.
-    if(Film && Sample>=0 && Sample<=(Intro+Length)*Rate)
-    {
-        static auto* Mixer=IConsoleManager::Get().FindConsoleVariable(TEXT("au.nrt.RenderEveryTick"));
-        if(Mixer) Mixer->Set(Tick%Rate==0?1:0,ECVF_SetByCode);
-    }
     const double T=double(Sample)/Rate-Intro;
     if(Frame>=-Intro && Frame<43)
     {
@@ -226,7 +219,7 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
     if(Frame==-Intro)
     {
         Check(PickupSlot()==5,TEXT("knife bracket"));
-        if(Film) UAudioMixerBlueprintLibrary::StartRecordingOutput(this,(Intro+Length)/30.f+1.f);
+        if(Film) Wynd::ReelAudio::Start(GetWorld(),(Intro+Length)/30.f+1.f);
     }
     Tap(-197,EKeys::E);
     if(Frame==-174)
@@ -305,7 +298,7 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
     if(Frame==277) Check(Item && Item->Reloading() && !Item->Remaining(),TEXT("empty"));
     if(Frame==323) Check(Item && !Item->Reloading() && Item->Remaining()==12,TEXT("automatic refill"));
     if(Film && Frame==Length)
-        UAudioMixerBlueprintLibrary::StopRecordingOutput(this,EAudioRecordingExportType::WavFile,TEXT("Knight"),TEXT(""));
+        Wynd::ReelAudio::Stop(GetWorld(),TEXT("Knight"));
     if(!Film && (Frame==10 || Frame==41 || Frame==60 || Frame==71 || Frame==88 || Frame==95 || Frame==120 || Frame==323 ||
         (Frame>=20 && Frame<=36 && Frame%4==0) || (Frame>=126 && Frame<=172)))
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Sidearm%03d.png"),Frame),false,false);
@@ -426,11 +419,13 @@ void ARoamController::InspectWynd()
     if(Film && !Row.IsEmpty()) { FilmWynd(Row[0],Tick); return; }
     static const bool Sidearm=FParse::Param(FCommandLine::Get(),TEXT("ValeSidearm"));
     static const bool Primary=FParse::Param(FCommandLine::Get(),TEXT("ValePrimary"));
-    const int First=Armory || Sidearm || Primary?Row.IndexOfByPredicate([](const FWyndDoor& D)
+    static const bool Echo=FParse::Param(FCommandLine::Get(),TEXT("ValeEcho"));
+    const int First=Armory || Sidearm || Primary || Echo?Row.IndexOfByPredicate([](const FWyndDoor& D)
         {return D.Home==EWyndHome::Armory;}):0;
     if(First==INDEX_NONE) { FPlatformMisc::RequestExit(false); return; }
     if(Sidearm) { InspectSidearm(Row[First],Tick); return; }
     if(Primary) { InspectPrimary(Row[First],Tick); return; }
+    if(Echo) { InspectEcho(Row[First],Tick); return; }
     if(Tick>=PanStart && Tick<PanEnd && !Row.IsEmpty())
     {
         static TArray<double> Times;

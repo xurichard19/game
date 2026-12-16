@@ -16,18 +16,21 @@ set "MODE=-fullscreen"
 set "SIZE="
 set "CHECK="
 if /I "%~1"=="primary" set "CHECK=primary"
-for %%M in (inspect study concepts film walk reverse bench turns roam audit homes armory sidearm threshold church keep castcheck castreel stairreel cryptcheck vespercheck) do if /I "%~1"=="%%M" set "CHECK=%%M"
+if /I "%~1"=="horsecheck" set "CHECK=horsecheck"
+for %%M in (inspect study concepts film walk reverse bench turns roam audit homes armory sidearm echo threshold church keep castcheck castreel stairreel cryptcheck vespercheck) do if /I "%~1"=="%%M" set "CHECK=%%M"
 if defined CHECK set "MODE=-windowed"
 if /I "%~1"=="windowed" set "MODE=-windowed"
 if /I "%MODE%"=="-windowed" set "SIZE=-ResX=1600 -ResY=900"
 for %%M in (bench turns film) do if /I "%CHECK%"=="%%M" set "SIZE=-ResX=1920 -ResY=1080"
 if /I "%~1"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
 if /I "%~2"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
+if /I "%CHECK%"=="horsecheck" if /I "%~2"=="1080p" set "SIZE=-ResX=1920 -ResY=1080"
 rem Use the current desktop size instead of reusing the last window's dimensions.
 if not defined SIZE for /f "tokens=1,2" %%X in ('powershell.exe -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.Windows.Forms; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; Write-Output ('{0} {1}' -f $b.Width,$b.Height)"') do set "SIZE=-ResX=%%X -ResY=%%Y"
 rem Gameplay loads packages by path. Keep asset discovery and Python for the editor and import tools.
 set "OPTIONS=-game %MODE% %SIZE% -NoSplash -NoLiveCoding -NoScreenMessages -NoP4 -AssetGatherAll=false -DisablePython"
 if /I "%~1"=="cast" set "OPTIONS=%OPTIONS% -ValeCast"
+if /I "%~1"=="horse" set "OPTIONS=%OPTIONS% -ValeHorse"
 if /I "%~1"=="stairs" set "OPTIONS=%OPTIONS% -ValeCast -WyndSteps"
 if /I "%~1"=="crypt" set "OPTIONS=%OPTIONS% -ValeCrypt"
 if /I "%~1"=="vesper" set "OPTIONS=%OPTIONS% -ValeVesper"
@@ -38,6 +41,9 @@ exit /b 0
 
 :inspect
 set "RUN=Vale%CHECK%"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="night" set "RUN=Valehorsenight"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="bench" set "RUN=Valehorsebench"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="visit" set "RUN=Valehorsevisit"
 if /I "%CHECK%"=="castcheck" if /I "%~3"=="night" set "RUN=Valecastnight"
 if /I "%CHECK%"=="stairreel" if /I "%~3"=="night" set "RUN=Valestairnight"
 if /I "%CHECK%"=="vespercheck" if /I "%~3"=="night" set "RUN=Valevespernight"
@@ -45,6 +51,13 @@ set "LOG=%CD%\Saved\Logs\%RUN%.log"
 set "TEST=-RenderOffscreen -DunInspect -Vale%CHECK%"
 set "AUDIO=-NoSound"
 set "FPS=60"
+if /I "%CHECK%"=="horsecheck" (
+    set "FPS=30"
+    if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
+    if /I "%~3"=="film" set "TEST=%TEST% -HorseFilm"
+    if /I "%~3"=="bench" set "TEST=%TEST% -HorseBench -HorseReference=%~4"
+    if /I "%~3"=="visit" set "TEST=%TEST% -ValeHorse"
+)
 if /I "%CHECK%"=="castcheck" set "TEST=%TEST% -ValeCast -ValeAudit -AuditRoute=Tools/Figures/CastRoute.txt"
 if /I "%CHECK%"=="castcheck" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
 if /I "%CHECK%"=="cryptcheck" set "TEST=%TEST% -ValeCrypt -ValeAudit -AuditRoute=Tools/Figures/CryptRoute.txt"
@@ -68,11 +81,19 @@ if /I "%CHECK%"=="armory" set "TEST=%TEST% -ValeHomes"
 if /I "%CHECK%"=="threshold" set "AUDIO=-DeterministicAudio"
 if /I "%CHECK%"=="roam" set "AUDIO=-DeterministicAudio"
 if /I "%CHECK%"=="threshold" set "FPS=30"
+if /I "%CHECK%"=="echo" (
+    set "TEST=%TEST% -ValeHomes -AudioCallbackBufferFrameSize=400"
+    set "AUDIO=-DeterministicAudio"
+)
 for %%M in (sidearm primary) do if /I "%CHECK%"=="%%M" (
     set "TEST=%TEST% -ValeHomes"
-    if /I "%~2"=="reel" set "TEST=%TEST% -ValeHomes -ValeReel"
+    if /I "%~2"=="reel" set "TEST=%TEST% -ValeHomes -ValeReel -AudioCallbackBufferFrameSize=400"
     set "AUDIO=-DeterministicAudio"
     if /I not "%~2"=="reel" set "FPS=30"
+)
+if /I "%CHECK%"=="primary" if /I "%~2"=="steady" (
+    set "TEST=%TEST% -ValeSteady"
+    set "FPS=60"
 )
 if /I "%CHECK%"=="concepts" set "TEST=%TEST% -ValeStudy"
 if /I "%CHECK%"=="church" set "TEST=%TEST% -OrraReview -OrraWalk"
@@ -85,6 +106,10 @@ if /I "%CHECK%"=="turns" set "TIMING="
 if errorlevel 1 goto :testfail
 findstr /I /C:"Failed to compile Material /Game/" /C:"missing usage flag Nanite" /C:"Ensure condition failed" /C:"Fatal error" /C:"BLACKTHORN_MISSING" /C:"VALE_LANDING" /C:"VALE_LEG FAIL" "%LOG%" >nul && goto :testfail
 findstr /C:"BLACKTHORN_KIT " "%LOG%" >nul || goto :testfail
+if /I "%CHECK%"=="horsecheck" (
+    findstr /C:"HORSE_REVIEW PASS" "%LOG%" || goto :testfail
+    goto :passed
+)
 if /I "%CHECK%"=="vespercheck" (
     findstr /C:"VESPER_REVIEW PASS" "%LOG%" || goto :testfail
     goto :passed
@@ -128,6 +153,11 @@ if /I "%CHECK%"=="keep" (
 )
 if /I "%CHECK%"=="threshold" (
     findstr /C:"WYND_FILM PASS" "%LOG%" || goto :testfail
+    goto :passed
+)
+if /I "%CHECK%"=="echo" (
+    findstr /C:"WYND_ECHO_" "%LOG%"
+    findstr /C:"WYND_ECHO PASS" "%LOG%" || goto :testfail
     goto :passed
 )
 if /I "%CHECK%"=="primary" (

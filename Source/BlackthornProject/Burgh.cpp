@@ -334,7 +334,8 @@ namespace
     void FitCloses(FVale& Town,const TArray<FTenement>& Houses)
     {
         FRandomStream Tenant(83077);
-        TArray<V> Counters,Nets,Cloths;
+        TArray<V> Counters,Nets,Cloths,Bays;
+        FRandomStream Joiner(26082);
         auto Spaced=[](const TArray<V>& Points,V P,double Radius)
         {
             return !Points.ContainsByPredicate([&](V Q){return V::DistSquared2D(P,Q)<Radius*Radius;});
@@ -356,6 +357,25 @@ namespace
                     if(&Other!=&Plot && Overlaps(Bay,Other))return false;
                 return true;
             };
+            // Deep rear windows open onto a drying cupboard in some service
+            // lanes. Its knees sit above head height, even on a rising lane.
+            if(Form<6 && (Close || Wharf || P.Z<52.) && Joiner.FRand()<.42f)
+            {
+                const V Back=Plot.Origin-F*Plot.HalfDepth;
+                const V Window=Back+R*(2.9*Scale.Y*Joiner.RandRange(-1,1));
+                const V Sill=Window+Z*(4.47*Scale.Z);
+                bool Free=Exposed(Window,-F,1.34,1.04*Scale.Y) && Spaced(Bays,Window,19.);
+                for(double End:{-1.,0.,1.})
+                {
+                    const V Foot=Window-F*.89+R*End;
+                    if(Sill.Z-.87*Scale.Z-Understory::FloorAt(Foot.X,Foot.Y)<2.73) Free=false;
+                }
+                if(Free)
+                {
+                    Town.Kit.Add(TEXT("ValeFaceLouvre"),Sill,Yaw+180.,Scale);
+                    Bays.Add(Window);
+                }
+            }
             // Shop boards occupy the existing flagged entrance apron. Leave
             // both door jambs and the downspout clear, even on narrow plots.
             if(Trade && Scale.Z>.75)
@@ -428,8 +448,8 @@ namespace
                 }
             }
         }
-        UE_LOG(LogTemp,Display,TEXT("VALE_CLOSES %d counters, %d awnings, %d net racks on gables"),
-            Counters.Num(),Cloths.Num(),Nets.Num());
+        UE_LOG(LogTemp,Display,TEXT("VALE_CLOSES %d counters, %d awnings, %d net racks on gables, %d drying bays"),
+               Counters.Num(),Cloths.Num(),Nets.Num(),Bays.Num());
     }
 }
 
@@ -437,6 +457,7 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
 {
     FRandomStream Build(51173),Joinery(27563),Roofs(56893);
     TArray<TPair<V,int>> Fronts;
+    TArray<TPair<V,int>> Crofts;
     TArray<FTenement> Tenements;
     const FName Family[]={TEXT("ValeHouseA"),TEXT("ValeHouseB"),TEXT("ValeHouseC"),TEXT("ValeHouseD"),
                           TEXT("ValeHouseE"),TEXT("ValeHouseF"),TEXT("ValeHouseG")};
@@ -536,7 +557,39 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
                 Blockers.Block(P+R*Y0,Face*.83,R*.46,1.48,Stone);
             return;
         }
-        Kit.Add(Family[Model],P,Yaw.Yaw,Scale);
+        if(Croft)
+        {
+            // Each outfield has a slightly different mix of byres, dairies
+            // and wool lofts. Prefer another roofline within sight of a neighbour.
+            // Keep the town planner's random stream and original street datum.
+            const FName Shell[]={TEXT("ValeHouseG"),TEXT("ValeHouseH"),TEXT("ValeHouseI")};
+            const int First=(Crofts.Num()+1)%3;
+            int Roof=First;
+            double Best=-1.;
+            for(int I=0;I<3;++I)
+            {
+                const int Choice=(First+I)%3;
+                double Gap=60.*60.;
+                for(const auto& Other:Crofts)
+                    if(Other.Value==Choice) Gap=FMath::Min(Gap,V::DistSquared2D(P,Other.Key));
+                if(Gap>Best) { Roof=Choice; Best=Gap; }
+            }
+            Crofts.Emplace(P,Roof);
+            Kit.Add(Shell[Roof],P,Yaw.Yaw,Scale);
+            if(FParse::Param(FCommandLine::Get(),TEXT("AuditCrofts")))
+            {
+                const V Road=P+Face*7.;
+                UE_LOG(LogTemp,Display,TEXT("VALE_CROFT %s%d %.2f %.2f %.1f 13 0"),
+                    *Shell[Roof].ToString(),Crofts.Num(),Road.X,Road.Y,(-Face).Rotation().Yaw);
+            }
+            if(Roof) Kit.Add(Roof==1?TEXT("ValeFaceDairy"):TEXT("ValeFaceFleece"),P,Yaw.Yaw,Scale);
+            // The crocks and working tools all stand on the same paved apron.
+            // Stop short of the arched doorway and leave the full path open.
+            const double End=Roof?-.53:-1.31;
+            Blockers.Block(P+Face*.42+R*((End-4.01)*.5*Scale.Y)-Z*.03,
+                Face*.36,R*((End+4.01)*.5*Scale.Y),.971*Scale.Z,Bark,Wood);
+        }
+        else Kit.Add(Family[Model],P,Yaw.Yaw,Scale);
         Kit.Add(Detail[Model],P,Yaw.Yaw,Scale);
         // Match the surviving oil lamps on the stone and merchant fronts in ValeHouses.py.
         if(Style==0 || Style==2) Lights.Add(P+Face*.96+R*2.5*Scale.Y+Z*2.43*Height);

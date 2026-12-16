@@ -14,7 +14,8 @@ struct Grain {
     }
 } f;
 int id=(int)round(Finish.x);
-float3 p=Pos*.01-Origin.xyz;
+bool guard=Origin.w==1.25;
+float3 p=guard?Sculpt*.01+float3(26.38,20.,.48):Pos*.01-Origin.xyz;
 float3 N=Parameters.TangentToWorld[2];
 float flat=smoothstep(.5,.9,abs(N.z));
 float rim=1.-saturate(abs(dot(Eye,N)));
@@ -38,7 +39,7 @@ float grit=(f.n(q*137.)-.5)*fine;
 float fleck=(f.n(q*32.+.43*cloud)-.5)*mid;
 float ao=saturate(Finish.y);
 float cavity=1.-ao;
-float3 tint=pow(max(Paint.rgb,.005),2.2);
+float3 tint=guard?max(.001,Paint.rgb):pow(max(Paint.rgb,.005),2.2);
 float3 col=tint;
 float2 slope=0.;
 Occlusion=ao;
@@ -49,7 +50,175 @@ Glow=0.;
 // Finish changes at joints, so samples use the unbroken UV gradients.
 // The offsets disguise resets at instanced bays without dragging the grain.
 float2 shift=frac(Paint.rg*float2(29.57,13.19)+Batch*float2(.773,.491));
-[branch] if(id==57 || id==23 || id==42) {
+// The postern opens onto the cliff in the same lighting space as the gaol.
+// The distant escarpments receive skylight above the mist line.
+float3 yard=p-float3(27.,12.,0.);
+if(id==81) {
+    float3 dir=normalize(-Eye);
+    float h=max(0.,dir.z);
+    float2 plane=dir.xy*1.59/(.232+h)+float2(.0043,-.0022)*TimeSec;
+    float cl=f.n(plane)*.49+f.n(plane*2.07+.4)*.27+f.n(plane*4.08+.63)*.15
+            +f.n(plane*8.6)*.065+f.n(plane*18.71)*.025;
+    cl+=.028*(f.n(plane*37.3)-.5)+.016*(f.n(plane*73.9)-.5);
+    float oc=smoothstep(.24,.75,cl);
+    float sun=saturate(dot(dir,normalize(float3(.385,1.,.183))));
+    float3 blue=lerp(float3(.71,.78,.86),float3(.083,.159,.244),smoothstep(.0,.79,h));
+    float3 silver=lerp(float3(.63,.586,.528),float3(.109,.117,.139),smoothstep(.28,.70,cl));
+    float3 low=lerp(blue,silver,oc)+float3(.95,.568,.278)*pow(sun,24.)*(1.48-oc);
+    float halo=pow(sun,460.)+1.8*smoothstep(.99976,.99998,sun);
+    float3 moon=(low*float3(.027,.049,.106)+halo*float3(.32,.42,.58))*(.76-.32*oc);
+    float slit=exp(-31.*abs(dir.z-.119))*(.29+.71*pow(sun,5.));
+    float3 dawn=lerp(low*float3(.281,.333,.395),low*float3(.92,.63,.389),slit);
+    Glow=lerp(moon*.89,dawn+halo*float3(.83,.45,.212)*(1.-oc),Daylight);
+    Bump=float3(0.,0.,1.);
+    Spec=0.; Rough=1.; Occlusion=1.;
+    return float3(0.,0.,0.);
+} else if(id==79 || id==80 || id==82) {
+    float rangeM=length(yard.xy-float2(0.,6.));
+    float3 mineral=StrataColor.SampleGrad(RockColorSampler,wall*.17,wx*.17,wy*.17).rgb;
+    float coarse=f.n(wall*.216+.44*age);
+    float stripes=f.n(wall*float2(.17,1.05)+.09*coarse);
+    float2 grain=StrataNormal.SampleGrad(RockNormalSampler,wall*.17,wx*.17,wy*.17).rg*2.-1.;
+    float2 seams=wall*float2(.42,1.69)+float2(.113*stripes,wall.x*.217+.41*coarse);
+    float bedding=smoothstep(.025,.22,abs(frac(seams.y+.17*f.n(seams))-.5));
+    float relief=saturate(dot(N,normalize(float3(.46,-.27,.85)))+.68*grain.y-.35*grain.x);
+    float3 rock=tint*(.16+.77*coarse+stripes*.39)*clamp(mineral*5.,.37,1.64)*(.57+.43*bedding);
+    rock=lerp(rock,float3(.051,.062,.037)*(.63+cloud),smoothstep(.35,.94,N.z)*age);
+    if(id==80) rock=tint*(.55+.51*age);
+    if(id==82) rock=float3(.054,.093,.118)*(.81+.65*f.n(yard.xy*float2(.64,4.)+.082*TimeSec));
+    float veil=saturate((rangeM-18.)*.0042+.019*max(0.,3.-yard.z)+.09*coarse);
+    float3 sky=lerp(float3(.012,.019,.032),float3(.118,.168,.204),Daylight);
+    float3 ambient=rock*(.19+1.39*relief)*lerp(float3(.12,.22,.47),float3(.73,.717,.666),Daylight);
+    Glow=lerp(ambient,sky,veil*.71);
+    col=rock*.57;
+    if(id==80 && rangeM<11.) Glow=rock*.052;
+    Rough=.83; Spec=.12;
+} else if(id>=83 && id<=89) {
+    // The burial shelf sits under the lip of the court. Wet rubble stays
+    // dark and the bleached ridges catch light from the mouth of the cleft.
+    float2 st=yard.xy+float2(.54,.83)*yard.z;
+    float soil=f.n(st*float2(.73,.48)+.46*age);
+    float wash=f.n(st*float2(16.7,9.2)+.83*cloud);
+    float dirt=saturate(.19+.38*(1.-N.z)+.57*cavity+.37*wash-.16*soil);
+    float3 silt=float3(.061,.039,.021)*(.54+.78*cloud);
+    float2 stoneAt=uv*.431;
+    float3 slag=StrataColor.SampleGrad(RockColorSampler,stoneAt,ux*.431,uy*.431).rgb;
+    float2 detail=StrataNormal.SampleGrad(RockNormalSampler,stoneAt,ux*.431,uy*.431).rg*2.-1.;
+    float luster=clamp(4.56*slag.g,.39,1.46);
+    col=tint*(.73+.38*wash+.22*cloud);
+    Spec=.142;
+    Rough=.712+.173*wash;
+    slope=float2(grit,fleck)*.27;
+    if(id==83) {
+        col=lerp(col*float3(.968,1.,.981),silt,.605*dirt*dirt);
+        col*=.646-.32*cavity;
+        Rough=.47+.34*dirt;
+        slope*=.6;
+    } else if(id==84) {
+        float weave=Twill.SampleGrad(TwillSampler,uv*2.15,ux*2.15,uy*2.15).r;
+        col*=.63+.84*weave+.15*grit;
+        col=lerp(col,silt,.61*dirt);
+    } else if(id==85 || id==86) {
+        float vein=f.n(uv*float2(.63,3.24)+.32*soil);
+        float clear=smoothstep(.34,.79,.55*soil+.52*cloud+.14*wash);
+        col*=luster*(.47+.71*vein+.37*clear);
+        col=lerp(col,col*float3(.49,.635,.33),clear*flat);
+        col*=id==85?.63:.87;
+        Rough=lerp(.388,.832,clear);
+        slope=detail*.82+.15*float2(grit,fleck);
+        Spec=.059;
+    } else if(id==87) {
+        col=lerp(col*float3(.722,.761,.702),silt,.62*dirt);
+    } else if(id==88) {
+        col*=.52+.37*wash+.3*grit;
+        col=lerp(col,silt,.38*dirt);
+    }
+    Glow=col*lerp(float3(.041,.062,.112),float3(.18,.197,.249),Daylight)*(.35+.65*flat)*ao;
+} else if(id==72) {
+    // Concentric checks bend through the shallow worn saddle of the block.
+    float2 r=yard.xy-float2(.36,6.64);
+    float radi=length((r+float2(.052,-.031))*float2(1.,.89))+.009*f.n(r*12.);
+    float rings=sin(471.*radi+3.1*f.n(r*9.)+.99*fleck+grit*1.89);
+    float cut=f.n(r*float2(152.,5.)+.08*cloud);
+    float pool=1.-smoothstep(.12,.32,abs(r.x+.08*r.y)+.123*(cut+cloud-.9));
+    float blood=saturate(pool*1.45+smoothstep(.52,.76,.57*cut+.37*cloud+.2*fleck)-.19);
+    col=lerp(tint*(.44+.29*cloud+.065*rings*mid+.25*cut),float3(.049,.006,.003)*(.46+.73*cut+.15*grit),blood);
+    Rough=.61-.32*blood+.11*cut;
+    slope=float2(.063*rings+.12*fleck,.19*grit)*mid;
+} else if(id==73 || id==74) {
+    float edge=1.-flat;
+    float fresh=id==73?1.:.12;
+    float grain=f.n(yard.xy*float2(109.,7.3)+.12*cloud)-.5;
+    float streak=f.n(yard.xy*float2(320.,23.)+.26*grain)-.5;
+    float skin=saturate(.32+.55*grain+.31*fleck-.19*cloud+.28*edge);
+    col=tint*(.64+.21*cloud-.26*edge+.13*grain);
+    Rough=lerp(.68,.167,fresh)+.132*skin+.052*fleck;
+    Spec=lerp(.057,.13,fresh)*(.94-.32*skin);
+    Glow=col*float3(.084,.032,.021);
+    slope=float2(.018*grain+.011*grit,.008*fleck);
+    [branch] if(id==73 && abs(height-.48)<.006) {
+        // Measure the wet coat against the actual board tops. Thin patches
+        // show the fibres below. Older crust interrupts the sky reflection.
+        float2 at=yard.xy-float2(.94,6.43);
+        float wash=f.n(at*float2(9.,6.)+.24*cloud+.093*fleck);
+        float depth=saturate((height-.48022)*405.+.26*grain+.075*streak);
+        float distanceOut=length(at*float2(1.77,1.98));
+        float crust=smoothstep(.48,.91,.38*distanceOut+.51*wash+.3*fleck+.13*grit+.16*grain);
+        float body=saturate(depth*(1.49-.9*distanceOut-.66*wash+.19*cloud));
+        float3 fibres=float3(.071,.0066,.0028)*(.86+.81*grain+.52*streak+.23*fleck);
+        col=lerp(fibres,tint*float3(.83,.88,.69),smoothstep(.02,.47,depth));
+        col*=.93-.62*body+.24*fleck+.18*grain*(1.-body);
+        col=lerp(col,float3(.013,.0011,.0005)*(.76+.38*grit),crust);
+        float liquid=smoothstep(.06,.66,depth)*(1.-crust);
+        Rough=lerp(.51,.222,liquid)+.04*fleck+.036*grit;
+        Spec=lerp(.075,.145,liquid);
+        slope+=float2(.116*grain+.066*streak,.092*fleck+.077*grit)*(1.-.83*liquid);
+        float sky=.006+.071*pow(rim,4.);
+        Glow=lerp(float3(.015,.027,.049),float3(.123,.135,.156),Daylight)
+            *sky*liquid*ao*(.31+.69*wash);
+    }
+} else if(id==75) {
+    float3 v=Sculpt*.01;
+    float freckle=smoothstep(.79,.95,.56*f.n(v.xz*221.)+.44*f.n(v.zy*183.));
+    float marble=.57*f.n(v.xz*19.+.26*cloud)+.43*f.n(v.yz*26.);
+    float pores=.54*f.n(v.xz*397.)+.46*f.n(v.yz*473.);
+    col*=float3(.696,.732,.735)*(.69+.34*marble+.25*pores-.16*freckle*mid);
+    col*=lerp(float3(.86,.766,.731),float3(1.,.982,.924),smoothstep(.28,.85,cloud+.17*fleck));
+    col+=tint*float3(.115,.082,.067)*pow(rim,3.);
+    Rough=.547+.13*marble+.18*grit;
+    Spec=.176;
+    slope=float2(grit,pores-.5)*.194;
+} else if(id==76) {
+    float2 tow=uv*float2(353.,295.)+.289*f.n(q*51.);
+    float2 thread=sin(tow*6.283);
+    float weave=.094*thread.x*thread.y+.205*grit;
+    float cloth=Twill.SampleGrad(TwillSampler,uv*3.04,ux*3.04,uy*3.04).r;
+    col*=.387+.63*cloth+.19*fleck+.15*age+weave*fine;
+    float fray=f.n(uv*float2(132.,8.))-.5;
+    col*=float3(.865,.895,.871)*(.988+.22*fray+.174*grit);
+    // Stiff, discoloured cloth around the two apertures.
+    float slit=length((abs(Sculpt.xz*.01)-float2(.033,1.78))*float2(27.,41.));
+    col*=.52+.48*smoothstep(.42,1.73,slit);
+    col+=sqrt(tint)*pow(rim,3.)*.063;
+    slope=thread*.22*fine+.14*float2(grit,fleck);
+    Rough=.893; Spec=.137;
+} else if(id==77) {
+    float white=step(.46,tint.r);
+    float lid=1.-smoothstep(.08,.92,abs(Sculpt.z-177.98));
+    float cornea=saturate(1.-abs(Sculpt.z-177.98)*.83);
+    col=tint*lerp(.66,.252+.16*lid,white)*float3(1.,.923,.891);
+    Rough=.29-.083*cornea; Spec=.192;
+    Glow=tint*(.014+.025*cornea);
+} else if(id==78) {
+    float2 bib=yard.xz-float2(-.62,1.56);
+    float runs=f.n(bib*float2(51.,5.)+.081*age);
+    float stain=smoothstep(.53,.76,.21*cloud+.4*runs+.217*age+.22*fleck+.07*grit+.22*exp(-7.*abs(bib.x)));
+    float scuff=f.n(bib*float2(136.,97.)+.27*cloud);
+    float2 worn=BeamNormal.SampleGrad(RockNormalSampler,uv*1.6,ux*1.6,uy*1.6).rg*2.-1.;
+    col=lerp(tint*(.59+.284*cloud+.24*grit+.4*scuff),float3(.039,.003,.001)*(.23+.62*runs+.32*scuff),stain);
+    Rough=.483+.196*age-.164*stain+.17*fleck;
+    slope=worn*.427+.197*float2(grit,scuff-.5);
+} else if(id==57 || id==23 || id==42) {
     // Flashed glass and striations. Dim the old border, preserve the cool
     // light of the diamond quarries and the heraldic reds and ambers.
     float wisp=f.n(uv*float2(14.,2.4)+.32*cloud);
@@ -108,6 +277,10 @@ float2 shift=frac(Paint.rg*float2(29.57,13.19)+Batch*float2(.773,.491));
     float3 scale=gilt?float3(.032,.07,.052):float3(.105,.041,.016);
     col=tint*(.7+.46*wash+.16*cloud+.27*grit+.2*score);
     col=lerp(col,scale*(.25+wash+.17*fleck),oxide*(gilt?.76:.89));
+    if(prison && yard.y>4. && yard.y<9. && abs(yard.x)<2.49 && !gilt) {
+        col=lerp(tint*float3(.71,.78,.816),col,.236);
+        oxide*=.41;
+    }
     col+=.017*(1.-oxide)*smoothstep(.26,.52,score+.13*grit);
     Metal=lerp(gilt?.86:.78,.13,oxide);
     Rough=clamp((gilt?.246:.368)+.23*arm.g+.27*oxide+.12*score+.13*grit,.23,.91);
@@ -277,10 +450,56 @@ float2 shift=frac(Paint.rg*float2(29.57,13.19)+Batch*float2(.773,.491));
     }
 }
 
+if(prison && yard.y>.015 && id<72) {
+    // Rain-darkened planking and windward stone. The centre dries first.
+    float darken=smoothstep(.22,.75,.43*age+.59*cloud+.14*fleck);
+    if(id==33) {
+        col*=float3(.48,.471,.463)*(.8+.26*cloud);
+        Rough=.39+.31*darken+.096*fleck;
+        Spec=.187;
+        [branch] if(abs(height-.48)<.015 && yard.x>.24 && yard.x<1.98 && yard.y>5.14 && yard.y<7.55) {
+            // Oxidised film wicks into the board fibres beyond the wet lobes.
+            float2 plank=yard.xy;
+            float wick=f.n(plank*float2(129.,6.4)+.17*cloud)-.5;
+            float furrow=f.n(plank*float2(365.,17.2)+.12*age)-.5;
+            float seam=abs(frac(plank.x*(22./4.92)+.5)-.5);
+            float lip=1.-smoothstep(.012,.104,seam);
+            float2 w=plank+float2(.041*fleck,.064*wick+.034*fleck+.019*furrow);
+            float d=length((w-float2(1.018,6.45))/float2(.478,.365));
+            d=min(d,length((w-float2(.819,6.145))/float2(.202,.254)));
+            d=min(d,length((w-float2(.913,6.65))/float2(.16,.234)));
+            d=min(d,length((w-float2(1.36,6.37))/float2(.192,.171)));
+            d=min(d,length((w-float2(1.174,6.187))/float2(.151,.136)));
+            float film=d-.121*fleck-.061*grit-.23*wick;
+            float soak=1.-smoothstep(1.01,1.36,film);
+            float capillary=lip*(1.-smoothstep(.48,.91,abs(w.y-6.31)+.67*abs(w.x-1.02)+.15*wick));
+            float oxidised=1.-smoothstep(.52,.89,length((w-float2(.94,6.39))*float2(.94,.97))+.11*fleck+.12*wick);
+            col*=lerp(1.,float3(.79,.51,.48),oxidised*(.81+.27*furrow));
+            float coverage=saturate(max(soak,capillary));
+            float3 stainWood=col*float3(.64,.138,.084)+float3(.023,.0018,.001)*(.69+.28*cloud+.15*wick);
+            col=lerp(col,stainWood,coverage);
+            Rough=lerp(Rough,.35+.08*wick,coverage);
+            Spec=lerp(Spec,.135,coverage);
+        }
+    }
+    if(id==54 || id==55) {
+        col*=.46+.14*darken;
+        Spec*=.63;
+        Rough=.366+.321*darken;
+    }
+}
+
 // Match the baked masks to the receiver, never to the object on top.
 // Compute derivatives before branching so the mask stays stable in motion.
 float shade=0.;
-[branch] if(!stairs && height<.12) {
+[branch] if(prison && !guard && yard.y>.005 && flat>.3) {
+    bool deck=abs(height-.48)<.036 && abs(yard.x)<2.52 && yard.y>4.8 && yard.y<9.3;
+    float2 stepUV=deck?float2(.25/5.12,.5/5.76):float2(.25/12.8,.5/12.8);
+    float2 at=deck?(yard.xy-float2(-2.56,4.))*stepUV+float2(.75,.5)
+                  :(yard.xy-float2(-6.4,-.2))*stepUV+float2(.75,0.);
+    if(deck || (abs(height)<.075 && abs(yard.x)<6.25 && yard.y<12.48))
+        shade=Contact.SampleGrad(RockNormalSampler,at,dx.xy*stepUV,dy.xy*stepUV).a*flat;
+} else if(!stairs && height<.12) {
     float2 plan=clamp(p.xy/float2(48,24)+float2(0,.5),.002,.998);
     float3 shadow=Contact.SampleGrad(RockNormalSampler,plan,dx.xy/float2(48,24),dy.xy/float2(48,24)).rgb;
     shade=(court?shadow.g:(prison?shadow.b:shadow.r))*(1.-smoothstep(.043,.12,height))*(.39+.61*flat);
@@ -311,6 +530,17 @@ float shade=0.;
 }
 // Add near-field shadow to direct light, including the broad, unshadowed
 // bounce emitters. Do not let their highlights wash out contact points.
+// Both heels describe arcs about the same pivot as the live rig.
+if(prison && !guard && abs(height-.48)<.016 && flat>.68) {
+    float2 a=yard.xy-float2(-.62,8.);
+    float2 sn=sin(Soles.xy),cs=cos(Soles.xy);
+    float2 lateral=cs*a.x+sn*a.y-float2(-.178,.178);
+    float2 along=-sn*a.x+cs*a.y+.134;
+    float2 lift=Soles.zw;
+    float2 d=lateral*lateral*109.+along*along*34.;
+    float2 foot=exp2(-d)*(.69-.41*lift);
+    shade=max(shade,max(foot.x,foot.y)+.105*exp2(-8.1*dot(a,a)));
+}
 float occluded=1.-.91*saturate(pow(saturate(shade-.004),.72)*1.43);
 Occlusion*=occluded;
 col*=occluded*lerp(.39,1.,ao);
@@ -340,5 +570,7 @@ if(stairs && id==55) {
     col*=1.-.41*smoothstep(1.8,2.94,verge);
     Glow+=col*float3(.055,.073,.083)*(.48+lip+.39*saturate(N.z))*ao;
 }
+if(prison && yard.y>0. && id<79)
+    Glow+=col*float3(.064,.091,.138)*(.29+.71*flat)*smoothstep(.0,4.,yard.y)*ao;
 Glow+=col*float3(.029,.034,.044)*ao*(prison?.68:1.+.37*Daylight);
 return saturate(col);

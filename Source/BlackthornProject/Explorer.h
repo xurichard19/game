@@ -104,6 +104,7 @@ private:
     void FilmWynd(const struct FWyndDoor& Door,int Tick);
     void InspectSidearm(const struct FWyndDoor& Door,int Tick);
     void InspectPrimary(const struct FWyndDoor& Door,int Tick);
+    void InspectEcho(const struct FWyndDoor& Door,int Tick);
     bool bWyndReview=false;
     float DoorFade=0.f;
     float WestOpening=0.f;
@@ -115,6 +116,8 @@ private:
     void MoveWestDoor(float Dt);
     void InspectChurch();
     void InspectFigures();
+    void VisitHorse();
+    void InspectHorse();
     bool bChurchReview=false;
     enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town, Wynd, Arch, Ford };
     bool JumpToLandmark(ELandmark Destination);

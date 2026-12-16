@@ -5,12 +5,12 @@
 namespace
 {
     constexpr double Ankle=.125;
-    const FVector Up(0.,0.,1.);
+    const FVector FootingUp(0.,0.,1.);
     double Unit(double T) {return FMath::Clamp(T,0.,1.);}
     double Ease(double T) {T=Unit(T);return T*T*(3.-2.*T);}
     double Sine(double T) {return FMath::Sin(UE_DOUBLE_PI*Unit(T));}
     FQuat Facing(FVector V) {return V.GetSafeNormal2D().Rotation().Quaternion();}
-    FQuat Turn(double Radians) {return FQuat(Up,Radians);}
+    FQuat Turn(double Radians) {return FQuat(FootingUp,Radians);}
     FQuat Pitch(double Radians) {return FQuat(FVector::RightVector,Radians);}
     FTransform Mix(const FTransform& A,const FTransform& B,double T)
     {
@@ -88,7 +88,7 @@ FTransform FWyndSurface::Sole(FVector Point,FVector Forward) const
 {
     // Six samples under the heel, arch and forefoot. Fit a plane to the
     // high spots. A recessed mortar joint mustn't turn the whole boot.
-    const FVector Right=Up^Forward;
+    const FVector Right=FootingUp^Forward;
     double H[3][2];
     double Top=Point.Z-.3;
     for(int J=0;J<3;++J)
@@ -106,7 +106,7 @@ FTransform FWyndSurface::Sole(FVector Point,FVector Forward) const
     }
     Slope=FMath::Clamp(Slope/.476,-.09,.09);
     Cross=FMath::Clamp(Cross/.264,-.08,.08);
-    const FVector Normal=(Up-Forward*Slope-Right*Cross).GetSafeNormal();
+    const FVector Normal=(FootingUp-Forward*Slope-Right*Cross).GetSafeNormal();
     Point.Z=Top-.05;
     for(int J=0;J<3;++J)
     for(int K=0;K<2;++K)
@@ -175,7 +175,7 @@ bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector
     }
 
     const FVector Ahead=Ground.Stair.GetRotation().GetForwardVector();
-    const FVector Right=Up^Ahead;
+    const FVector Right=FootingUp^Ahead;
     Down=Facing(-Ahead);
     TArray<FTransform> Out;
     Out.SetNum(Num);
@@ -242,7 +242,7 @@ bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector
     // uphill lip. Each seven-course module has its own measured scale.
     auto Course=[&](int I)
     {
-        return StairBase+Ahead*((I+.452)*Run)+Up*((I+.84)*Ground.Rise);
+        return StairBase+Ahead*((I+.452)*Run)+FootingUp*((I+.84)*Ground.Rise);
     };
     Road(From,StairBase-Ahead*(Run*.55+.081));
     Enter=Steps.Last().At;
@@ -367,7 +367,7 @@ FTransform FWyndWalk::Swing(int32 I,double Phase,double& Flex) const
     const double HeelEdge=Knight?.077:.105;
     const FVector Pivot(Angle>=0.?Ball:-HeelEdge,0,0);
     const FQuat Roll=Pitch(Angle);
-    FVector Offset=Pivot+Roll.RotateVector(Up*Ankle-Pivot);
+    FVector Offset=Pivot+Roll.RotateVector(FootingUp*Ankle-Pivot);
     Offset.Z+=.098*FMath::Sin(FMath::Max(0.,Angle-(Mage?0.:Flex)));
     P+=Heading.RotateVector(Offset);
     return FTransform(Heading*Roll,P);
@@ -423,9 +423,9 @@ void FWyndWalk::Solve(TArrayView<FTransform> Out,const FTransform* Feet,double W
             const FQuat Hem=FQuat::Slerp(FQuat::Identity,Out[L.Hip].GetRotation(),Knight?.42:.86);
             Out[L.Hem].SetRotation(FQuat::Slerp(Out[L.Hem].GetRotation(),Hem,Weight));
         }
-        else Out[L.Hem].AddToTranslation(Up*((RestZ-Body.Z)*100.));
+        else Out[L.Hem].AddToTranslation(FootingUp*((RestZ-Body.Z)*100.));
     }
-    if(Mage) Out[Train].AddToTranslation(Up*((RestZ-Body.Z)*100.));
+    if(Mage) Out[Train].AddToTranslation(FootingUp*((RestZ-Body.Z)*100.));
 }
 
 void FWyndWalk::Evaluate(const UFigureSteps& Clip,double Seconds,TArrayView<FTransform> Out) const
@@ -445,7 +445,7 @@ void FWyndWalk::Evaluate(const UFigureSteps& Clip,double Seconds,TArrayView<FTra
             FTransform Shoe=Foot(Out,S);
             const auto Floor=Mix(Approach[K].Floor[S],Approach[K+1].Floor[S],F-K);
             // Transform around the sole, keeping the original heel roll.
-            const FVector Relative=Up*(Shoe.GetLocation().Z-Home.Z);
+            const FVector Relative=FootingUp*(Shoe.GetLocation().Z-Home.Z);
             Feet[S]=FTransform(Floor.GetRotation()*Shoe.GetRotation(),
                                Floor.GetLocation()+Floor.GetRotation().RotateVector(Relative));
             Height+=Floor.GetLocation().Z*.5;
@@ -506,7 +506,7 @@ void FWyndWalk::Evaluate(const UFigureSteps& Clip,double Seconds,TArrayView<FTra
         Sample[Spine].SetRotation(Pitch(.096*Climb+.032*Drop)*Sample[Spine].GetRotation());
         const FQuat LeadTurn=FQuat::Slerp(Heading.Inverse()*FQuat::Slerp(B.Heading,Next.Heading,T),FQuat::Identity,.48);
         Sample[Head].SetRotation(LeadTurn*Pitch(.13*Drop-.06*Climb)*Sample[Head].GetRotation());
-        Sample[Pelvis].AddToTranslation(Up*(-1.15*Climb-.8*Drop));
+        Sample[Pelvis].AddToTranslation(FootingUp*(-1.15*Climb-.8*Drop));
         for(int S=0;S<2;++S)
         {
             const int K=Support(I)==S?I:I-1;
@@ -519,7 +519,7 @@ void FWyndWalk::Evaluate(const UFigureSteps& Clip,double Seconds,TArrayView<FTra
                 // Lift the leading folds with the knee. The rear train
                 // follows the previous course, including on descent.
                 const double Lift=FMath::Max(0.,Feet[S].GetLocation().Z-Centre.Z-Ankle);
-                Sample[Legs[S].Hem].AddToTranslation(Up*(100.*(Lift*.43+.11*Climb)));
+                Sample[Legs[S].Hem].AddToTranslation(FootingUp*(100.*(Lift*.43+.11*Climb)));
             }
         }
         if(Mage)
@@ -536,7 +536,7 @@ void FWyndWalk::Evaluate(const UFigureSteps& Clip,double Seconds,TArrayView<FTra
         const int32 K=FMath::FloorToInt(H);
         Ceiling=FMath::Lerp(Heights[K],Heights[(K+1)%Heights.Num()],H-K);
         if(!TrainLift.IsEmpty())
-            Out[Train].AddToTranslation(Up*(100.*FMath::Lerp(TrainLift[K],TrainLift[(K+1)%Heights.Num()],H-K)));
+            Out[Train].AddToTranslation(FootingUp*(100.*FMath::Lerp(TrainLift[K],TrainLift[(K+1)%Heights.Num()],H-K)));
     }
     Solve(Out,Feet,Blend*Moving,Ceiling);
     Out[0].ScaleTranslation(100.);
@@ -568,7 +568,7 @@ bool FWyndWalk::Inspect(const UFigureSteps& Clip,const FWyndSurface& Ground) con
         if(T<.17)
         {
             const auto Shoe=Foot(Pose,Support(K));
-            Slip=FMath::Max(Slip,(Shoe.TransformPosition(-Up*Ankle)-Steps[K].Sole.GetLocation()).Size());
+            Slip=FMath::Max(Slip,(Shoe.TransformPosition(-FootingUp*Ankle)-Steps[K].Sole.GetLocation()).Size());
             ++Hits;
         }
         for(int S=0;S<2;++S)

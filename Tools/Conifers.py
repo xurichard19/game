@@ -3,7 +3,7 @@ to render the alpha-tested bough used in the forest material. build() assembles 
 16 m trees from the Poly Haven fir_tree_01 trunk scans and layered branch fans.
 The downloaded glTF serves as vertex data only. No third-party code is evaluated.
 """
-from math import cos, sin, tau
+from math import atan2, cos, sin, tau
 from pathlib import Path
 from random import Random
 import json
@@ -240,6 +240,30 @@ def simplify(obj, goal):
     return obj
 
 
+def wrap_bark(data, centre):
+    """Wrap a continuous bark scan from the flared roots to the leader.
+
+    The original upper stem islands sample streaks in the trunk atlas padding,
+    especially after simplification. Use the branches' tiling scan on these
+    faces, with one full turn around the local axis and the grain running up.
+    """
+    layers = data.uv_layers.active.data
+    turns, heights = [], []
+    for v in data.vertices:
+        radial = v.co - centre(v.co.z)
+        turns.append(.5 + atan2(radial.y, radial.x)/tau)
+        # Account for the longer run down the flare of the root collar.
+        flare = max(0., radial.length-.22)*max(0.,1.-v.co.z/1.44)
+        heights.append((v.co.z-.45*flare)*.73)
+    for face in data.polygons:
+        start = turns[face.vertices[0]]
+        for loop in face.loop_indices:
+            i = data.loops[loop].vertex_index
+            # Unwrap on the short arc across the seam, per corner.
+            u = turns[i] + round(start - turns[i])
+            layers[loop].uv = (u, heights[i])
+
+
 class Plantation:
     def __init__(self,source,variant):
         self.index = variant
@@ -289,9 +313,9 @@ class Plantation:
         radius = np.linalg.norm(bole[:,:2],axis=1)
         taper = np.clip((radius-.25)/.68,0.,1.)**1.2
         bole[:,2] -= taper*np.clip(1.-bole[:,2]/.67,0.,1.)*.87
-        trunk = mesh(name+"_trunk",bole.tolist(),self.tri.tolist(),self.uv,
-                     material("FirTrunk"+("A" if not self.index else "B")))
-        simplify(trunk,1350)
+        trunk = mesh(name+"_trunk",bole.tolist(),self.tri.tolist(),self.uv,material("FirBark"))
+        simplify(trunk,1120)
+        wrap_bark(trunk.data, lambda h: warp(self.axis(h/scale)))
         vs,ts,uvs = self.stubs
         stubs = mesh(name+"_deadwood",warped(vs).tolist(),ts.tolist(),uvs,material("FirBark"))
         simplify(stubs,610)
@@ -332,11 +356,31 @@ class Plantation:
             turn = match*(width*rand(-.18,.18))
             tip = root+vec
             idx = len(sprigs)
-            sprigs.extend((root-across,root+across,halfway-across,halfway+across,
-                           tip-across-turn,tip+across+turn))
-            u = rng.randrange(2)
-            coords.extend(((u,0),(1-u,0),(u,.52),(1-u,.52),(u,1),(1-u,1)))
+            # Trim the two planes to the baked spray at each V row. The same
+            # fractions in UV and model space keep the needles at their
+            # original scale, with about half the area testing empty alpha.
+            flip = rng.choice((1,-1))
+            for at,lateral,v,span in ((root,across,0.,.62),
+                                      (halfway,across,.52,.67),
+                                      (tip,across+turn,1.,.18)):
+                sprigs.extend((at-lateral*span,at+lateral*span))
+                coords.extend(((.5-.5*span*flip,v),(.5+.5*span*flip,v)))
             strips.extend(((idx,idx+1,idx+3,idx+2),(idx+2,idx+3,idx+5,idx+4)))
+
+        # The exposed side of a leaning pine loses its long lateral shoots.
+        # Apply the same bias to scanned and generated whorls, strongest
+        # high in the crown, without moving any bough away from its socket.
+        def branch_shape(points):
+            base = points[0]
+            ray = points[-1]-base
+            lee = (ray.x-.35*ray.y)/max(.05,ray.length)
+            wind = min(1.,base.z/11.)*max(0.,-sweep*lee)
+            reach = 1.-.42*wind
+            result = [base]
+            for p in points[1:]:
+                d = p-base
+                result.append(base+Vector((d.x*reach,d.y*reach,d.z-.27*wind*d.length)))
+            return result
 
         limbs = list(self.limbs)
         if len(limbs)>92:
@@ -355,7 +399,7 @@ class Plantation:
             points[0] -= axis*.021
             if q.z>14.5:
                 points = [Vector((p.x,p.y,min(p.z,15.66))) for p in points]
-            self.bough(points, stem, spray, rng, high)
+            self.bough(branch_shape(points),stem,spray,rng,high)
         for i in range(fill):
             t = (i+rand(.03,.96)) / fill
             a = i*2.39996+rand(-.55,.55)
@@ -370,7 +414,7 @@ class Plantation:
             branch=[p, p+d*length*.32+Z*(bend-.06),
                     p+d*length*.67+u*rand(-.2,.2)+Z*bend,
                     p+d*length+Z*(bend+.18)]
-            self.bough(branch,stem,spray,rng,high)
+            self.bough(branch_shape(branch),stem,spray,rng,high)
         # Gaps beneath the crown hold broken, drooping limbs in mature trees.
         # Young trees retain more low growth, with little green on the shaded side.
         for i in range(low):
@@ -384,7 +428,7 @@ class Plantation:
             branch = [p,p+d*(.35*length)-Z*.13,
                       p+d*(.71*length)-Z*rand(.28,.58)+u*.06,
                       p+d*length-Z*rand(.31,.75)-u*.043]
-            self.bough(branch,stem,spray,rng,False)
+            self.bough(branch_shape(branch),stem,spray,rng,False)
         # Narrow terminal leader. No card should extend above the 16 m reference.
         top = warp(self.axis(self.top))
         stem([top,top+Z*.55,top+Z*.84],.036)
@@ -398,9 +442,7 @@ class Plantation:
         spray(top+Z*.38,Z*.5,1.57,.27,0.)
         limbs = mesh(name+"_limbs",wood,tubes,wooduv,material("FirBark"))
         foliage = mesh(name+"_needles",sprigs,strips,coords,material("Branch"))
-        # UE drops the fine twigs before it drops the bole or needle cards.
-        # Keep that expendable material last so compacting a reduced LOD
-        # cannot bind opaque bark to every surviving needle spray.
+        # The trunk and branches share one opaque section at every LOD.
         objects = [trunk,foliage,stubs,limbs]
         zmax = max(v.co.z for ob in objects for v in ob.data.vertices)
         for ob in objects:
@@ -419,14 +461,14 @@ class Plantation:
             return
         axis = delta.normalized()
         width = Z.cross(axis).normalized()
-        segments = 3 if length>1.55 else 2
+        segments = 3 if length>1.55 else 2 if length>.61 else 1
         def at(t):
             v = min(t,.99999)*(len(points)-1)
             j = int(v)
             return points[j].lerp(points[j+1],v-j)
         stem([at(i/segments) for i in range(segments+1)],min(.089,.024+length*.022))
         bulk = min(1.16,.23+.48*length)
-        count = max(3,min(13,int(length*(5.2 if high else 4.45)+.8)))
+        count = max(3,min(12,int(length*(4.78 if high else 4.08)+.8)))
         sag = max(0.,1.-points[0].z/14.)
         for j in range(count):
             sign = 1 if j%2 else -1
@@ -448,8 +490,8 @@ class Plantation:
 def build():
     src=Source()
     a,b=Plantation(src,0),Plantation(src,1)
-    return {"PineA":a.make("PineA",7377,1.03,1.47,.06,2,False,5),
-            "PineB":b.make("PineB",1578,1.17,1.68,-.22,20,True,27),
-            "PineC":a.make("PineC",5802,.81,1.29,-.67,18,False,13),
-            "PineD":b.make("PineD",4617,1.32,1.94,.51,35,True,33)}
+    return {"PineA":a.make("PineA",7377,1.03,1.47,.11,2,False,5),
+            "PineB":b.make("PineB",1578,1.14,1.68,-.49,16,True,27),
+            "PineC":a.make("PineC",5802,.78,1.29,-1.03,13,False,13),
+            "PineD":b.make("PineD",4617,1.32,1.94,.78,31,True,33)}
 

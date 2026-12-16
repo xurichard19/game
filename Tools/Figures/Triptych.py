@@ -480,25 +480,30 @@ def fitting():
     yield shots[7]
 
 
-CENTERS = [-2.485,-1.57,-.29,1.456,2.96]
+# Left to right in both the linked cast and the standalone --scale render.
+CENTERS = dict(doctor=-3.11, ripper=-2.014, knight=-.78, angel=.96, mage=2.54, executioner=3.608)
+SCALE_SIZE = (3768,1530)
+MAGE = 'II   Sorcerer'
 
 
 def scale_camera():
-    light('Far west',(-4,-2,3.45),(-2.6,0,1.3),114,1.62,2.22,(1,.86,.73))
-    light('Far east',(4.3,-2,3.15),(2.75,0,1.3),184,1.75,2.2,(.94,.92,1))
-    return camera('08   /   Heights',(.31,-11,1.94),(.31,0,1.385),6.88)
+    light('Far west',(-4.55,-2,3.45),(-3.1,0,1.3),138,1.62,2.22,(1,.86,.73))
+    light('Far east',(4.8,-2,3.15),(3.25,0,1.3),205,1.75,2.2,(.94,.92,1))
+    light('Hood edge',(3.42,1.09,2.59),(2.54,0,1.47),66,.58,1.38,(.77,.82,1.))
+    return camera('08   /   Heights',(.31,-11,1.94),(.31,0,1.385),8.)
 
 
 def compare():
     # The Wynd figures are linked only into the unsaved comparison frame.
     captions.hide_render = True
-    extras = reference(['III   The Watchman', 'II   Lament'])
-    group = [cast[0], extras[0], cast[1], extras[1], cast[2]]
-    for (col,root), x in zip(group,CENTERS):
-        root.location.x = x
+    extras = reference(['III   The Watchman', 'II   Lament', MAGE])
+    group = dict(doctor=cast[0], ripper=extras[0], knight=cast[1], angel=extras[1],
+                 mage=extras[2], executioner=cast[2])
+    for role,(col,root) in group.items():
+        root.location.x = CENTERS[role]
         print('DATUM',col.name,extent(col)[1][2],flush=True)
     datum = scale_camera()
-    render(datum,STEM+'-Scale',*( (1440,680) if draft else (3240,1530) ))
+    render(datum,STEM+'-Scale',*( (1674,680) if draft else SCALE_SIZE ))
     for col,root in extras:
         col.hide_render = True
 

@@ -1,8 +1,8 @@
 """Bake the keep's soft contact shadows from the exported BTK3 meshes.
 
-Run with Blender's bundled Python (NumPy) after exporting all five kits.
+Run with Blender's bundled Python (NumPy) after exporting the keep and cliff court kits.
 RGB holds one floor per channel. Alpha holds the two banquet tables, the
-gaoler's writing desk and the raised dais, at much higher texel density.
+gaoler's writing desk, dais, yard and scaffold, at much higher texel density.
 """
 from functools import lru_cache
 from pathlib import Path
@@ -108,7 +108,7 @@ def atlas():
             feast.append(instance("FeastWall" if x else "FeastPass", x+3, 12*s, facing=s))
             court.append(instance("CourtDoor" if x == 24 and s == 1 else "CourtWall", x+3, 12*s, facing=s))
             opened = x+3 in ((15, 33) if s == 1 else (9, 39))
-            cell = "Entry" if x == 24 and s < 0 else "Open" if opened else "Cell"
+            cell = "Entry" if x == 24 else "Open" if opened else "Cell"
             gaol.append(instance("Gaol"+cell, x+3, s*5.5, facing=s))
         for i, x in enumerate((11, 17, 27, 33)):
             other = (i % 2 == 0) == (s > 0)
@@ -124,6 +124,11 @@ def atlas():
              (6.144, 1.536), .842, True)
     bake(pixels[:, 1024:1536, 3], [instance("GaolWatch")], (2.3, -2.85), (2, 4), .987, True)
     bake(pixels[512:, :1024, 3], [instance("SeatThrone", 42, 0, .85)], (37, -3), (12, 6), .85)
+    yard = [instance("Yard"+key) for key in ("Gate", "Edge", "Stage")]
+    bake(pixels[:512, 1536:, 3], yard, (-6.4, -.2), (12.8, 12.8))
+    # The moving figure casts live shadows. Don't leave ghost boots behind.
+    deck = [instance("YardStage")]
+    bake(pixels[512:, 1536:, 3], deck, (-2.56, 4.), (5.12, 5.76), .48)
     assert pixels[:, :, :3].mean() < 95
     # Alpha is data. Prevent PNG importers from infilling fully transparent
     # texels over the three independent floor masks.

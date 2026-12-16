@@ -4,6 +4,7 @@ Blender welds the joint blocks, cuts fractures at full resolution, then reduces
 the eroded shell once. The game only instantiates the resulting surface.
 """
 from math import cos, sin, tau
+from os import environ
 from random import Random
 
 import bmesh
@@ -164,8 +165,90 @@ def dress(obj, count):
         f.material_index = palette[tint]
 
 
+def split_plate(rim, centre, neighbours):
+    """Clip one polygonal column from the same footprint as its neighbours."""
+    x, y = centre
+    for a, b in neighbours:
+        if (a, b) == centre:
+            continue
+        nx, ny = a-x, b-y
+        limit = .5*(nx*(a+x)+ny*(b+y))
+        out = []
+        p = rim[-1]
+        d = p[0]*nx+p[1]*ny-limit
+        for q in rim:
+            e = q[0]*nx+q[1]*ny-limit
+            if (d < 0) != (e < 0):
+                t = d/(d-e)
+                out.append((p[0]+t*(q[0]-p[0]), p[1]+t*(q[1]-p[1])))
+            if e < 0:
+                out.append(q)
+            p, d = q, e
+        rim = out
+    return rim
+
+
+def fracture(m, rng, rim, height, dip, rake, loose=False):
+    # A narrow joint penetrates the whole block. Open it at the crown,
+    # where erosion has undercut the exposed lip and chipped the arris.
+    cx = sum(x for x, y in rim)/len(rim)
+    cy = sum(y for x, y in rim)/len(rim)
+    root = -.43 if not loose else -.32
+    profile = ((root, .72), (-.09, .97), (.39, .94), (.71, .98), (.91, .85), (1., .58))
+    rings = []
+    chips = [rng.uniform(.57, 1.3) for p in rim]
+    for z, scale in profile:
+        ring = []
+        for (x, y), chip in zip(rim, chips):
+            spread = 1.-(1.-scale)*chip*rng.uniform(.82, 1.13)
+            u, v = cx+(x-cx)*spread, cy+(y-cy)*spread
+            cap = max(.04 if loose else .13, height-dip*v+rake*(u-cx))
+            h = z if z < 0. else cap*(z+rng.uniform(-.045, .045))
+            ring.append((u, v, h))
+        rings.append(ring)
+    shade = rng.randrange(81, 102)
+    m.loft(rings, f"48_{shade}_{shade+2}_{shade+4}")
+
+
+def shelf(seed, stepped):
+    """Two metre edge of a lava flow. +X follows strike, +Y runs uphill."""
+    rng = Random(seed)
+    m = Carving()
+    rim = ((-1.08,-.14), (-.85,-.47), (-.22,-.61), (.63,-.55), (1.09,-.23),
+           (.99,.21), (.41,.51), (-.54,.47), (-.97,.31))
+    # The second shelf retains a high rear bench behind a broken lip.
+    rows = ((-.37,5), (.03,4), (.29,3)) if stepped else ((-.32,4), (-.01,5), (.23,4))
+    centres = [((i/(count-1)-.5)*(1.51 if y < 0 else 1.29)+rng.uniform(-.057,.057),
+                y+rng.uniform(-.065,.065)) for y, count in rows for i in range(count)]
+    for x, y in centres:
+        cell = split_plate(rim, (x,y), centres)
+        crown = (.35 if y < -.18 else .72) if stepped else .58
+        crown += rng.uniform(-.105,.115)-.17*x*x
+        fracture(m, rng, cell, crown, rng.uniform(.51,.86), rng.uniform(-.23,.23))
+    return m
+
+
+def spall():
+    """Single instanced fan of angular rockfall, each chip rooted below datum."""
+    rng = Random(713)
+    m = Carving()
+    for x, y, r in ((-.09,.11,.34), (.48,.17,.23), (-.61,.21,.19), (-.52,-.24,.21),
+                    (.21,-.29,.15), (.64,-.24,.11), (-.79,-.44,.085), (.49,-.52,.092),
+                    (.86,-.35,.067), (-.21,-.51,.074), (-.84,.09,.062), (.05,-.59,.058)):
+        n = rng.randrange(5, 8)
+        spin = rng.uniform(0., tau)
+        angles = [spin+tau*(i+rng.uniform(-.2,.2))/n for i in range(n)]
+        rim = [(x+r*cos(a), y+r*.87*sin(a)) for a in angles]
+        fracture(m, rng, rim, r*rng.uniform(1.39,1.88), 0., rng.uniform(-.46,.46), True)
+    return m
+
+
 def build():
-    kit = {}
+    kit = {name:[stone.finish(name)] for name, stone in (
+        ("ValeShelfA", shelf(571, False)), ("ValeShelfB", shelf(1123, True)),
+        ("ValeSpall", spall()))}
+    if environ.get("BLACKTHORN_SHELVES_ONLY") == "1":
+        return kit
     for name, seed, courses, dip, lean, erosion, phase, faces in (
             ("ValeCragA", 1351, (3,5), .23, -.14, 1353, 135.1, 14200),
             ("ValeCragB", 2966, (5,8), -.45, .16, 2970, 296.55, 15500),

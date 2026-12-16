@@ -158,6 +158,8 @@ void AGroundsMode::BuildWorld()
     Hearths(TEXT("ValeHouseE"),{-7.476,.8,18.362});
     Hearths(TEXT("ValeHouseF"),{-4.219,-4.517,16.935});
     Hearths(TEXT("ValeHouseG"),{-4.548,-4.517,12.005});
+    Hearths(TEXT("ValeHouseH"),{-4.549,4.412,12.250});
+    Hearths(TEXT("ValeHouseI"),{-4.546,3.11,11.489});
 #if WITH_EDITOR
     // Late-loaded foliage would otherwise draw opaque cards on a cold cache.
     // Leave PIE responsive and only wait during standalone game startup.

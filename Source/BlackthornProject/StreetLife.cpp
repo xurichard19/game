@@ -361,7 +361,13 @@ void FVale::StreetLife()
                 else if(J<6)
                 {
                     const double S=Verge.FRandRange(.086f,.264f);
-                    Kit.Slope(Rocks[J%3],P-Z*.23*S,Facing,V(S,.84*S,S*.74));
+                    // Rubble under a dripline breaks into small chips. A
+                    // single low-detail fan takes the place of a boulder scan
+                    // on shallow, stable ground. Keep the larger keystones.
+                    if(J!=1 && S<.238 && Up.Z>.86)
+                        Kit.Slope(TEXT("ValeSpall"),P-Up*(.05*S),Facing,V(S,.83*S,.68*S));
+                    else
+                        Kit.Slope(Rocks[J%3],P-Z*.23*S,Facing,V(S,.84*S,S*.74));
                 }
                 else if(J<10) Kit.Slope(Ferns[J%4],P-Z*.057,Facing,V(Verge.FRandRange(.39f,.92f)));
                 else Kit.Slope(TEXT("WyndTuft"),P-Z*.026,Facing,V(Verge.FRandRange(.71f,1.43f)));

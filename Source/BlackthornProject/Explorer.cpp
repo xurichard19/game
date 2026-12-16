@@ -299,6 +299,7 @@ void ARoamController::BeginPlay()
     else if (!bInspect && !bSmoke) ControlsIni = GGameUserSettingsIni;
     LoadControls();
     SetOverlay(Roam::EOverlay::None);
+    if(FParse::Param(FCommandLine::Get(),TEXT("ValeHorse"))) VisitHorse();
     if(FParse::Param(FCommandLine::Get(),TEXT("ValeVesper")))
     {
         JumpToLandmark(ELandmark::Town);
@@ -568,6 +569,8 @@ void ARoamController::PlayerTick(float Dt)
     if (bSmoke && CheckWalk(++InspectionFrame)) return;
     static const bool FigureReel=FParse::Param(FCommandLine::Get(),TEXT("ValeCastReel"));
     if(bInspect && FigureReel) { InspectFigures(); return; }
+    static const bool HorseReview=FParse::Param(FCommandLine::Get(),TEXT("ValeHorseCheck"));
+    if(bInspect && HorseReview) { InspectHorse(); return; }
     static const bool VesperCheck=FParse::Param(FCommandLine::Get(),TEXT("ValeVesperCheck"));
     if(bInspect && VesperCheck) return; // The Close review drives the pawn and camera.
     if(Room()==EOrraRoom::Keep)

@@ -857,11 +857,6 @@ def working_front(m, v, rng):
                 m.tube([(.229,y,z),(.274,y,z)],.023,IRON,8,axis=(0,1,0))
             m.tube([(.224,y,.218),(.669,y,.709)],.07,OAK,6,axis=(0,1,0))
             rail(m,.736,y,.627,.618,.133,.068,OAK)
-        if v==6:
-            # A few butter crocks left upside down on the draining board.
-            for y,r in ((-3.476,.134),(-3.103,.164),(-2.559,.139)):
-                m.turn(.529,y,.775,[(0,r),(.027,r),(.039,r*.86),(.152,r*1.13),
-                       (.194,r*1.07),(.242,r*.74),(.256,r*.73)],"40_132_84_56",12)
 
 
 def passage_door(m, variant):

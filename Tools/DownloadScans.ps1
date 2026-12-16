@@ -6,6 +6,12 @@ $null = [System.IO.Directory]::CreateDirectory($destination)
 
 # MD5 checksums published at https://api.polyhaven.com/files/{asset_id}
 $checksums = [ordered]@{
+    'aerial_grass_rock_diff_2k.jpg'    = '024018554c0002620127749d1f585f3d'
+    'aerial_grass_rock_nor_dx_2k.jpg'  = '55466b239d3781482d22fc3387b76b73'
+    'aerial_grass_rock_arm_2k.jpg'     = '1491ee517b5cf713639f3add1b91c933'
+    'rocky_trail_diff_2k.jpg'          = '7327bf7d48d33688fb12465222ee3f22'
+    'rocky_trail_nor_dx_2k.jpg'        = 'fd65fe18c72f4d66cd75cd9ed4703686'
+    'rocky_trail_arm_2k.jpg'           = '97daa9ca7cc355d7fe3389a1b555a407'
     'dark_rock_02_diff_2k.jpg'         = '492ae574844fa49cba63aee89ef226d1'
     'dark_rock_02_nor_dx_2k.jpg'       = 'f3602096dcaa42da594b307072501e86'
     'dark_rock_02_arm_2k.jpg'          = '97fb8a2c3fcef2e1679c709c386311ca'

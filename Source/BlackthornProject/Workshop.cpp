@@ -64,10 +64,15 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         const bool Tuft=Is({TEXT("WyndTuft"),TEXT("WyndLeaves")});
         const bool Underwood=Is({TEXT("ValeBent"),TEXT("ValeBracken"),TEXT("ValeHeather"),
             TEXT("ValeRoots"),TEXT("ValeDuff"),TEXT("ValeSward"),TEXT("ValeBogMyrtle")});
-        const bool Small=Gutter || Tuft || Underwood || Name==TEXT("ValeGravel");
+        const bool Shelf=Name.StartsWith(TEXT("ValeShelf"));
+        const bool Spall=Name==TEXT("ValeSpall");
+        const bool Grass=Material==TEXT("M_Sward");
+        const bool Small=Gutter || Tuft || Underwood || Grass || Spall || Name==TEXT("ValeGravel");
 
         // Simplify repeated geometry earlier without moving the outer draw limits.
-        if(IsPine || Fern || Rock || Underwood) Parts->SetLODDistanceScale(.55f);
+        if(IsPine) Parts->SetLODDistanceScale(.46f);
+        else if(Fern || Rock || Shelf || Underwood || Grass || Spall) Parts->SetLODDistanceScale(.55f);
+        else if(Name.StartsWith(TEXT("ValeFace"))) Parts->SetLODDistanceScale(.77f);
         else if(Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeCrag")) ||
                 Name.StartsWith(TEXT("ValeWall")) || Name==TEXT("ValeTurret"))
             Parts->SetLODDistanceScale(.65f);
@@ -76,17 +81,23 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         if(IsPine || Is({TEXT("ValeFaceDyeLine"),TEXT("ValeFaceHouseLine"),TEXT("ValeFacePulleyLine")}))
         {
             // Keep shadows cached while the nearest needles and loose cloth move.
-            Parts->SetWorldPositionOffsetDisableDistance(7500);
+            Parts->SetWorldPositionOffsetDisableDistance(IsPine?5400:7500);
             Parts->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Rigid;
         }
         if(Name.StartsWith(TEXT("Vale")) || Name.StartsWith(TEXT("Inn")) || Is({TEXT("Supper"),TEXT("MoonInn")}))
             Parts->SetCastContactShadow(false);
-        if(Small) Parts->SetCastShadow(false);
+        if(Small || Fern) Parts->SetCastShadow(false);
         if(Small || Fern) Parts->SetAffectDistanceFieldLighting(false);
 
-        if(Underwood) Parts->SetCullDistances(4400,6400);
-        else if(Fern) Parts->SetCullDistances(6500,9800);
-        else if(Rock) Parts->SetCullDistances(26000,42500);
+        // Short grass merges with the ground scan well before the taller
+        // tussocks disappear. Keep their outlines on the crest of a hill.
+        if(Is({TEXT("ValeDuff"),TEXT("ValeRoots")})) Parts->SetCullDistances(2300,3600);
+        else if(Name==TEXT("ValeSward")) Parts->SetCullDistances(3100,4800);
+        else if(Underwood || Grass) Parts->SetCullDistances(4400,6400);
+        else if(Fern) Parts->SetCullDistances(4200,6600);
+        else if(Rock) Parts->SetCullDistances(19100,31000);
+        else if(Shelf) Parts->SetCullDistances(15000,22000);
+        else if(Spall) Parts->SetCullDistances(6500,9500);
         else if(Tuft) Parts->SetCullDistances(3300,5200);
         else if(Gutter || Is({TEXT("ValeShingle"),TEXT("ValeGravel")})) Parts->SetCullDistances(2700,4500);
         else if(Name.StartsWith(TEXT("ValeFace"))) Parts->SetCullDistances(8100,10800);
@@ -106,7 +117,38 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         else if(Material==TEXT("M_Figures")) Parts->SetCullDistances(3600,4400);
         else if(Material==TEXT("M_Stores") || Material==TEXT("M_Bothy") || Material==TEXT("M_Armory"))
             Parts->SetCullDistances(1100,1500);
-        Parts->AddInstances(Group.Value,false,false,false);
+        // The outer ring stands beyond the mist boundary. Keep the entire
+        // treeline visible without wind, shadow pages or distance fields for
+        // trees the player can never approach. Partition only at world build.
+        TArray<FTransform> LocalTrees;
+        if(IsPine)
+        {
+            TArray<FTransform> Ridge;
+            for(const FTransform& Tree:Group.Value)
+            {
+                const FVector P=Tree.GetLocation();
+                const bool Distant=FMath::Max(FMath::Abs(P.X),FMath::Abs(P.Y))>=57500.;
+                (Distant?Ridge:LocalTrees).Add(Tree);
+            }
+            if(!Ridge.IsEmpty())
+            {
+                auto* Skyline=NewObject<UHierarchicalInstancedStaticMeshComponent>(Owner);
+                Skyline->SetupAttachment(Owner->GetRootComponent());
+                Skyline->SetMobility(EComponentMobility::Static);
+                Skyline->SetCanEverAffectNavigation(false);
+                Skyline->SetGenerateOverlapEvents(false);
+                Skyline->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Skyline->SetStaticMesh(Mesh);
+                Skyline->SetLODDistanceScale(.32f);
+                Skyline->SetEvaluateWorldPositionOffset(false);
+                Skyline->SetCastShadow(false);
+                Skyline->SetAffectDistanceFieldLighting(false);
+                Skyline->AddInstances(Ridge,false,false,false);
+                Skyline->RegisterComponent();
+                Count+=Ridge.Num();
+            }
+        }
+        Parts->AddInstances(IsPine?LocalTrees:Group.Value,false,false,false);
         Parts->RegisterComponent();
         Count+=Group.Value.Num();
     }
@@ -144,6 +186,12 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     if((Magic!=0x314b5442 && !HasLight) || !Points || !Faces || !Slots || Slots>32 ||
         16LL+Slots*32LL+Points*(HasLight?13LL:12LL)+Faces*(HasFinish?41LL:40LL)!=Buffer.Num()) return false;
     FString Name=FPaths::GetBaseFilename(Filename);
+    // The bay needs continuous pigment across the blaze, eye rims and mud
+    // line. Preserve its colour per bind vertex across BTK3 corner splits.
+    TArray<uint8> Coat;
+    if(Name==TEXT("ValeHorse") && (!HasFinish ||
+       !FFileHelper::LoadFileToArray(Coat,*FPaths::ChangeExtension(Filename,TEXT("coat"))) ||
+       Coat.Num()!=3LL*Points)) return false;
     // Corresponding points in the authored poses share the same
     // vertex indices before the engine splits seams and builds its LODs.
     // Pack the deltas once at import so the runtime needs a single hand.
@@ -274,7 +322,9 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             // for BTK2's three data bytes, keeping old BTK1 tints unchanged.
             if(HasFinish)
             {
-                const FLinearColor Tint=FLinearColor::FromSRGBColor(FColor(R,G,Blue));
+                const FColor Pigment=Coat.IsEmpty()?FColor(R,G,Blue):
+                    FColor(Coat[3*Index],Coat[3*Index+1],Coat[3*Index+2]);
+                const FLinearColor Tint=FLinearColor::FromSRGBColor(Pigment);
                 Colors[Id]=FVector4f(Tint.R,Tint.G,Tint.B,Gauntlet?DigitPhase[Index]:1.f);
                 UVs.Set(Id,1,FVector2f(Finish,Light[Index]/255.f));
                 if(Gauntlet)
@@ -299,10 +349,12 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     }
     const FName FinishName=Mesh->GetStaticMaterials()[0].MaterialSlotName;
     const bool Stores=FinishName==TEXT("M_Stores") || Gauntlet;
-    const bool FineDetail=Stores && (Name.StartsWith(TEXT("ValeHand")) || Name.StartsWith(TEXT("ValeVambrace")) ||
+    const bool YardDetail=FinishName==TEXT("M_Keep") && (Name==TEXT("ValeHeadsman") ||
+        Name==TEXT("ValeYardOssuary") || Name==TEXT("ValeYardRelics"));
+    const bool FineDetail=YardDetail || (Stores && (Name.StartsWith(TEXT("ValeHand")) || Name.StartsWith(TEXT("ValeVambrace")) ||
         Name.StartsWith(TEXT("ValeCompact")) || Name.StartsWith(TEXT("ValeLongCase")) ||
-        Name==TEXT("ValeKnife") || Name==TEXT("ValeSidearm"));
-    const bool Figure=FinishName==TEXT("M_Figures");
+        Name==TEXT("ValeKnife") || Name==TEXT("ValeSidearm")));
+    const bool Figure=FinishName==TEXT("M_Figures") || FinishName==TEXT("M_Bay");
     const bool Home=FinishName==TEXT("M_Bothy") || FinishName==TEXT("M_Armory") || Stores;
     if(HasFinish && (Home || Figure || Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValeFace")) ||
                     Name.StartsWith(TEXT("ValeOrra")) || FinishName==TEXT("M_Keep") ||
@@ -345,7 +397,8 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     const bool Small=Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge"));
     // The morphing glove only appears at arm's length. Simplification
     // would blend the timing and pose deltas across adjacent fingertips.
-    const int Lods=Gauntlet?1:Pine?4:(Faces>500?3:1);
+    const bool Grass=FinishName==TEXT("M_Sward");
+    const int Lods=Gauntlet?1:(Pine || Grass)?4:(Faces>500?3:1);
     Mesh->SetNumSourceModels(Lods);
     for(int I=0;I<Lods;I++)
     {
@@ -370,10 +423,18 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             if(FinishName==TEXT("M_Keep") && (Name.StartsWith(TEXT("ValeSeat")) ||
                Name==TEXT("ValeStairSconce") || Name==TEXT("ValeFeastWheel") ||
                Name==TEXT("ValeFeastBoard") || Name==TEXT("ValeFeastSupper") ||
-               Name==TEXT("ValeGaolWatch") || Name==TEXT("ValeGaolLamp")))
+               Name==TEXT("ValeGaolWatch") || Name==TEXT("ValeGaolLamp") ||
+               Name.StartsWith(TEXT("ValeYard")) || Name==TEXT("ValeHeadsman")))
                 Src.ScreenSize.Default=I==1?.215f:.084f;
             if(Name.StartsWith(TEXT("ValeHouse")) || Name.StartsWith(TEXT("ValePave")))
                 Src.ReductionSettings.PercentTriangles=I==1?.32f:.085f;
+            if(Grass)
+            {
+                // Preserve the arch of individual blades at eye level, then
+                // keep just the taller seed heads as the turf takes over.
+                Src.ScreenSize.Default=I==1?.32f:I==2?.124f:.059f;
+                Src.ReductionSettings.PercentTriangles=I==1?.42f:I==2?.15f:.046f;
+            }
         }
     }
     Mesh->CreateMeshDescription(0,MoveTemp(Desc));

@@ -71,12 +71,13 @@ def mix(lengths):
         audio[-400:] *= np.linspace(1, 0, 400)
         bus[start:start + len(audio)] += normalized(audio) * gain
 
-    def save(name, bus, peak):
-        # Early reflections common to all the sounds, including dry accents.
-        room = band(bus, 160, 3600)
-        for delay, gain in ((.014, .092), (.029, -.066), (.053, .048), (.097, .031)):
-            offset = samples(delay)
-            bus[offset:] += gain * room[:-offset]
+    def save(name, bus, peak, direct=False):
+        # WyndEcho supplies the location-dependent reflections on its own bus.
+        if not direct:
+            room = band(bus, 160, 3600)
+            for delay, gain in ((.014, .092), (.029, -.066), (.053, .048), (.097, .031)):
+                offset = samples(delay)
+                bus[offset:] += gain * room[:-offset]
         bus[-1200:] *= np.linspace(1, 0, 1200)
         track = peak * normalized(np.tanh(bus * 1.95))
         assert len(track) == samples(lengths[name]) and np.isfinite(track).all()
@@ -154,8 +155,8 @@ def mix(lengths):
                 layer(bus, tick[:samples(.045)], .011, .07, .91*pitch)
                 layer(bus, [snap, click][i%2][samples(.096):samples(.15)],
                       (.052 if heavy else .033)/drift, .19, pitch)
-                room_tail(bus, .097 if heavy else .067)
-                save(name, bus, .79 if heavy else .70)
+                room_tail(bus, .014 if heavy else .010)
+                save(name, bus, .79 if heavy else .70, direct=True)
 
             name = family+"Reload"
             length = lengths[name]
@@ -200,8 +201,8 @@ def mix(lengths):
         layer(bus, pop, .001, .53, .87 * pitch)
         layer(bus, tick, .014 / pitch, .12, 1.12 / pitch)
         layer(bus, return_sound, delay, .215, .83 / pitch)
-        room_tail(bus, .098)
-        save(name, bus, .83)
+        room_tail(bus, .014)
+        save(name, bus, .83, direct=True)
 
     # Accelerate past the listener, with a short bright crest over a lower rush.
     for name, speed, width in (("WyndSwishA", 1.12, .053), ("WyndSwishB", .78, .071)):
@@ -249,7 +250,7 @@ def mix(lengths):
     save("WyndImpact", bus, .63)
 
 
-def import_sounds(ue, lengths):
+def import_sounds(ue, lengths, channels=1):
     assets = ue.EditorAssetLibrary
     for name, duration in lengths.items():
         task = ue.AssetImportTask()
@@ -264,7 +265,7 @@ def import_sounds(ue, lengths):
         sound.set_editor_property("looping", False)
         sound.set_editor_property("loading_behavior", ue.SoundWaveLoadingBehavior.FORCE_INLINE)
         assert not sound.get_editor_property("looping")
-        assert sound.get_editor_property("num_channels") == 1
+        assert sound.get_editor_property("num_channels") == channels
         assert abs(sound.get_editor_property("duration") - duration) < .001
         assert assets.save_loaded_asset(sound, only_if_is_dirty=False)
         ue.log(f"WYND_SFX {sound.get_path_name()} {duration:.3f} s")

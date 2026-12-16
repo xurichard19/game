@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
 #include "WyndAccuracy.h"
+#include "WyndAcoustics.h"
 #include "WyndImpact.h"
 #include "WyndInventory.h"
 #include "WyndSidearm.generated.h"
@@ -41,20 +42,33 @@ public:
     bool Reloading() const { return Change>=0.f; }
     bool Swinging() const { return Swing>=0.f; }
     float Spread() const { return Accuracy.Radius(Style().SpreadScale); }
+    float ReticleRadius() const
+    {
+        // Ease only the newly added spread. Gait changes still read immediately.
+        const float Open=FMath::SmoothStep(0.f,.046f,float(Strokes[0].Time));
+        return Accuracy.RadiusAt(Style().SpreadScale,FMath::Lerp(PreviousBloom,Accuracy.Bloom(),Open));
+    }
     float LastError() const { return LastScatter; }
     float Hint() const { return FMath::SmoothStep(.1f,.45f,HintAge)*(1.f-FMath::SmoothStep(4.f,5.f,HintAge)); }
     float Pulse() const { return 1.f-FMath::SmoothStep(.02f,.2f,SinceShot); }
     struct FShotCue
     {
         FVector End=FVector::ZeroVector;
-        FVector2D Trail=FVector2D::ZeroVector;
         float Brightness=1.f;
         Wynd::EHitSurface Surface=Wynd::EHitSurface::Miss;
         double Time=-1.;
         uint32 Index=0;
     };
     const FShotCue& LastShot() const { return Cue; }
-    FVector FlashAnchor() const;
+    const FWyndAcoustics& Acoustics() const { return Space; }
+    bool EchoesReady() const;
+    // Camera projection at unit focal length, relative to screen centre.
+    struct FFlashPose
+    {
+        FVector2D Lip=FVector2D::ZeroVector;
+        FVector2D Forward=FVector2D::ZeroVector;
+    };
+    FFlashPose FlashPose() const;
 private:
     UPROPERTY() TObjectPtr<AWalker> Walker;
     UPROPERTY() TArray<TObjectPtr<class UStaticMesh>> Models;
@@ -76,6 +90,9 @@ private:
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Palm;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Grasp;
     UPROPERTY() TArray<TObjectPtr<USoundBase>> Shots;
+    UPROPERTY() TArray<TObjectPtr<USoundBase>> Echoes;
+    UPROPERTY() TObjectPtr<class USoundConcurrency> EchoLimit;
+    FWyndAcoustics Space;
     UPROPERTY() TObjectPtr<USoundBase> Pickup;
     UPROPERTY() TArray<TObjectPtr<USoundBase>> Reloads;
     UPROPERTY() TObjectPtr<USoundBase> Harness;
@@ -94,8 +111,6 @@ private:
     float Swing=-1.f,HintAge=0.f,LastScatter=0.f,Buffer=0.f;
     FWyndAccuracy Accuracy;
     FShotCue Cue;
-    FVector2D ShotOffset=FVector2D::ZeroVector;
-    bool bLaunch=false;
     float ViewLighting=0.f;
     FTransform Bracket=FTransform::Identity;
     Wynd::EItem Current=Wynd::EItem::Pistol,Pending=Wynd::EItem::Pistol;
@@ -105,7 +120,13 @@ private:
     bool bInterrupted=false;
     FRotator PreviousLook=FRotator::ZeroRotator;
     FVector Lag=FVector::ZeroVector,LagVelocity=FVector::ZeroVector;
-    FVector Impulse=FVector::ZeroVector,ImpulseVelocity=FVector::ZeroVector;
+    // The longest recovery overlaps at most two subsequent strokes.
+    struct FStroke
+    {
+        double Time=1.,Strength=0.,Side=0.;
+    };
+    FStroke Strokes[3];
+    float PreviousBloom=0.f;
     FVector Stride=FVector::ZeroVector,StrideVelocity=FVector::ZeroVector;
     FVector Shoulders=FVector::ZeroVector,ShoulderVelocity=FVector::ZeroVector;
     FLinearColor LastCurl=FLinearColor::Black;
@@ -120,6 +141,7 @@ private:
     void Strike();
     void BeginReload();
     void UpdateAccuracy(float Dt,const ARoamController* PC);
-    void PlayImpact();
+    void PlayImpact(float Chain);
+    void PlayEcho(float Gain,float Pitch,float Chain);
     void PoseHands(float Gait,float Phase,float Dip);
 };
