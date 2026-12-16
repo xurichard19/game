@@ -12,3 +12,33 @@
 *.suo
 *.user
 __pycache__/
+
+# Local documentation archive. Keep current gallery and build inputs tracked.
+/docs/archive/
+
+# Running older Blender studies can recreate these previews beside the sources.
+/docs/design/characters/ThreeStrangers.png
+/docs/design/characters/ThreeStrangers-Details.png
+/docs/design/characters/ThreeStrangers-Reverse.png
+/docs/design/characters/ThreeStrangers-Scale.png
+/docs/design/characters/ThreeStrangers-v[2-7].png
+/docs/design/characters/ThreeStrangers-v[2-7]-*.png
+!/docs/design/characters/ThreeStrangers-v4-Physician.png
+!/docs/design/characters/ThreeStrangers-v6-Build.png
+!/docs/design/characters/ThreeStrangers-v6-Fitting.png
+/docs/design/characters/HighWynd-v[23].png
+/docs/design/characters/HighWynd-v[23]-Habits.png
+/docs/design/characters/HighWynd-v[23]-Watchman.png
+/docs/design/characters/Calm.png
+/docs/design/characters/Calm-v2.png
+/docs/design/characters/Figures.png
+/docs/design/characters/Figures-v[24].png
+/docs/design/characters/Pair.png
+/docs/design/characters/Pursuit.png
+/docs/design/characters/Pursuit-v2.png
+/docs/design/characters/Regalia.png
+/docs/design/characters/Stalker.png
+/docs/design/characters/Stalker-v2.png
+/docs/design/characters/Stature.png
+/docs/design/characters/Wynd.png
+/docs/design/characters/Wynd-v2.png
