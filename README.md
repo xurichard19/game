@@ -24,7 +24,8 @@ Run `.\Play.cmd cast` to [watch the characters walk High Wynd](docs/assets.md#cu
 | WASD / Mouse | Move / Look |
 | Shift / Space | Sprint / Jump |
 | C | Hold to crouch silently. Tap while sprinting for a 0.7-second slide, or keep holding to stay low. Press Space or tap C again at any point to cancel and steer immediately. |
-| E | Use a doorway or take an item at the armory prompt |
+| E | Mount the horse in High Wynd, dismount on clear ground, use a doorway or take an item at the armory prompt |
+| On horseback | W to walk, Shift + W to sprint, A/D to steer, S to back up, mouse to aim, Space to jump. Equipped weapons stay in hand and use the same controls as on foot. |
 | 1 / 2 / 3 | Select primary / pistol / knife |
 | Mouse wheel | Scroll up toward the primary or down toward the knife. Stops at either end. |
 | Left click | Tap for one shot or swing. Hold for automatic fire with a primary or to chain knife swings. |
@@ -33,9 +34,13 @@ Run `.\Play.cmd cast` to [watch the characters walk High Wynd](docs/assets.md#cu
 | N | Cycle through sunrise, night and overcast |
 | Esc | Adjust weather, sensitivity and walking speed |
 
-Click a location on the map to fast travel. At [High Wynd](docs/architecture.md#high-wynd-homes), walk up to one of the ten street doors and face it until the prompt appears. Press **E** to enter. The door behind you leads back to the same spot on the steps.
+Click a location on the map to fast travel. At a door, face it and press **E** to swing it open. You can wait, walk through or turn back. Walk out the same way without pressing **E** again.
 
-[Walk through the Moon Inn with sound](docs/views/WyndWalk.mp4). The inn, cooper’s house, weaver’s house and net loft have stairs on the right leading to furnished upper rooms.
+The castle, St Orra's and the fourteen homes in [High Wynd](docs/architecture.md#high-wynd-homes) and [Vesper Close](docs/architecture.md#vesper-close) share the outdoor map. At St Orra's, follow the aisle to the compass and turn right. The crypt door opens onto two flights of stone steps beneath the church.
+
+In Vesper Close, visit the laundress, climb the ragpicker’s stairs or follow the southeast lane past the smokehouse. Look for a low copper lantern to the right of a narrow door near the far junction. The Ripper stands inside beside the curtained screen.
+
+The inn, cooper's house, weaver's house and net loft have stairs on the right leading to furnished upper rooms. The [earlier Moon Inn walkthrough](docs/views/WyndWalk.mp4) shows the old door animation.
 
 For the hidden [police armory](docs/views/greywater/armory.jpg), travel to High Wynd, turn just over a quarter turn left and approach the iron-ringed door downhill from the Moon Inn. Press **E** when **Enter the armory** appears.
 

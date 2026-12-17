@@ -17,7 +17,7 @@
 int32 ARoamController::PickupSlot() const
 {
     const auto* Walker=Cast<AWalker>(GetPawn());
-    if(!Walker || Room()!=EOrraRoom::Wynd || UsingDoor()) return INDEX_NONE;
+    if(!Walker || Room()!=EOrraRoom::Wynd) return INDEX_NONE;
     if(const auto* Held=Walker->HeldItem(); Held && !Held->CanCollect()) return INDEX_NONE;
     const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
     return Mode->RackItemAt(Walker->Eyes()->GetComponentLocation(),GetControlRotation().Vector());
@@ -271,7 +271,7 @@ void UWyndSidearm::UpdateAccuracy(float Dt,const ARoamController* PC)
     Accuracy.Advance(Dt,Walker->GetVelocity().Size2D()/Survey::WorldScale,Pace);
 }
 
-// Called only from the walking branch of PlayerTick. Map clicks, settings
+// Shared by walking and riding. Map clicks, settings
 // and animated doors never pass input through to the held item.
 void UWyndSidearm::Input(ARoamController* PC)
 {
@@ -328,7 +328,13 @@ void UWyndSidearm::Input(ARoamController* PC)
     const float Chain=Accuracy.Bloom();
     const FVector2D Offset=Accuracy.Sample(Current);
     LastScatter=Offset.Size();
-    const FQuat View=PC->GetControlRotation().Quaternion();
+    // The view can be mid-mount or turning independently of the horse.
+    // Use this frame's seat and aim even before the camera manager ticks.
+    FMinimalViewInfo Aim;
+    Aim.Location=Walker->Eyes()->GetComponentLocation();
+    Aim.Rotation=PC->GetControlRotation();
+    if(PC->Riding()) PC->RiderCamera(Aim);
+    const FQuat View=Aim.Rotation.Quaternion();
     const FVector Direction=View.RotateVector(FVector(1.,Offset.X,Offset.Y).GetSafeNormal());
     // Give each stroke its own follow-through, even during a held burst.
     Strokes[2]=Strokes[1];
@@ -343,7 +349,7 @@ void UWyndSidearm::Input(ARoamController* PC)
     NextShot=(NextShot+(Automatic && Accent.RandRange(0,3)==0?2:1))%(Automatic?4:3);
     // Preserve one world endpoint through camera movement. Use a separate
     // clock because the automatic cadence carries a fractional frame.
-    const FVector Eye=Walker->Eyes()->GetComponentLocation();
+    const FVector Eye=Aim.Location;
     Cue.End=Eye+Direction*(Survey::Edge*Survey::WorldScale);
     Cue.Time=Walker->GetWorld()->GetTimeSeconds();
     Cue.Brightness=1.f-.35f*Chain;
@@ -403,7 +409,7 @@ static void Spring(FVector& Offset,FVector& Velocity,const FVector& Target,doubl
 void UWyndSidearm::Animate(float Dt,float Gait,float Phase,float Dip)
 {
     const auto* PC=Cast<ARoamController>(Walker->GetController());
-    const bool Playing=PC && !PC->UsingDoor() && !PC->IsMapOpen() && !PC->IsSettingsOpen();
+    const bool Playing=PC && !PC->IsMapOpen() && !PC->IsSettingsOpen();
     const bool Show=((bDrawn && !Switching()) || Age<.535f) && Playing;
     if(Age<.17f && Age+Dt>=.17f && Show) UGameplayStatics::PlaySound2D(Walker,IsKnife()?Clasp:Pickup,IsKnife()?.5f:.76f);
     Age+=Dt;
@@ -460,7 +466,7 @@ void UWyndSidearm::Animate(float Dt,float Gait,float Phase,float Dip)
 
     // Ease out of the running pose even if a press arrives mid-stride.
     // Cutting the pose on the first shot would jump both elbows in one frame.
-    const bool Running=Playing && PC->IsInputKeyDown(EKeys::LeftShift) && !Walker->bIsCrouched &&
+    const bool Running=Playing && !PC->Riding() && PC->IsInputKeyDown(EKeys::LeftShift) && !Walker->bIsCrouched &&
                        !Walker->IsSliding() && !Move->IsFalling() && SinceShot>.22f && Accuracy.Bloom()<.1f;
     const float Run=Running?FMath::SmoothStep(.15f,.87f,Gait):0.f;
     RunBlend=FMath::FInterpConstantTo(RunBlend,Run,Dt,Run>RunBlend?3.9f:SinceShot<.18f?7.5f:5.6f);

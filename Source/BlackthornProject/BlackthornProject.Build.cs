@@ -11,6 +11,7 @@ public class BlackthornProject : ModuleRules
         PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI", "AudioMixer", "NonRealtimeAudioRenderer",
             "MoviePlayer", "Slate", "SlateCore" });
         RuntimeDependencies.Add("$(ProjectDir)/docs/design/concepts/MarketBridge.png", StagedFileType.UFS);
+        RuntimeDependencies.Add("$(ProjectDir)/docs/design/characters/BayHooves.wav", StagedFileType.UFS);
         if (target.bBuildEditor)
             PrivateDependencyModuleNames.AddRange(new[] { "MeshDescription", "StaticMeshDescription", "AssetRegistry",
                 "SkeletalMeshDescription", "SkeletalMeshUtilitiesCommon", "AnimationCore" });

@@ -43,6 +43,15 @@ fall.y=side*max(-.006,d.y*side+.23*force);
 fall.x-=.26*abs(min(d.y*side,0.));
 fall.z=max(-.012,fall.z)+min(.023,1.12*dot(fall.xy,fall.xy));
 fall*=lerp(1.,.58,smoothstep(.01,.11,p.y));
+// At speed the crest lies back in the slipstream. Keep the centre
+// together and let the lighter outer hairs stream off over the shoulder.
+float stream=smoothstep(.016,.116,-shift.x-.58*abs(shift.y));
+float rooted=1.-smoothstep(.035,.145,abs(p.y));
+fall.x*=1.+stream*(.1+.26*loose);
+fall.y=lerp(fall.y,d.y*.6,rooted);
+fall.z*=1.-.64*stream*rooted;
+fall.z+=stream*(.005+.008*loose)*sin(7.2*p.x-4.6*u+9.*t);
+fall*=lane==4.?.57:1.;
 float3 fringe=float3(max(-.004,d.x),d.y,max(-.006,d.z));
 float3 end=float3(min(.028,d.x),d.y,max(-.006,d.z));
 float3 offset=lerp(lerp(fall,fringe,head),end,tail);

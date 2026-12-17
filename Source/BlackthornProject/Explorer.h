@@ -5,12 +5,14 @@
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/HUD.h"
 #include "Controls.h"
+#include "HoofSounds.h"
 #include "Orra.h"
 #include "Explorer.generated.h"
 
 class USoundWaveProcedural;
 class UCameraComponent;
 class UWyndSidearm;
+class AWyndHorse;
 
 UCLASS()
 class AWalker : public ACharacter
@@ -29,6 +31,7 @@ public:
     void EndSlide();
     bool IsSliding() const { return SlideSpeedScale>0.; }
     float FootstepGain() const;
+    void Hoofbeat(FVector Point,float Strength,bool Front);
     void StartGateSound();
     UCameraComponent* Eyes() const { return View; }
     UWyndSidearm* HeldItem() const { return Sidearm; }
@@ -46,6 +49,7 @@ private:
     double SlideTime = 0., SlideSpeedScale = 0.;
     float WalkBraking = 0.f, WalkFrictionFactor = 0.f;
     bool bStoneStep = false;
+    FHoofSounds Hooves;
     int32 LastRain = 0;
     float RainVolume = 0.f, Shelter = 0.f;
     bool bUnderCover = false;
@@ -75,14 +79,29 @@ public:
     bool IsMinimapVisible() const { return bMinimap; }
     EOrraRoom Room() const;
     const TCHAR* DoorPrompt() const;
+    const TCHAR* InteractionPrompt() const;
+    bool Riding() const { return Ride.IsValid(); }
+    bool RiderCamera(FMinimalViewInfo& View) const;
     int32 PickupSlot() const;
-    bool UsingDoor() const { return HouseStep.IsValid() || WestOpening>0.f || DoorFade>0.f; }
-    void ThresholdCamera(FMinimalViewInfo& View) const;
     const Roam::FControls& Controls() const { return Preferences; }
     Roam::EItem Selection() const { return Focused; }
     double RejectedUntil = -1;
     bool Travel(FVector2D UV);
 private:
+    friend class AWyndHorse;
+    TWeakObjectPtr<AWyndHorse> StreetHorse;
+    TSharedPtr<struct FRideState> Ride;
+    FVector SeatFrom=FVector::ZeroVector;
+    FRotator LookFrom=FRotator::ZeroRotator;
+    double SeatChange=-10.;
+    void ReadLook();
+    bool CanMount() const;
+    void MountHorse(AWalker& Walker);
+    void RideInput(AWalker& Walker,float Dt);
+    void LeaveHorse(AWalker& Walker,bool Travelled=false);
+    bool TravelWithHorse(AWalker& Walker,const FVector& Goal,const FRotator& Facing);
+    void InspectRide();
+    void InspectRideRoads(AWyndHorse& Bay);
     Roam::EOverlay Overlay = Roam::EOverlay::None;
     Roam::FControls Preferences;
     Roam::EItem Focused = Roam::EItem::Sensitivity;
@@ -98,26 +117,19 @@ private:
     bool TakeDoor();
     const struct FWyndDoor* FacingHome() const;
     bool CrossThreshold(const struct FWyndDoor& Door);
-    TSharedPtr<struct FWyndStep> HouseStep;
-    void StartWyndDoor(const struct FWyndDoor& Door);
-    void MoveWyndDoor(float Dt);
-    FVector PorchReturn=FVector::ZeroVector;
     void InspectWynd();
     void FilmWynd(const struct FWyndDoor& Door,int Tick);
     void InspectSidearm(const struct FWyndDoor& Door,int Tick);
     void InspectPrimary(const struct FWyndDoor& Door,int Tick);
     void InspectEcho(const struct FWyndDoor& Door,int Tick);
     bool bWyndReview=false;
-    float DoorFade=0.f;
-    float WestOpening=0.f;
     bool FacingWestDoor() const;
     bool FacingGate() const;
-    bool bGateOpening=false;
+    bool bGateClosing=false;
     float GateReturn=0.f;
     bool bKeepReview=false;
     void InspectKeep();
     void InspectHollows();
-    void MoveWestDoor(float Dt);
     void InspectChurch();
     void InspectFigures();
     void VisitHorse();

@@ -127,5 +127,24 @@ else {
     Rough=id==35?.29:.72;
     slope.y+=sin(p.z*675.)*.047*detail;
 }
+// Low-lying houses in the Close. Project the waterline in metres across
+// separate wall sections, corner stones and posts. Keep the upper lime dry.
+float2 seep=float2(p.x+.63*p.y,p.z+.43*p.y)*float2(.57,.23);
+float2 seepDx=ddx(seep),seepDy=ddy(seep);
+[branch] if(CloseSill.w>0. && (id==32 || id==33 || id==39 || id==43 || id==45)) {
+    float3 room=p-CloseSill.xyz;
+    float3 gritStone=RockColor.SampleGrad(RockColorSampler,seep,seepDx,seepDy).rgb;
+    float vein=saturate(dot(gritStone,float3(2.7,5.2,1.4))+.21*relief.x+.15*stain);
+    float waterline=.34+.57*vein+.063*relief.y;
+    float damp=1.-smoothstep(waterline-.36,waterline+.03,room.z);
+    float corner=.29+.71*smoothstep(.04,.72,vein+.13*relief.y);
+    float mud=1.-smoothstep(.24,2.24,length(room.xy)+.61*vein);
+    float wet=saturate(corner*damp+.5*mud*damp)*CloseSill.w;
+    // Hearth tar clings under beams. Foot traffic polishes the wet flags.
+    float tar=smoothstep(2.04,2.91,room.z+.44*vein)*(1.-smoothstep(3.,3.46,room.z));
+    col*=lerp(1.,float3(.45,.39,.35),tar*CloseSill.w);
+    col*=lerp(1.,float3(.31,.36,.24),wet);
+    Rough=lerp(Rough,id==43?.33:.58,wet);
+}
 Bump=normalize(float3(slope,1.));
 return max(.0001,col*lerp(.24,1.,ao));

@@ -18,6 +18,7 @@ namespace Survey
     {
         FVector Origin, Face;
         double HalfWidth, HalfDepth;
+        bool Occupied=false;
     };
     enum EWay : uint8 { Main, LaneWay, Cart, Close, Trail, Ledge };
     struct FStreet
@@ -58,6 +59,15 @@ namespace Survey
     double Channel(double North);
     double Radius(double North);
     double Water(double North);
+    // The two spillways lie on the outfield grid, beyond the walkable bed.
+    namespace Falls
+    {
+        constexpr double LowerLip=511.125, UpperLip=536.82, Spring=685.;
+        constexpr double Plunge=493.;
+        double Axis(double North);
+        double Width(double North);
+        double Level(double North);
+    }
     inline double Fade(double From, double To, double X)
     {
         const double T=FMath::Clamp((X-From)/(To-From),0.,1.);

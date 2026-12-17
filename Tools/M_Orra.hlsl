@@ -16,11 +16,19 @@ struct Grain {
 
 int id=(int)round(Finish.x);
 float3 p=Pos*.01-Origin.xyz;
+#ifndef BLACKTHORN_KEEP
+// Inverse of the two surveyed frames in Orra.h. Painted light, shrine
+// accents and tide marks are authored in unscaled architectural metres.
+if(Origin.w<.5) p=float3(p.y,-p.x,p.z)/float3(.85,.90,.80);
+#endif
 float2 uv=Coord;
 float2 ux=ddx(uv),uy=ddy(uv);
 float px=max(length(ddx(p)),length(ddy(p)));
 float ao=clamp(Finish.y,.04,1.);
 float3 normal=Parameters.TangentToWorld[2];
+#ifndef BLACKTHORN_KEEP
+if(Origin.w<.5) normal.xy=float2(normal.y,-normal.x);
+#endif
 // Follow gravity on walls. Project into XY across the horizontal ledges,
 // flagstones and treads so neither lichen nor moisture smears along them.
 float flat=smoothstep(.48,.87,abs(normal.z));
@@ -34,7 +42,8 @@ bool tomb=Origin.w>.5 && Origin.w<1.5 || (Origin.w< -1.5 && grade>3.);
 float height=p.z-(stairs?(Origin.w< -1.5?-grade:grade):0.);
 #else
 bool tomb=Origin.w>.5;
-float height=p.z-(tomb?clamp((-p.x-2.)*.5,0.,15.):0.);
+float grade=p.y>3.25 ? clamp(20.+p.x*.5,9.,18.) : clamp((-p.x-2.)*.5,0.,9.);
+float height=p.z-(tomb && p.x<0. ? grade : 0.);
 #endif
 float2 q=p.xy+float2(.63,-.82)*p.z;
 float age=f.n(q*.69);

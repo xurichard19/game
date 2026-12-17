@@ -1,118 +1,149 @@
 #include "Explorer.h"
 #include "GroundsMode.h"
-#include "WyndFire.h"
+#include "WyndImpact.h"
 #include "Camera/CameraTypes.h"
-#include "Camera/PlayerCameraManager.h"
-#include "Components/PointLightComponent.h"
+#include "Camera/CameraComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
-// The street and room have independent collision. Move the camera to the
-// oak panel, change landings while the panel fills the lens, then swing
-// it away on its pintle and walk through the opening in the destination.
-struct FWyndStep
+// Only the panel and its moving collision are permanent. The furnishings,
+// lights and playable floor are registered behind it before it swings.
+void AGroundsMode::BuildHouseDoors(AActor* Estate)
 {
-    const FWyndDoor* Door;
-    bool Leaving;
-    float Time=0.f;
-    TWeakObjectPtr<UStaticMeshComponent> Leaf;
-    TWeakObjectPtr<UPointLightComponent> Fill;
-    static constexpr float Unlatch=.42f;
-    static constexpr float Finish=1.55f;
-};
+    auto* Finish=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Bothy.M_Bothy"));
+    auto* Oak=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Workshop/ValeRoomLeaf.ValeRoomLeaf"));
+    auto* Board=LoadObject<UStaticMesh>(nullptr,TEXT("/Game/Workshop/ValeCloseLeaf.ValeCloseLeaf"));
+    HouseLeaves.SetNum(int(EWyndHome::Count));
+    for(const auto& Door:WyndDoors)
+    {
+        auto* Model=Door.Passage?Board:Oak;
+        if(!Finish || !Model)
+        {
+            UE_LOG(LogTemp,Error,TEXT("BLACKTHORN_MISSING Wynd door %d"),int(Door.Home));
+            continue;
+        }
+        auto* Leaf=NewObject<UStaticMeshComponent>(Estate);
+        Leaf->SetupAttachment(Estate->GetRootComponent());
+        Leaf->SetMobility(EComponentMobility::Movable);
+        Leaf->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Leaf->SetCanEverAffectNavigation(false);
+        Leaf->SetStaticMesh(Model);
+        auto* Material=UMaterialInstanceDynamic::Create(Finish,Leaf);
+        if(Door.InClose())
+        {
+            const FVector Sill=Door.Inside(0.,Door.Jamb(),0.);
+            Material->SetVectorParameterValue(TEXT("CloseSill"),
+                FLinearColor(Sill.X,Sill.Y,Sill.Z,Door.Home==EWyndHome::Laundress?1.f:.8f));
+        }
+        Leaf->SetMaterial(0,Material);
+        const FVector Pin=Door.Inside(.06,Door.Jamb()-.661,0.);
+        Leaf->SetRelativeLocationAndRotation(Pin*Survey::WorldScale,Door.View(0.,0.));
+        Leaf->SetRelativeScale3D(Door.RoomScale);
+        Leaf->RegisterComponent();
+        HouseLeaves[int(Door.Home)]=Leaf;
 
-UStaticMeshComponent* AGroundsMode::WyndLeaf() const { return HouseLeaf.Get(); }
+        auto* Panel=NewObject<UBoxComponent>(Estate);
+        Panel->SetupAttachment(Leaf);
+        Panel->SetMobility(EComponentMobility::Movable);
+        Panel->SetRelativeLocation(FVector(-.097,.66,1.10)*Survey::WorldScale);
+        Panel->InitBoxExtent(FVector(.074,.655,1.07)*Survey::WorldScale);
+        Panel->SetCanEverAffectNavigation(false);
+        Panel->SetGenerateOverlapEvents(false);
+        Panel->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        Panel->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Panel->CanCharacterStepUpOn=ECB_No;
+        Panel->ComponentTags.Add(Wynd::WoodTag);
+        Panel->RegisterComponent();
+    }
+}
+
+UStaticMeshComponent* AGroundsMode::WyndLeaf() const
+{
+    return HouseDoor?HouseLeaves[int(HouseDoor->Home)].Get():nullptr;
+}
+
+void AGroundsMode::ReleaseHouse()
+{
+    if(!HouseDoor) return;
+    WyndLeaf()->SetRelativeRotation(HouseDoor->View(0.,0.));
+    HouseSwing=0.f;
+    bHouseClosing=false;
+    DisplayItems.Reset();
+    Interior->Destroy();
+    Interior=nullptr;
+    HouseMaterial=nullptr;
+    HouseDoor=nullptr;
+    Room=EOrraRoom::Outside;
+}
+
+void AGroundsMode::UpdateHouse(FVector WorldPoint,double Dt)
+{
+    if(!HouseDoor) return;
+    const auto& Door=*HouseDoor;
+    const FVector P=Door.Local(WorldPoint);
+    // Walk in and back out without another keypress. Once outside, allow a
+    // retreat down the street or along the facade. Turning back reopens the
+    // panel well before the player reaches the space swept by the boards.
+    const bool Inside=P.X>=0. && P.X<=Door.Depth() && FMath::Abs(P.Y)<=Door.HalfWidth()
+        && P.Z>=0. && P.Z<=(Door.HasGarret()?6.4:3.1);
+    Room=Inside?EOrraRoom::Wynd:EOrraRoom::Outside;
+    const double Out=(WorldPoint-Door.Sill)|Door.Out;
+    const double Side=FMath::Abs(P.Y-Door.Jamb())*Door.RoomScale.Y;
+    bHouseClosing=!Inside && (Out>(bHouseClosing?2.35:3.) || Side>(bHouseClosing?2.1:2.8));
+    constexpr float Duration=.54f;
+    if(!bHouseClosing && HouseSwing>=Duration) return;
+    HouseSwing=FMath::Clamp(HouseSwing+float(bHouseClosing?-Dt:Dt),0.f,Duration);
+    if(HouseSwing<=0.f && bHouseClosing) { ReleaseHouse(); return; }
+    WyndLeaf()->SetRelativeRotation(Door.View(0.,-96.*FMath::SmoothStep(0.f,Duration,HouseSwing)));
+}
 
 void AWalker::CalcCamera(float Dt,FMinimalViewInfo& ViewInfo)
 {
     Super::CalcCamera(Dt,ViewInfo);
     if(Sidearm) ViewInfo.PerspectiveNearClipPlane=2.f;
-    if(const auto* PC=Cast<ARoamController>(GetController())) PC->ThresholdCamera(ViewInfo);
+    if(const auto* PC=Cast<ARoamController>(GetController()))
+    {
+        // Keep the first-person rig with the camera until both feet are
+        // back on the street, including the last part of the dismount.
+        if(PC->RiderCamera(ViewInfo))
+            View->SetWorldLocationAndRotation(ViewInfo.Location,ViewInfo.Rotation);
+    }
 }
 
-void ARoamController::StartWyndDoor(const FWyndDoor& Door)
+const FWyndDoor* ARoamController::FacingHome() const
 {
-    HouseStep=MakeShared<FWyndStep>();
-    HouseStep->Door=&Door;
-    HouseStep->Leaving=Room()==EOrraRoom::Wynd;
-    Wynd::LatchSound(GetPawn());
+    const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
+    const auto* Walker=GetCharacter();
+    if(!Mode || !Walker || Mode->GetRoom()!=EOrraRoom::Outside ||
+       !Walker->GetCharacterMovement()->IsMovingOnGround()) return nullptr;
+    const FVector P=Walker->GetActorLocation()/Survey::WorldScale;
+    const FVector Look=GetControlRotation().Vector();
+    auto AtDoor=[&](FVector Sill,FVector Out)
+    {
+        const FVector Offset=P-Sill;
+        const double Ahead=Offset|Out;
+        // On the steepest approach the sill is 83 cm above the lane.
+        if(Ahead<.18 || Ahead>2.27+FWyndDoor::Reveal || Offset.Z<-.21 || Offset.Z>1.67 || (Look|Out)>-.43) return false;
+        const FVector Across=FVector::UpVector^Out;
+        const double Side=Offset|Across;
+        if(FMath::Abs(Side)>1.12 || FMath::Abs(Side-Ahead*(Look|Across)/(Look|Out))>.93) return false;
+        FCollisionQueryParams Test(SCENE_QUERY_STAT(WyndHandle),false,Walker);
+        return !GetWorld()->LineTraceTestByChannel((P+FVector::UpVector*.73)*Survey::WorldScale,
+            (Sill+Out*.21+FVector::UpVector*1.17)*Survey::WorldScale,ECC_Visibility,Test);
+    };
+    for(const auto& Door:Mode->WyndHomes())
+        if(&Door!=Mode->OccupiedHome() && AtDoor(Door.Inside(0.,Door.Jamb(),0.),Door.Out)) return &Door;
+    return nullptr;
 }
 
-void ARoamController::MoveWyndDoor(float Dt)
+bool ARoamController::CrossThreshold(const FWyndDoor& Door)
 {
-    auto& Step=*HouseStep;
-    const auto& D=*Step.Door;
-    const float End=FWyndStep::Finish, Cut=FWyndStep::Unlatch;
-    const float Previous=Step.Time;
-    Step.Time+=FMath::Min(.08f,Dt);
-    if(Previous<Cut && Step.Time>=Cut)
-    {
-        auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
-        UStaticMesh* Mesh=Step.Leaving && Mode->WyndLeaf()?Mode->WyndLeaf()->GetStaticMesh():nullptr;
-        if(!CrossThreshold(D)) { HouseStep.Reset(); return; }
-        if(Step.Leaving && Mesh)
-        {
-            auto* Oak=NewObject<UStaticMeshComponent>(GetPawn());
-            Oak->SetMobility(EComponentMobility::Movable);
-            Oak->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Oak->SetCanEverAffectNavigation(false);
-            Oak->SetStaticMesh(Mesh);
-            const FVector Pin=D.Sill+D.Out*.95+(FVector::UpVector^D.Out)*.661;
-            Oak->SetWorldLocationAndRotation(Pin*Survey::WorldScale,D.View(0,0));
-            Oak->RegisterComponent();
-            Step.Leaf=Oak;
-        }
-        else if(!Step.Leaving)
-        {
-            Step.Leaf=Mode->WyndLeaf();
-            auto* Glow=NewObject<UPointLightComponent>(GetPawn());
-            Glow->SetMobility(EComponentMobility::Movable);
-            Glow->SetWorldLocation(D.Inside(-1.22,D.Jamb()+.46,1.94)*Survey::WorldScale);
-            Glow->SetIntensityUnits(ELightUnits::Lumens);
-            Glow->SetLightColor(FLinearColor(1.f,.68f,.44f),false);
-            Glow->SetAttenuationRadius(345.f);
-            Glow->SetSourceRadius(28.f);
-            Glow->SetCastShadows(false);
-            Glow->RegisterComponent();
-            Step.Fill=Glow;
-        }
-    }
-    if(auto* Leaf=Step.Leaf.Get())
-    {
-        const float Swing=FMath::SmoothStep(Cut,1.04f,Step.Time);
-        const float Weight=88.f*Swing+2.1f*FMath::Exp(-FMath::Square((Step.Time-1.05f)*15.f));
-        Leaf->SetWorldRotation(D.View(0,Step.Leaving?Weight:-Weight));
-    }
-    if(auto* Glow=Step.Fill.Get())
-        Glow->SetIntensity(23.f*(1.f-FMath::SmoothStep(.68f,1.30f,Step.Time)));
-    if(Step.Time<End) return;
-    if(auto* Leaf=Step.Leaf.Get())
-    {
-        if(Step.Leaving) Leaf->DestroyComponent();
-        else Leaf->SetRelativeRotation(FRotator::ZeroRotator);
-    }
-    if(auto* Glow=Step.Fill.Get()) Glow->DestroyComponent();
-    HouseStep.Reset();
-}
-
-void ARoamController::ThresholdCamera(FMinimalViewInfo& View) const
-{
-    if(!HouseStep) return;
-    const auto& Step=*HouseStep;
-    const auto& D=*Step.Door;
-    const double T=Step.Time;
-    const bool Out=Step.Leaving;
-    const bool Approach=T<FWyndStep::Unlatch;
-    const double Progress=Approach?FMath::SmoothStep(0.,double(FWyndStep::Unlatch),T):
-        1.-FMath::SmoothStep(.69,double(FWyndStep::Finish),T);
-    const FVector Close=(Out==Approach)
-        ? D.Inside(Out?.51:-.655,D.Jamb()+(Out?0.:.18),1.38)
-        : D.Sill+D.Out*(Out?.49:.64)+FVector::UpVector*1.38;
-    const FRotator Face=D.View(-10.,Out?180.:0.);
-    View.Location=FMath::Lerp(View.Location,Close*Survey::WorldScale,Progress);
-    View.Rotation=FQuat::Slerp(View.Rotation.Quaternion(),Face.Quaternion(),Progress).Rotator();
-    // A single footfall over the raised sill. Do not disturb the capsule.
-    View.Location.Z-=2.7*FMath::Sin(Progress*UE_DOUBLE_PI)*FMath::Sin(Progress*UE_DOUBLE_PI);
+    auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
+    if(!Mode->OpenHouse(Door)) return false;
+    if(auto* Walker=Cast<AWalker>(GetPawn()); Walker && Walker->HeldItem()) Wynd::ClearImpacts(Walker);
+    return true;
 }

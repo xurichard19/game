@@ -28,7 +28,9 @@ Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) genera
 | [ValeTrade.py](../Tools/ValeTrade.py) | `ValeCart`, `ValeStall`, `ValeWell`, `ValeCooper`, `ValeWoodpile`, `ValeTrough`, `ValeShingle`, `ValeFaceDyeLine`, `ValeFaceHouseLine`, `ValeFaceWashday`, `ValeFaceRiddles` | Carts, covered pitches, wells, barrels, log stores, water troughs and hanging signs. |
 | [ValeBanks.py](../Tools/ValeBanks.py) | `ValeRush`, `ValeDrift`, `ValeGravel` | Reed stands, fallen branches and shingle. Place at grade and align gravel with the terrain normal. |
 
-[River shading](../Tools/M_River.hlsl) uses the scene's lighting and Lumen reflections. The lower half of red stores bridge shade, green tracks the open channel and blue stores the influence of the bank rocks. The upper half of red marks spray particles, with the three colour channels carrying their normals.
+[River shading](../Tools/M_River.hlsl) uses the scene's lighting and Lumen reflections. The lower half of red stores bridge shade, green tracks the open channel and blue marks foam from rocks, piers and the waterfall. The upper half of red marks spray particles, with the three colour channels carrying their normals.
+
+[Falls](../Tools/M_Falls.hlsl) shades the two drops, windblown spray and impact foam. The spray shares the engine volume texture used by the drifting mist. Rebuild `/Game/Materials/M_Falls` with [FallsMaterial.py](../Tools/FallsMaterial.py) in the Unreal Python commandlet with rendering enabled.
 
 [Drifting mist](../Tools/M_Haar.hlsl) uses the volume texture `/Engine/EngineSky/VolumetricClouds/T_VolumeNoiseShape64` supplied with Unreal Engine 5.9.
 
@@ -107,6 +109,16 @@ Seven Blender modules produce 46 meshes, including four objects from Poly Haven.
 | [ValeGarret.py](../Tools/ValeGarret.py) | `ValeGarretStair`, `ValeGarretDeck`, `ValeGarretFront` | The stair and deck share the ground floor origin. The window wall starts 3.16 m above it. |
 | [ValeRemnants.py](../Tools/ValeRemnants.py) | `ValeWashTub`, `ValeHideFrame`, `ValeDryHerbs`, `ValeDryFish`, `ValeFlaxWheel`, `ValeGrainWeights`, `ValeNightLight` | The two lines hang from the underside of a joist. The tallow light mounts on a wall. |
 | [ValeGoods.py](../Tools/ValeGoods.py) | `ValePail`, `ValeHamper`, `ValeSeaChest`, `ValeOnion` | Recentered on the base with the source scale and mapped surfaces intact. |
+
+The four houses in Vesper Close share the Wynd kit, scanned materials and Poly Haven household goods. Three original Blender modules add nine meshes. Only the Vesper rooms supply the `CloseSill` parameter to [M_Bothy.hlsl](../Tools/M_Bothy.hlsl). It anchors damp on the lower courses, muddy foot traffic at the entrance and soot beneath the joists.
+
+| Module | Exports | Origin |
+| --- | --- | --- |
+| [ValeClose.py](../Tools/ValeClose.py) | `ValeCloseTread`, `ValeCloseSill`, `ValeCloseShards`, `ValeCloseBlock`, `ValeCloseLath`, `ValeCloseLeaf` | Tracks start at the doorway. The damp skirting and broken lath face −X from the wall. The block and broken bowl sit on the floor. The straight pull door shares the Wynd hinge pin. |
+| [ValeLinen.py](../Tools/ValeLinen.py) | `ValeWashLine`, `ValeRagBale` | The line hangs along Y from the underside of a joist. Each tied bundle sits on its base. |
+| [ValePeat.py](../Tools/ValePeat.py) | `ValeCloseFire` | Shares the hearth origin and flame positions with `ValeHearthDress`. |
+
+Use `-- --vale ValeClose ValeLinen ValePeat` with `Workshop.py` and set `BLACKTHORN_MODELS` to `ValeCloseTread,ValeCloseSill,ValeCloseShards,ValeCloseBlock,ValeCloseLath,ValeCloseLeaf,ValeWashLine,ValeRagBale,ValeCloseFire` for `ImportWorkshop.py`. Rebuild `M_Bothy` when its inputs change.
 
 The Wynd police armory uses ten original display and room meshes. Each primary also exports a separate view mesh and animated insert with a shared origin. [ValeArmory.py](../Tools/ValeArmory.py) and [ValeDisplay.py](../Tools/ValeDisplay.py) share the door origin. [ValeLockers.py](../Tools/ValeLockers.py) supplies the five lockers and reusable transit case. [ValeConsole.py](../Tools/ValeConsole.py) supplies the desk, chair and noticeboard.
 
@@ -242,7 +254,7 @@ In ordinary play, descend the church stairs to see six angels on each side of th
 
 The two studio cameras show the [Ripper's hair and expressions](design/characters/WyndHair.png) and the [sorcerer's stained robes](design/characters/WyndCloth.png).
 
-[VesperFace.py](../Tools/Figures/VesperFace.py) exports the neutral Watchman portrait on the leaning Ripper's head joint. Run it with Blender from the project root, set `$env:BLACKTHORN_MODELS` to `ValeVesperFace`, and run the `ImportWorkshop.py` command below. The rigid replacement shares the face material with the original grin, so the coat and stance stay unchanged in Vesper Close.
+[VesperFace.py](../Tools/Figures/VesperFace.py) fits the Ripper’s night grin to the upright Watchman’s head joint. Run it with Blender from the project root, set `$env:BLACKTHORN_MODELS` to `ValeVesperFace`, and run the `ImportWorkshop.py` command below. The original standing model supplies his daytime face, dark coat and fixed pose in Vesper Close.
 
 [Procession.py](../Tools/Figures/Procession.py) assembles [Stature](design/characters/Stature.blend) and [Figures-v5](design/characters/Figures-v5.blend). It scales each root uniformly, fits dark hair to the Ripper's scalp and adds stains to the sorcerer's plum cloth. [Cast.py](../Tools/Figures/Cast.py) bakes those scales into the street meshes after projecting the knight's wear map. It also bakes short-range visibility. The character material uses the wear map and the existing Watchman concept sheet.
 
@@ -487,7 +499,21 @@ V9 corrects the pitch of the trunk about the hip and lets the shoulder blade sli
 
 In normal play, open the map with **M** and choose **High Wynd**. The bay wanders between the Moon Inn and the cooper’s shop. Walk past it and look back as you head uphill. It approaches a visible player within 10 m, waits about 3 m away and resumes wandering if you go indoors, leave its sight or move over 15 m away. It stays on the street and the adjoining steps.
 
-[WyndHorse.cpp](../Source/BlackthornProject/WyndHorse.cpp) uses the street actor bank for both breathing and walking. Distance along the slope determines the phase of each 1.60 m stride. The horse walks at 0.77–0.96 m/s on the landing and follows at up to 1.18 m/s. It rounds a bend to change direction. The game streams the shared bank on approach and releases the mesh, collision and hair simulation beyond the neighbourhood. The six-character cast study keeps the landing free for its own walkers.
+To ride, stand near the bay, look at it and press **E**. Hold **W** to walk or **Shift + W** to sprint. **A** and **D** steer, **S** backs up and the mouse turns your head independently. Press **Space** for one jump, standing or moving. The horse can leave the Wynd under player control. Press **E** on the ground to get off. The game tries both sides for a safe landing. The horse waits there for another ride and returns to High Wynd after you leave the area. Fast travel leaves the horse behind.
+
+Pick up a weapon at the High Wynd armory before riding. The rider keeps the selected item, magazine and reload progress. Aim with the mouse while steering with **A** and **D**. Left click fires a single pistol shot. Hold it for automatic fire with the rifle or SMG. **R** reloads, **Q** stows or draws and **1 / 2 / 3** select a primary, pistol or knife.
+
+The horse can step over a 68 cm broken tread and accept a short slope up to 54 degrees. The forward clearance check follows the uphill grade and permits steering away from a wall. Dismounting and fast travel restore the previous on-foot limits.
+
+[BayHooves.wav](design/characters/BayHooves.wav) contains six takes each for setts, bridge decks, gravel, grass, shallow water and timber. [BayHooves.py](../Tools/BayHooves.py) trims individual strikes from [Clatter of horseshoes on the pavement](https://commons.wikimedia.org/wiki/File:WWS_Clatterofhorseshoesonthepavement.ogg) by Work With Sounds / Museum of Municipal Engineering, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The script converts the recording to mono, changes pitch and filtering, layers resonances and surface noise, and writes 24 kHz PCM for the game. Run it in Blender from the project root to rebuild the bank. The walker loads it once and mixes up to four hoof contacts at a time.
+
+[Riding.cpp](../Source/BlackthornProject/Riding.cpp) moves the horse and rider with the player's capsule. Walk, trot and both canter leads share one stride clock. Steering into a right turn as the horse enters canter selects the right lead. The diagonal pair separates into two beats at a gallop. Each planted hoof completes its contact distance before the next swing adapts to a change of gait.
+
+The horse extends its neck as it accelerates and gathers when slowing down. The rider follows a point on the back with a small filtered movement in all three axes. The camera keeps the horizon level. Jump timing follows vertical speed, with separate foreleg tuck, hind leg follow-through and landing compression.
+
+[WyndHorse.cpp](../Source/BlackthornProject/WyndHorse.cpp) uses the street actor bank for breathing and the four-beat walk. The horse walks at 0.77–0.96 m/s on the landing and follows at up to 1.18 m/s. It shortens its stride on stairs and tight bends, shifts weight over the supporting legs and settles onto the forelegs when braking. The game streams the shared bank on approach and releases the mesh, collision and hair simulation beyond the neighbourhood. The six-character cast study keeps the landing free for its own walkers.
+
+[WyndHooves.cpp](../Source/BlackthornProject/WyndHooves.cpp) samples the rig’s heel roll and toe lift. Before lifting a heel, it finds room for the whole hoof on the next stone. The planted toe holds its world position and heading as the leg bends above it. A turning hoof changes direction in the air. When stopping, the bay finishes any step under way and gathers trailing feet before standing still.
 
 Run `.\Play.cmd horse` for the separate idle preview on Market Bridge. Press **G** to send a gust along the crest, or walk past the mane and tail to disturb the hair. The [wind test](design/characters/ValeHorse-Wind.mp4) holds the horse still through a gust, recovery and return to ambient wind. Normal play keeps the original empty crossing.
 
@@ -501,15 +527,15 @@ Both Blender and Unreal use three textures. The 8192 × 8192 **T_BayCoat** store
 
 The 2048 × 2048 **T_BayHair** atlas holds seven patterns and a solid strip for the 86 whiskers, 100 lashes and 158 ear hairs. Red carries pigment, green gives the slope across a fibre, blue shows individual hairs and alpha holds their combined silhouette at a distance. The [masked material](../Tools/M_BayHair.hlsl) reads the texture once. It blends the two silhouettes as the hairs get smaller than a pixel. The masked cutoff and the alpha coverage setting both use 0.38. Cycles uses the fine silhouette. Unreal keeps the BC7 hair texture resident while the asset is loaded, so the first view has the full cutouts. The complete mip chain takes about 5.33 MiB, shared between instances.
 
-[Inspect the mane at arm's length](design/characters/ValeHorse-Mane.png) or [compare the wind response](design/characters/ValeHorse-Hair.mp4) at full and half speed. The mane, forelock and tail still use 466 curved cards. The 58 exposed neck strips now use 24 points along each edge to round the bend over the crest. The 174 strips underneath use 15 points per edge, keeping the total triangle count steady. The dry coat gives a broader and dimmer reflection. Damp patches retain their gloss, and the eyes and hooves have separate shading.
+The mane, forelock and tail share 589 curved cards. Along the crest, 102 overlapping strips cover the roots and 57 lighter strips sweep back from the poll. The side layers use 147 inner and 49 outer strips. A joined root mask keeps skin from showing between the locks in the saddle view. The earlier [arm's-length study](design/characters/ValeHorse-Mane.png) and [wind comparison](design/characters/ValeHorse-Hair.mp4) show the previous groom.
 
 In Unreal, use **/Game/Figures/ValeHorse_Body** with **ValeHorse_Skeleton**. Choose **Use Animation Asset** on a skeletal mesh component and loop **ValeHorse_Idle**. Use **ValeHorse_Walk**, **ValeHorse_Trot**, **ValeHorse_CanterL** or **ValeHorse_CanterR** for movement driven by the actor. Match the speed to the table above to keep the hooves planted. The four **Travel** variants have root motion enabled. Forward is −X in Blender and +X in Unreal. Apply the travel distance only once.
 
 | Skeletal mesh | Triangles | Render vertices | Material sections |
 | --- | ---: | ---: | ---: |
-| LOD 0 | 47,130 | 36,451 | 2 |
-| LOD 1 | 11,782 | 12,207 | 2 |
-| LOD 2 | 5,891 | 6,859 | 2 |
+| LOD 0 | 49,058 | 38,629 | 2 |
+| LOD 1 | 12,263 | 12,994 | 2 |
+| LOD 2 | 6,131 | 7,349 | 2 |
 
 [GreywaterGame.py](../Tools/Figures/GreywaterGame.py) packs the maps into the game Blender file, bakes the IK poses and writes the BTK3 mesh, point colours, BTR1 skin and native tracks under `Saved/Dev/Workshop`. [ImportHorse.py](../Tools/Figures/ImportHorse.py) builds the two materials, three texture packages in **/Game/Surfaces**, skeletal mesh, skeleton, nine sequences and street actor step bank. [M_Bay](../Tools/M_Bay.hlsl) shades the hide, eyes and hooves. The static mesh in **/Game/Workshop** is the import source.
 
@@ -549,7 +575,17 @@ Copy-Item Saved/Dev/Valehorsenight/Saved/Screenshots/WindowsEditor/Bay030.png do
 
 #### High Wynd horse check
 
-Run `.\Play.cmd horsecheck 900p wynd` for the approach from below the inn. Add `night` for the same walk after dark or `film` to capture the first 26 seconds at 30 fps. The [review](../Source/BlackthornProject/WyndHorseReview.cpp) moves the player along the street. The horse uses its normal sight and movement code. Check for `HORSE_REVIEW PASS Wynd` in `Saved/Logs/Valehorsewynd.log` or `Saved/Logs/Valehorsewyndnight.log`. Inspect the turn at the foot of the landing and the hooves on the way up. Run `.\Play.cmd walk` and `.\Play.cmd reverse` to exercise the street with the normal player collision.
+Run `.\Play.cmd horsecheck 900p ride` to test the riding keys, jump, camera movement, dismount, remount, map travel and return to walking. Add `night` for the same ride after dark or `film` for the first-person sequence. Look for `HORSE_REVIEW PASS ride` in the log. The camera span is measured relative to the collision capsule during the approach, excluding the jump.
+
+Run `.\Play.cmd horsecheck 900p ride stride` for a longer gallop and jump on Market Bridge. Use `profile` in place of `stride` for a side view of the horse. Both tests use the same controls and check the right lead. The Wynd route checks the left lead. Look for `RIDE_CONTACT` in the log for the largest planted-toe displacement, leg correction and head speed relative to the body.
+
+Run `.\Play.cmd horsecheck 900p ride arms` to fire the pistol at a walk, at speed and in midair, then reload, stow, draw and dismount. Substitute `rifle` or `compact` for either primary. Append `film` to save the 30 fps frames. Under the run’s `Saved` folder, `BouncedWavFiles/Saddle.wav` contains the game mix and `Hoofbeats.wav` plays three gallop strides per material in the order above.
+
+Run `.\Play.cmd horsecheck 900p ride roads` to sprint each surveyed segment in both directions. The check stages each entrance separately, steers toward the opposite end and reports any stall with the survey index and world position. Segments that reach the mist stop just inside the return boundary. Use `.\Play.cmd roam` for boundary travel.
+
+Run `.\Play.cmd horsecheck 900p wynd` for the approach from below the inn. Add `night` for the same walk after dark or `film` to capture the first 26 seconds at 30 fps. Use `.\Play.cmd horsecheck 900p wynd feet` for low side views of the descent, turn, stop and climb. The frames go to `Saved/Dev/Valehorsewyndfeet/Saved/Screenshots/WindowsEditor`.
+
+The [review](../Source/BlackthornProject/WyndHorseReview.cpp) moves the player along the street. The horse uses its normal sight and movement code. Look for `WYND_FEET` and `HORSE_REVIEW PASS Wynd` in the corresponding `Saved/Logs/Valehorsewynd*.log`. The check measures toe travel and heading changes from touchdown, samples nine points on each sole against the paving and counts supporting feet. Heel lift before a step is intentional. Run `.\Play.cmd walk` and `.\Play.cmd reverse` to exercise the street with normal player collision.
 
 #### Hair stability on Market Bridge
 

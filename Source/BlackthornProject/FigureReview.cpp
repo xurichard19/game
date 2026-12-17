@@ -91,8 +91,8 @@ void ARoamController::InspectFigures()
         const double Look=Fade((N-90.)/68.)-Fade((N-163.)/94.);
         const double Return=Fade((N-166.)/93.)-Fade((N-259.)/69.);
         const double Walk=Fade(N/320.);
-        Position=Orra::Origin(EOrraRoom::Tomb)+FVector(-1.52+13.9*Walk,.34*Walk,.925);
-        Aim=FRotator(1.4-4.6*(Look+Return),63.*Look-62.*Return,0.);
+        Position=Orra::ToWorld(EOrraRoom::Tomb,FVector(-1.52+13.9*Walk,.34*Walk,.925));
+        Aim=FRotator(1.4-4.6*(Look+Return),Orra::Yaw(EOrraRoom::Tomb)+63.*Look-62.*Return,0.);
     }
     GetPawn()->SetActorLocation(Position*Survey::WorldScale,false,nullptr,ETeleportType::TeleportPhysics);
     SetControlRotation(Aim);

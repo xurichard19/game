@@ -293,19 +293,19 @@ void ASurveyHUD::DrawHUD()
     if (!PC || !PC->GetPawn() || !Canvas) return;
     const bool Full=PC->IsMapOpen();
     const bool Indoors=PC->Room()!=EOrraRoom::Outside;
-    const bool Playing=!Full && !PC->IsSettingsOpen() && !PC->UsingDoor();
+    const bool Playing=!Full && !PC->IsSettingsOpen();
     const auto* Walker=Cast<AWalker>(PC->GetPawn());
     const auto* Item=Walker?Walker->HeldItem():nullptr;
     if(Playing && Item && Item->Drawn()) DrawSidearm(*Item);
     const int32 Slot=Playing?PC->PickupSlot():INDEX_NONE;
     const TCHAR* Prompt=Slot!=INDEX_NONE?Wynd::Styles[int32(Wynd::RackType(Slot))].Prompt:
-        Playing?PC->DoorPrompt():nullptr;
+        Playing?PC->InteractionPrompt():nullptr;
     if(Slot!=INDEX_NONE && Item && Wynd::Primary(Wynd::RackType(Slot)) && Item->Owns(Wynd::OtherPrimary(Wynd::RackType(Slot))))
         Prompt=Wynd::RackType(Slot)==Wynd::EItem::Rifle?TEXT("Swap SMG for suppressed AR"):TEXT("Swap AR for suppressed SMG");
     if(Prompt)
     {
         const float Unit=FMath::Clamp(Canvas->SizeY/900.f,.8f,2.f);
-        const float X=Canvas->SizeX*.5f,Y=Canvas->SizeY*.86f;
+        const float X=Canvas->SizeX*.5f,Y=Canvas->SizeY*(PC->Riding()?.936f:.86f);
         UFont* Font=GEngine->GetMediumFont();
         float W,H;
         const FString Text=FString::Printf(TEXT("[ E ]    %s"),Prompt);
@@ -325,9 +325,8 @@ void ASurveyHUD::DrawHUD()
     float S=Full?FMath::Min(2.6f,FMath::Min(W/832.f,H/720.f)):
         FMath::Clamp(FMath::Min(W/1280.f,H/720.f),.68f,2.3f);
     const FLinearColor Dark(.008f,.013f,.016f,.94f),Gold(.79f,.59f,.29f,1),Ivory(1,.9f,.67f,1);
-    auto UV=Survey::ToUV(PC->GetPawn()->GetActorLocation().X*.01,PC->GetPawn()->GetActorLocation().Y*.01);
-    const bool Church=PC->Room()==EOrraRoom::Nave || PC->Room()==EOrraRoom::Tomb;
-    if(Church) UV=Survey::ToUV(123.,139.);
+    const FVector Position=PC->GetPawn()->GetActorLocation()/Survey::WorldScale;
+    const auto UV=Survey::ToUV(Position.X,Position.Y);
     float Size=Full?FMath::Min(H*.72f,W*.84f):FMath::Min(146*S,H*.26f);
     float L=Full?(W-Size)*.5f:25*S, T=Full?(H-Size)*.5f:25*S;
     if (Full)
@@ -443,10 +442,7 @@ void ASurveyHUD::DrawHUD()
     DrawRect(Dark,L+Size*.5-11*S,T-7*S,22*S,20*S);
     Label(TEXT("N"),L+Size*.5,T+2*S,.92f,Gold);
     auto P=FVector2D(L+(UV.X-U)/Span*Size,T+(UV.Y-V)/Span*Size);
-    double Theta=FMath::DegreesToRadians(PC->GetControlRotation().Yaw);
-    // Wynd rooms use the street door's compass bearing. Only the church
-    // axes are rotated relative to the chart.
-    if(Church) Theta+=UE_DOUBLE_PI*.5;
+    const double Theta=FMath::DegreesToRadians(PC->GetControlRotation().Yaw);
     auto Dir=FVector2D(FMath::Sin(Theta),-FMath::Cos(Theta))*S;
     auto Right=FVector2D(-Dir.Y,Dir.X);
     auto Tip=P+Dir*10.;

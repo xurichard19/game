@@ -1,4 +1,5 @@
 #include "Explorer.h"
+#include "VesperStalker.h"
 #include "WyndImpact.h"
 #include "WyndSidearm.h"
 #include "Engine/StaticMesh.h"
@@ -7,6 +8,7 @@
 #include "AudioMixerBlueprintLibrary.h"
 #include "Components/AudioComponent.h"
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "WyndReelAudio.h"
 #include "Misc/CommandLine.h"
 #include "Misc/App.h"
@@ -29,13 +31,19 @@ void ARoamController::FilmWynd(const FWyndDoor& Door,int Tick)
     }
     if(Frame==0) UAudioMixerBlueprintLibrary::StartRecordingOutput(this,12.f);
     if(Frame==16) Press(EKeys::E,true);
-    if(Frame==18) Press(EKeys::E,false);
+    if(Frame==18)
+    {
+        Press(EKeys::E,false);
+        Passed &= Room()==EOrraRoom::Outside && GetWorld()->GetAuthGameMode<AGroundsMode>()->OccupiedHome()==&Door;
+    }
+    if(Frame==35) Press(EKeys::W,true);
+    if(Frame==58) Press(EKeys::W,false);
     if(Frame==75)
     {
         auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
-        auto* Leaf=Mode->WyndLeaf();
-        auto* Fire=Leaf?Leaf->GetOwner()->FindComponentByClass<UAudioComponent>():nullptr;
-        Passed &= Mode->OccupiedHome()==&Door && Fire && Fire->IsPlaying();
+        auto* House=Mode->WyndInterior();
+        auto* Fire=House?House->FindComponentByClass<UAudioComponent>():nullptr;
+        Passed &= Room()==EOrraRoom::Wynd && Mode->OccupiedHome()==&Door && Fire && Fire->IsPlaying();
         UE_LOG(LogTemp,Display,TEXT("WYND_AUDIO %s"),Fire && Fire->IsPlaying()?TEXT("PASS"):TEXT("FAIL"));
         Press(EKeys::W,true);
     }
@@ -46,7 +54,7 @@ void ARoamController::FilmWynd(const FWyndDoor& Door,int Tick)
         SetControlRotation(Door.View(-9.-18.*T,Door.Jamb()*(-11.+6.*T)));
     }
     if(Frame==174)
-        Passed &= FinishTravel(Door.Inside(.66,2.475,.935)*Survey::WorldScale,Door.View(22.,0.));
+        Passed &= FinishTravel(Door.Inside(.66,2.475,.935)*Survey::WorldScale,Door.View(22.,0.),true);
     if(Frame==184) Press(EKeys::W,true);
     if(Frame==244) Press(EKeys::W,false);
     if(Frame>=222)
@@ -61,7 +69,7 @@ void ARoamController::FilmWynd(const FWyndDoor& Door,int Tick)
                                                          TEXT("Threshold"),TEXT(""));
     if(Frame>=Length+65)
     {
-        Passed &= GetPawn()->GetActorLocation().Z>733.99*Survey::WorldScale;
+        Passed &= Door.Local(GetPawn()->GetActorLocation()/Survey::WorldScale).Z>3.99;
         UE_LOG(LogTemp,Display,TEXT("WYND_FILM %s"),Passed?TEXT("PASS"):TEXT("FAIL"));
         FPlatformMisc::RequestExit(false);
     }
@@ -211,10 +219,12 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
         }
     }
     Tap(-Intro-79,EKeys::E);
+    if(Frame==-Intro-60) Press(EKeys::W,true);
+    if(Frame==-Intro-34) Press(EKeys::W,false);
     if(Frame==-Intro-23)
     {
-        Check(Mode->OccupiedHome()==&Door,TEXT("entered"));
-        Passed &= FinishTravel(Door.Inside(3.61,.96,.935)*Survey::WorldScale,Door.View(15.2,12.9));
+        Check(Room()==EOrraRoom::Wynd && Mode->OccupiedHome()==&Door,TEXT("entered"));
+        Passed &= FinishTravel(Door.Inside(3.61,.96,.935)*Survey::WorldScale,Door.View(15.2,12.9),true);
     }
     if(Frame==-Intro)
     {
@@ -337,16 +347,18 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
     if(Frame==541)
     {
         Check(Wynd::CountImpacts(Walker)==0,TEXT("expired"));
-        Passed &= FinishTravel(Door.Inside(1.33,Door.Jamb(),.935)*Survey::WorldScale,Door.View(-8.,180.));
+        Passed &= FinishTravel(Door.Inside(1.33,Door.Jamb(),.935)*Survey::WorldScale,Door.View(-8.,180.),true);
     }
-    Tap(559,EKeys::E);
+    // Walk through the still-open door and retreat far enough for it to shut.
+    if(Frame==550) Press(EKeys::W,true);
+    if(Frame==596) Press(EKeys::W,false);
     if(Frame==618)
     {
         const auto* Move=Walker->GetCharacterMovement();
         UE_LOG(LogTemp,Display,TEXT("WYND_PACE door walk=%.2f base=%.2f scale=%.4f crouch=%.2f"),
             Move->MaxWalkSpeed,Preferences.Pace(false),Item?Item->PaceScale():1.f,Move->MaxWalkSpeedCrouched);
-        Check(Item && Room()==EOrraRoom::Outside && PaceIs(.96f),TEXT("return outdoors"));
-        SetControlRotation(Door.View(-9.,0.));
+        Check(Item && Room()==EOrraRoom::Outside && !Mode->OccupiedHome() && PaceIs(.96f),TEXT("return outdoors"));
+        Passed &= FinishTravel((Door.Sill+Door.Out*1.92+FVector::UpVector*.99)*Survey::WorldScale,Door.View(-9.,0.));
     }
     if(Frame==645)
     {
@@ -368,12 +380,14 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
     if(Frame==692) Check(Item && Item->Remaining()==11 && Wynd::CountImpacts(Walker)==1 &&
                          Item->LastShot().Surface==Wynd::EHitSurface::Wood,TEXT("street door wood impact"));
     Tap(696,EKeys::E);
+    if(Frame==715) Press(EKeys::W,true);
+    if(Frame==741) Press(EKeys::W,false);
     if(Frame==751)
     {
         int32 Remaining=0,Knives=0;
-        if(auto* Leaf=Mode->WyndLeaf())
+        if(auto* House=Mode->WyndInterior())
         {
-            TInlineComponentArray<UStaticMeshComponent*> Parts(Leaf->GetOwner());
+            TInlineComponentArray<UStaticMeshComponent*> Parts(House);
             for(auto* Part:Parts)
                 if(UStaticMesh* Mesh=Part->GetStaticMesh())
                 {
@@ -381,7 +395,7 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
                     Knives+=Mesh->GetFName()==TEXT("ValeKnife");
                 }
         }
-        Check(Remaining==3 && Knives==5 && Item && Item->Owns(Wynd::EItem::Knife) && Item->Remaining()==11 &&
+        Check(Room()==EOrraRoom::Wynd && Remaining==3 && Knives==5 && Item && Item->Owns(Wynd::EItem::Knife) && Item->Remaining()==11 &&
               Wynd::CountImpacts(Walker)==0,TEXT("revisit"));
         Passed &= FinishTravel(Survey::MarketSpawn(),FRotator(-7.,-90.,0.));
     }
@@ -403,24 +417,27 @@ void ARoamController::InspectSidearm(const FWyndDoor& Door,int Tick)
     }
 }
 
-// Exercise E in both directions, the hinge motion, a short walk and the
-// two ends of every stair in driving rain.
+// Open every door from the street, walk both ways, then back through the
+// same opening without touching E again. Check both stair ends in rain.
 void ARoamController::InspectWynd()
 {
     const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
     const auto& Row=Mode->WyndHomes();
-    constexpr int Duration=435,Stairs=378;
-    // Time a continuous turn in the first room after the camera has settled.
-    // Keep screenshots and shader warm-up out of the sampled intervals.
-    constexpr int PanStart=227,PanEnd=PanStart+401;
     const int Tick=InspectionFrame++;
     static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("ValeThreshold"));
     static const bool Armory=FParse::Param(FCommandLine::Get(),TEXT("ValeArmory"));
+    static const bool Close=FParse::Param(FCommandLine::Get(),TEXT("ValeVesperCheck"));
+    static const bool CloseFilm=Close && FParse::Param(FCommandLine::Get(),TEXT("VesperFilm"));
+    static const bool NightStreet=Close && FParse::Param(FCommandLine::Get(),TEXT("AuditNight"));
+    // Allow time for the physical approach before the old indoor camera cues.
+    constexpr int Hold=64,Duration=410+Hold,Stairs=378;
+    const int PanStart=163+Hold,PanEnd=PanStart+401;
     if(Film && !Row.IsEmpty()) { FilmWynd(Row[0],Tick); return; }
     static const bool Sidearm=FParse::Param(FCommandLine::Get(),TEXT("ValeSidearm"));
     static const bool Primary=FParse::Param(FCommandLine::Get(),TEXT("ValePrimary"));
     static const bool Echo=FParse::Param(FCommandLine::Get(),TEXT("ValeEcho"));
-    const int First=Armory || Sidearm || Primary || Echo?Row.IndexOfByPredicate([](const FWyndDoor& D)
+    const int First=Close?Row.IndexOfByPredicate([](const FWyndDoor& D){return D.InClose();}):
+        Armory || Sidearm || Primary || Echo?Row.IndexOfByPredicate([](const FWyndDoor& D)
         {return D.Home==EWyndHome::Armory;}):0;
     if(First==INDEX_NONE) { FPlatformMisc::RequestExit(false); return; }
     if(Sidearm) { InspectSidearm(Row[First],Tick); return; }
@@ -448,6 +465,7 @@ void ARoamController::InspectWynd()
     int Frame=Tick>=PanEnd?Tick-(PanEnd-PanStart):Tick;
     int Index=First;
     static bool Passed;
+    static TWeakObjectPtr<UVesperStalker> Resident;
     if(Armory && Frame>=Duration)
     {
         const auto& D=Row[First];
@@ -455,7 +473,7 @@ void ARoamController::InspectWynd()
         if(!Step)
         {
             SetControlRotation(D.View(0.,0.));
-            Passed &= TakeDoor();
+            Passed &= Room()==EOrraRoom::Wynd && Mode->OccupiedHome()==&D;
             SetLighting(false);
         }
         struct FShot {double X,Y,Pitch,Yaw; const TCHAR* Name;};
@@ -474,13 +492,14 @@ void ARoamController::InspectWynd()
         {
             const auto& View=Views[Pose];
             if(Step%48==3) Passed &= FinishTravel(D.Inside(View.X,View.Y,.935)*Survey::WorldScale,
-                                                  D.View(View.Pitch,View.Yaw));
+                                                  D.View(View.Pitch,View.Yaw),true);
             if(Step%48==43) FScreenshotRequest::RequestScreenshot(
                 FString::Printf(TEXT("Armory%s"),View.Name),false,false);
         }
         else
         {
-            Passed &= Mode->OccupiedHome()==&D && CrossThreshold(D) && !Mode->OccupiedHome();
+            Passed &= Mode->OccupiedHome()==&D && FinishTravel(Survey::WyndSpawn(),Survey::WyndView()) &&
+                      !Mode->OccupiedHome();
             UE_LOG(LogTemp,Display,TEXT("WYND_ARMORY %s"),Passed?TEXT("PASS"):TEXT("FAIL"));
             FPlatformMisc::RequestExit(false);
         }
@@ -497,17 +516,13 @@ void ARoamController::InspectWynd()
     static FVector From;
     if(!Tick)
     {
-        Passed=Row.Num()==10;
+        Passed=Row.Num()==int(EWyndHome::Count);
         bMinimap=false;
         Preferences.Rain=2;
     }
     if(Index>=Row.Num())
     {
-        if(T==0 && Passed)
-        {
-            SetControlRotation(Row.Last().View(0.,0.));
-            Passed=TakeDoor();
-        }
+        if(T==0) Passed &= Room()==EOrraRoom::Wynd && Mode->OccupiedHome()==&Row.Last();
         // Click the keep's roof, then the High Wynd label. Only the second
         // click may close the chart and release the occupied room.
         if(T==8) Press(EKeys::M,true);
@@ -531,16 +546,18 @@ void ARoamController::InspectWynd()
         }
         if(T==35)
         {
-            Passed &= !IsMapOpen() && !Mode->OccupiedHome() && Room()==EOrraRoom::Outside &&
+            Passed &= !IsMapOpen() && !Mode->OccupiedHome() && !Resident.IsValid() && Room()==EOrraRoom::Outside &&
                       FVector::Dist2D(GetPawn()->GetActorLocation(),Survey::WyndSpawn())<15.;
             UE_LOG(LogTemp,Display,TEXT("WYND_CHART %s"),Passed?TEXT("PASS"):TEXT("FAIL"));
-            UE_LOG(LogTemp,Display,TEXT("WYND_HOMES %s %d doors"),Passed?TEXT("PASS"):TEXT("FAIL"),Row.Num());
+            UE_LOG(LogTemp,Display,TEXT("%s %s %d doors"),Close?TEXT("VESPER_REVIEW"):TEXT("WYND_HOMES"),
+                   Passed?TEXT("PASS"):TEXT("FAIL"),Row.Num()-First);
             FPlatformMisc::RequestExit(false);
         }
         return;
     }
     const auto& Door=Row[Index];
     auto Point=[this](){return GetPawn()->GetActorLocation()/Survey::WorldScale;};
+    auto Local=[&](){return Door.Local(Point());};
     auto Check=[&](bool OK,const TCHAR* Name)
     {
         UE_LOG(LogTemp,Display,TEXT("WYND_CHECK %s %s %d %s"),OK?TEXT("PASS"):TEXT("FAIL"),Name,
@@ -551,16 +568,21 @@ void ARoamController::InspectWynd()
     {
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Home%02d%s"),int(Door.Home),Name),false,false);
     };
+    // The town and camera run at 60 Hz. Keep the 30 Hz entrance reel
+    // on the real interaction path, cutting just before the lighting change.
+    if(CloseFilm && T>=2 && T<152 && T%2==0)
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("CloseDoor%03d.png"),
+            (Index-First)*75+(T-2)/2),false,false);
     if(Door.HasGarret() && T>=Duration)
     {
-        // Re-enter, stand at the first tread, and use walking input for the
+        // Stand at the first tread and use walking input for the
         // complete climb and descent, including both changes of grade.
         const int Step=T-Duration;
         if(!Step)
         {
             SetControlRotation(Door.View(0.,0.));
-            Check(TakeDoor() && FinishTravel(Door.Inside(.66,2.475,.935)*Survey::WorldScale,
-                  Door.View(22.,0.)),TEXT("foot"));
+            Check(Room()==EOrraRoom::Wynd && FinishTravel(Door.Inside(.66,2.475,.935)*Survey::WorldScale,
+                  Door.View(22.,0.),true),TEXT("foot"));
             SetLighting(false);
         }
         if(Step==12) { Shot(TEXT("Stair")); Press(EKeys::W,true); }
@@ -568,7 +590,7 @@ void ARoamController::InspectWynd()
         if(Step==144)
         {
             Check(GetCharacter()->GetCharacterMovement()->IsMovingOnGround() &&
-                  Point().Z>733.99 && Point().Z<734.16 &&
+                  Local().Z>3.99 && Local().Z<4.16 &&
                   FVector::Dist2D(Point(),Door.Inside(5.92,2.475,0.))<.57,TEXT("up"));
             SetControlRotation(Door.View(-15.,-125.));
         }
@@ -579,27 +601,11 @@ void ARoamController::InspectWynd()
         if(Step==358)
         {
             Check(GetCharacter()->GetCharacterMovement()->IsMovingOnGround() &&
-                  Point().Z<731. && FVector::Dist2D(Point(),Door.Inside(.69,2.475,0.))<.5,TEXT("down"));
-            Check(CrossThreshold(Door) && !Mode->OccupiedHome(),TEXT("stair return"));
+                  Local().Z<1. && FVector::Dist2D(Point(),Door.Inside(.69,2.475,0.))<.5,TEXT("down"));
+            Check(Room()==EOrraRoom::Wynd && Mode->OccupiedHome()==&Door,TEXT("stair return"));
         }
         return;
     }
-    if(T>=320 && T<384)
-    {
-        if(!Index && T==359) Shot(TEXT("Depart"));
-        return;
-    }
-    if(T>=384) T-=64;
-    if(T>=33 && T<97)
-    {
-        if(T==81)
-            Check(HouseStep && Mode->WyndLeaf() && Mode->WyndLeaf()->GetRelativeRotation().Yaw< -32.,
-                  TEXT("swing"));
-        if(Index==First && (T==52 || T==60 || T==71 || T==78 || T==85 || T==96))
-            Shot(*FString::Printf(TEXT("Open%d"),T));
-        return;
-    }
-    if(T>=97) T-=64;
     if(T==0)
     {
         const FVector Front=Door.Sill+Door.Out*1.76;
@@ -608,7 +614,7 @@ void ARoamController::InspectWynd()
             (Front-FVector::UpVector*2.2)*Survey::WorldScale,ECC_Visibility,
             FCollisionQueryParams(SCENE_QUERY_STAT(WyndApproach),false,GetPawn()));
         Check(Hit && FinishTravel(Floor.ImpactPoint+FVector(0,0,95),Door.View(-6.,0.)),TEXT("porch"));
-        SetLighting(false);
+        SetLighting(NightStreet);
     }
     if(T==7)
     {
@@ -617,27 +623,113 @@ void ARoamController::InspectWynd()
         SetControlRotation(Door.View(-6.,0.));
     }
     if(T==25) Shot(TEXT("Door"));
+    auto Blocked=[&]()
+    {
+        const FVector Front=Door.Sill+Door.Out*.35+FVector::UpVector*.93;
+        return GetWorld()->LineTraceTestByChannel(Front*Survey::WorldScale,
+            Door.Inside(.30,Door.Jamb(),.93)*Survey::WorldScale,ECC_Pawn,
+            FCollisionQueryParams(SCENE_QUERY_STAT(WyndThreshold),false,GetPawn()));
+    };
+    auto InControl=[&]()
+    {
+        return PlayerCameraManager && !PlayerCameraManager->bEnableFading &&
+               !IsLookInputIgnored() && !IsMoveInputIgnored() &&
+               FVector::Dist(PlayerCameraManager->GetCameraLocation(),GetPawn()->GetActorLocation())<100.;
+    };
+    static double ClosedYaw;
+    static FVector LastPoint;
+    static bool Walking,Continuous;
+    // Stop by actual distance so differences in grade and walking pace do not
+    // change the camera marks. Never use travel to get across the threshold.
+    auto Walk=[&](int Start,int Stop,const FKey& Key,double Target)
+    {
+        if(T<Start || T>Stop) return;
+        if(T==Start)
+        {
+            Walking=true;
+            Continuous=true;
+            LastPoint=Point();
+            Press(Key,true);
+        }
+        const double Depth=Local().X;
+        Continuous &= InControl() && FVector::Dist2D(LastPoint,Point())<.20 &&
+                      Room()==(Depth>=0.?EOrraRoom::Wynd:EOrraRoom::Outside);
+        LastPoint=Point();
+        if(Walking && (T==Stop || (Target>0.?Depth>=Target:Depth<=Target)))
+        {
+            Press(Key,false);
+            Walking=false;
+        }
+        if(T==Stop)
+            Check(Continuous && (Target>0.?Depth>=Target:Depth<=Target),
+                  Target>0.?TEXT("walk in"):TEXT("walk out"));
+    };
     if(T==29)
     {
         From=Point();
-        Check(FacingHome()==&Door,TEXT("prompt"));
+        Check(FacingHome()==&Door && Blocked(),TEXT("closed and interactive"));
         Press(EKeys::E,true);
     }
-    if(T==31 || T==255) Press(EKeys::E,false);
+    if(T==31)
+    {
+        Press(EKeys::E,false);
+        const auto* Leaf=Mode->WyndLeaf();
+        ClosedYaw=Leaf?Leaf->GetComponentRotation().Yaw:0.;
+        Check(Leaf && Mode->OccupiedHome()==&Door && Room()==EOrraRoom::Outside &&
+              FVector::Dist(From,Point())<.03 && InControl(),TEXT("opened from street"));
+    }
+    if(T==47 || T==66)
+    {
+        const auto* Leaf=Mode->WyndLeaf();
+        const double Turn=Leaf?FMath::Abs(FMath::FindDeltaAngleDegrees(ClosedYaw,Leaf->GetComponentRotation().Yaw)):0.;
+        Check(Room()==EOrraRoom::Outside && FVector::Dist(From,Point())<.03 && InControl() &&
+              (T==47 ? Turn>5. && Turn<85. : Turn>85. && !Blocked()),T==47?TEXT("swing"):TEXT("clear"));
+    }
+    Walk(68,144,EKeys::W,.76);
+    if(T>=86 && T<86+Hold) return;
+    if(T>=86+Hold) T-=Hold;
+    if(!CloseFilm && Index==First)
+    {
+        if(T==31 || T==47 || T==66) Shot(*FString::Printf(TEXT("Open%d"),T));
+        if(T==254) Shot(TEXT("Depart"));
+    }
+    static FVector Head;
     if(T==86)
     {
-        Check(Mode->OccupiedHome()==&Door && GetCharacter()->GetCharacterMovement()->IsMovingOnGround()
+        Check(Room()==EOrraRoom::Wynd && Mode->OccupiedHome()==&Door && GetCharacter()->GetCharacterMovement()->IsMovingOnGround()
               && !DoorPrompt(),TEXT("inside"));
-        Shot(TEXT("Day"));
+        if(Door.InClose())
+        {
+            auto* House=Mode->WyndInterior();
+            Resident=House?House->FindComponentByClass<UVesperStalker>():nullptr;
+            Check(Resident.IsValid()==(Door.Home==EWyndHome::Ripper),TEXT("resident"));
+            if(Resident.IsValid())
+            {
+                Head=Resident->GetSocketLocation(TEXT("Head"));
+                Check(!Resident->IsComponentTickEnabled() && Resident->HasExpression(NightStreet),TEXT("stationary"));
+            }
+        }
+        if(!CloseFilm) Shot(NightStreet?TEXT("Night"):TEXT("Day"));
     }
-    if(T==89) SetLighting(true);
-    if(T==122) Shot(TEXT("Night"));
+    if(T==89) SetLighting(!NightStreet);
+    if(T==122)
+    {
+        if(Door.Home==EWyndHome::Ripper)
+            Check(Resident.IsValid() && Resident->HasExpression(!NightStreet) &&
+                  Head.Equals(Resident->GetSocketLocation(TEXT("Head")),.1),TEXT("expression"));
+        Shot(NightStreet?TEXT("Day"):TEXT("Night"));
+    }
     if(T==123)
     {
         SetLighting(Roam::ESky::Overcast);
         SetControlRotation(Door.View(-21.,Door.Jamb()<0.?79.:-79.));
+        if(Door.Home==EWyndHome::Laundress) SetControlRotation(Door.View(-5.,56.));
+        if(Door.Home==EWyndHome::Smoker) SetControlRotation(Door.View(-8.,-44.));
+        if(Door.Home==EWyndHome::RagLoft) SetControlRotation(Door.View(-16.,-48.));
+        if(Door.Home==EWyndHome::Ripper && Resident.IsValid())
+            SetControlRotation((Head-PlayerCameraManager->GetCameraLocation()).Rotation());
     }
-    if(T==160) Shot(TEXT("Window"));
+    if(T==160) Shot(Door.Home==EWyndHome::Ripper?TEXT("Portrait"):TEXT("Window"));
     if(T==163)
     {
         SetControlRotation(Door.View(-9.,-Door.Jamb()*11.));
@@ -648,21 +740,34 @@ void ARoamController::InspectWynd()
     if(T==197)
     {
         Check(FVector::Dist2D(Point(),Door.Inside(.83,Door.Jamb(),0.))>.55,TEXT("walk"));
+        if(Door.Home==EWyndHome::Ripper)
+        {
+            FCollisionQueryParams View(SCENE_QUERY_STAT(VesperSight),false,GetPawn());
+            Check(Resident.IsValid() && Resident->HasExpression(true) &&
+                  Head.Equals(Resident->GetSocketLocation(TEXT("Head")),.1) &&
+                  !GetWorld()->LineTraceTestByChannel(PlayerCameraManager->GetCameraLocation(),Head,ECC_Visibility,View),
+                  TEXT("planted and visible"));
+        }
         Shot(TEXT("Walk"));
         Press(EKeys::S,true);
     }
     if(T==207) Press(EKeys::S,false);
-    if(T==220) SetControlRotation(Door.View(-19.,180.));
+    if(T==220)
+    {
+        const auto TowardDoor=Door.Inside(0.,Door.Jamb(),0.)-Point();
+        SetControlRotation(FRotator(-19.,TowardDoor.Rotation().Yaw,0.));
+    }
     if(T==250) Shot(TEXT("Latch"));
-    if(T==253)
+    if(T==253) Check(!Blocked() && Room()==EOrraRoom::Wynd,TEXT("open from inside"));
+    Walk(253,327,EKeys::W,-1.35);
+    if(T==330)
     {
-        Check(FacingHome()==&Door,TEXT("exit"));
-        Press(EKeys::E,true);
+        Check(Room()==EOrraRoom::Outside && Mode->OccupiedHome()==&Door && !Blocked() &&
+              GetCharacter()->GetCharacterMovement()->IsMovingOnGround(),TEXT("street"));
+        if(Index==First) Shot(TEXT("Street"));
     }
-    if(T==304)
-    {
-        Check(Room()==EOrraRoom::Outside && FVector::Dist(From,Point())<.15 &&
-              GetCharacter()->GetCharacterMovement()->IsMovingOnGround() && !DoorPrompt(),TEXT("street"));
-        if(Index==0) Shot(TEXT("Street"));
-    }
+    Walk(333,398,EKeys::S,.60);
+    if(T==405)
+        Check(Room()==EOrraRoom::Wynd && Mode->OccupiedHome()==&Door && !Blocked() &&
+              GetCharacter()->GetCharacterMovement()->IsMovingOnGround(),TEXT("back through open door"));
 }

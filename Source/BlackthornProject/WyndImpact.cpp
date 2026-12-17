@@ -3,7 +3,6 @@
 #include "Components/DecalComponent.h"
 #include "Engine/World.h"
 #include "Explorer.h"
-#include "GroundsMode.h"
 #include "Materials/MaterialInterface.h"
 #include "Survey.h"
 
@@ -35,28 +34,12 @@ namespace Wynd
             return World->LineTraceSingleByChannel(Hit,Eye,End,ECC_Visibility,Query) && !Hit.bStartPenetrating;
         }
 
-        EHitSurface SurfaceAt(const AWalker* Walker,const FHitResult& Hit)
+        EHitSurface SurfaceAt(const FHitResult& Hit)
         {
             if(const auto* Part=Hit.GetComponent())
             {
                 if(Part->ComponentHasTag(MetalTag)) return EHitSurface::Metal;
                 if(Part->ComponentHasTag(WoodTag)) return EHitSurface::Wood;
-            }
-            // A door leaf shares its wall's blocker. Resolve just the opening
-            // against the same surveyed jamb on either side of the threshold.
-            const auto* Mode=Walker->GetWorld()->GetAuthGameMode<AGroundsMode>();
-            const FVector At=Hit.ImpactPoint/Survey::WorldScale;
-            if(Mode)
-            {
-                const auto* Inside=Mode->OccupiedHome();
-                for(const auto& Door:Mode->WyndHomes())
-                {
-                    if(Inside && &Door!=Inside) continue;
-                    const FVector D=At-(Inside?Door.Inside(0.,Door.Jamb(),0.):Door.Sill);
-                    if(D.Z>=0. && D.Z<2.36 && FMath::Abs(D|Door.Out)<.36 &&
-                       FMath::Abs(D|(FVector::UpVector^Door.Out))<.67)
-                        return EHitSurface::Wood;
-                }
             }
             return EHitSurface::Stone;
         }
@@ -102,7 +85,7 @@ namespace Wynd
         const bool Slash=Kind!=EMark::Chip;
         if(!TraceMark(Walker,Eye,Forward,Slash?SlashReach:Survey::Edge,Hit)) return false;
         if(OutPoint) *OutPoint=Hit.ImpactPoint;
-        if(Surface) *Surface=SurfaceAt(Walker,Hit);
+        if(Surface) *Surface=SurfaceAt(Hit);
         auto* Material=LoadObject<UMaterialInterface>(nullptr,Slash?
             TEXT("/Game/Materials/M_WyndSlash.M_WyndSlash"):TEXT("/Game/Materials/M_WyndImpact.M_WyndImpact"));
         if(!Material) return false;

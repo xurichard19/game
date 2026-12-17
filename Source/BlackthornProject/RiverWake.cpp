@@ -1,4 +1,5 @@
 #include "RiverWake.h"
+#include "RiverSurface.h"
 #include "Survey.h"
 #include "Hollows.h"
 #include "Components/CapsuleComponent.h"
@@ -33,13 +34,11 @@ namespace Greywater
     const FName WakeNames[] = {TEXT("Wake0"),TEXT("Wake1"),TEXT("Wake2"),
                                TEXT("Wake3"),TEXT("Wake4"),TEXT("Wake5")};
 
-    // Match the low-frequency displacement in Valley.cpp at the point of entry.
-    double Level(const FVector& P)
+    double Level(const FVector& P,double Time)
     {
         const double Pool=Hollows::PoolLevel(P);
         if(Pool>0.) return Pool;
-        return Survey::Water(P.X) + .021 * Survey::Noise(P.X,P.Y,3.)
-               + .044 * Survey::Noise(P.X,P.Y,8.);
+        return SurfaceHeight(P.X,P.Y,Time);
     }
 }
 
@@ -106,11 +105,11 @@ float FRiverWake::Tick(ACharacter& Walker, float Dt, int32 Rain)
     if (bTracking && (Dt > .4f || Distance > .65 + 18.*Dt ||
         FMath::Abs(Movement.Z) > .9 + Dt*FMath::Max(7.,FMath::Abs(PreviousVz)))) Reset();
 
-    const double Depth = Greywater::Level(Foot) - Foot.Z;
+    const double Depth = Greywater::Level(Foot,Time) - Foot.Z;
     // Check actual foot height so crossings stay dry and water beneath them remains usable.
     const bool Contact = Depth > (bWet ? -.018 : .024) && Depth < 1.05 &&
         (Hollows::PoolLevel(Foot)>0. ||
-         FMath::Abs(Foot.Y-Survey::Channel(Foot.X)) < Survey::Radius(Foot.X) + (bWet ? .1 : 0.));
+         Survey::RiverDistance(Foot.X,Foot.Y) < Greywater::Apron);
     float Strength = 0.f;
     if (bTracking && Contact)
     {
@@ -139,7 +138,7 @@ float FRiverWake::Tick(ACharacter& Walker, float Dt, int32 Rain)
                 if (Direction.IsNearlyZero()) Direction = Walker.GetActorForwardVector().GetSafeNormal2D();
                 FVector Point = Foot + Direction * .225 +
                     (FVector::UpVector ^ Direction) * (bLeft ? -.135 : .135);
-                Point.Z = Greywater::Level(Point);
+                Point.Z = Greywater::Level(Point,Time);
                 Strike(Point,Velocity,Time,Strength);
                 bLeft = !bLeft;
             }
@@ -204,7 +203,7 @@ void FRiverWake::Draw(ACharacter& Walker, double Time)
     auto Vertex = [this,&Used](FVector P, FVector Normal)
     {
         Vertices[Used] = P * Survey::WorldScale;
-        // The river's red is 74. The upper half of red identifies spray and
+        // The river's red is at most 127. The upper half identifies spray and
         // carries a smooth world-space normal for individual specular glints.
         Colors[Used++] = FColor(uint8(192+63*Normal.X),uint8(128+127*Normal.Y),
                                uint8(128+127*Normal.Z));
@@ -215,7 +214,7 @@ void FRiverWake::Draw(ACharacter& Walker, double Time)
         const double Age = Time - D.Born;
         FVector P = D.Start + D.Velocity*Age;
         P.Z += .017 - .5*Gravity*Age*Age;
-        if (Age > 1.2 || (Age > .02 && P.Z < Greywater::Level(P)-.04))
+        if (Age > 1.2 || (Age > .02 && P.Z < Greywater::Level(P,Time)-.04))
         {
             Drops.RemoveAtSwap(I,1,EAllowShrinking::No);
             continue;

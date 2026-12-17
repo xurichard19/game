@@ -1,4 +1,5 @@
 #include "Masonry.h"
+#include "RiverSurface.h"
 #include "Async/ParallelFor.h"
 #include "Workshop.h"
 #include "Math/RotationMatrix.h"
@@ -85,6 +86,74 @@ double Understory::FloorAt(double A,double B,V* Normal)
 
 namespace
 {
+    // A two-metre terrain triangle can run from the lane through a wall
+    // into the room. Cut it at the inner edge of the stone foundation so
+    // the lane, neighbouring plots and the original ground probes agree.
+    void CutFooting(Batch& Earth,const Survey::FTownPlot& Plot)
+    {
+        const V F=Plot.Face,R=Z^F;
+        const V Axes[]={F,-F,R,-R};
+        // The flagged apron extends at least 1.05 m into the lane.
+        const double Ends[]={Plot.HalfDepth+.96,Plot.HalfDepth-.08,
+                             Plot.HalfWidth-.08,Plot.HalfWidth-.08};
+        const V Centre=Plot.Origin*Survey::WorldScale;
+        auto Distance=[&](int32 Id,int Edge)
+        {
+            return ((Earth.Pos[Id]-Centre)|Axes[Edge])-Ends[Edge]*Survey::WorldScale;
+        };
+        auto Split=[&](int32 A,int32 B,double T)
+        {
+            const V P=FMath::Lerp(Earth.Pos[A],Earth.Pos[B],T);
+            const V N=FMath::Lerp(Earth.Normals[A],Earth.Normals[B],T).GetSafeNormal();
+            const auto UV=FMath::Lerp(Earth.UV[A],Earth.UV[B],T);
+            const auto Tint=Earth.Paint[T<.5?A:B];
+            const int32 Id=Earth.Push(P/Survey::WorldScale,N,Tint,47);
+            Earth.UV[Id]=UV;
+            return Id;
+        };
+        using FPolygon=TArray<int32,TInlineAllocator<8>>;
+        TArray<int32> Original=MoveTemp(Earth.Indices);
+        Earth.Indices.Reserve(Original.Num());
+        for(int32 I=0;I<Original.Num();I+=3)
+        {
+            const int32 A=Original[I],B=Original[I+1],C=Original[I+2];
+            bool Clear=false;
+            for(int Edge=0;Edge<4 && !Clear;++Edge)
+                Clear=Distance(A,Edge)>=0. && Distance(B,Edge)>=0. && Distance(C,Edge)>=0.;
+            if(Clear)
+            {
+                Earth.Indices.Append({A,B,C});
+                continue;
+            }
+            // Emit each outside fragment once and clip the remainder
+            // against the next side. Discard only what is under the floor.
+            FPolygon Remaining{A,B,C};
+            for(int Edge=0;Edge<4 && Remaining.Num()>=3;++Edge)
+            {
+                FPolygon Inside,Outside;
+                int32 Prev=Remaining.Last();
+                double Before=Distance(Prev,Edge);
+                for(int32 Id:Remaining)
+                {
+                    const double After=Distance(Id,Edge);
+                    if(Before*After<0.)
+                    {
+                        const int32 Cross=Split(Prev,Id,Before/(Before-After));
+                        Inside.Add(Cross);
+                        Outside.Add(Cross);
+                    }
+                    if(After<=0.) Inside.Add(Id);
+                    if(After>=0.) Outside.Add(Id);
+                    Prev=Id;
+                    Before=After;
+                }
+                for(int K=2;K<Outside.Num();++K)
+                    Earth.Indices.Append({Outside[0],Outside[K-1],Outside[K]});
+                Remaining=MoveTemp(Inside);
+            }
+        }
+    }
+
     void Relief(AActor* Owner,UMaterialInterface* Surface,const TArray<Survey::FTownPlot>& Plots)
     {
         constexpr int Half=FReliefGrid::Half,Size=FReliefGrid::Size;
@@ -183,13 +252,24 @@ namespace
                     const FColor T(Pack(Oct.X),Pack(Oct.Y),Pack(Track.X*.2),Exposure[I*Size+J]);
                     const int32 Id=Earth.Push({N,E,H},Normal.GetSafeNormal(),T,47,Road-Shore);
                     Earth.UV[Id].X+=.375*FMath::Max(Track.Y,0.f);
-                    if(I>Row && J>Col && Survey::PortalMargin(N-1.,E-1.)<=0.)
+                    // The stair under the transept clears grade before the
+                    // outer wall. Leave the churchyard beyond it untouched.
+                    const bool Crypt=N-1.>94. && N-1.<106. && E-1.>192. && E-1.<200.;
+                    if(I>Row && J>Col && !Crypt && Survey::PortalMargin(N-1.,E-1.)<=0.)
                     {
                         const int A0=Id-Cols-2,B0=Id-Cols-1,C0=Id-1;
                         if(Ground.AcrossSlope(I-1,J-1))
                             Earth.Indices.Append({A0,B0,C0,B0,Id,C0});
                         else Earth.Indices.Append({A0,B0,Id,A0,Id,C0});
                     }
+                }
+                for(const auto& Plot:Plots)
+                {
+                    if(!Plot.Occupied) continue;
+                    const double Margin=Plot.HalfDepth+Plot.HalfWidth+1.;
+                    if(Plot.Origin.X<Axis[Row]-Margin || Plot.Origin.X>Axis[Row+Rows]+Margin ||
+                       Plot.Origin.Y<Axis[Col]-Margin || Plot.Origin.Y>Axis[Col+Cols]+Margin) continue;
+                    CutFooting(Earth,Plot);
                 }
                 Earth.Submit(Owner,Surface,Solid,Solid,Solid);
                 Col+=Cols;
@@ -201,22 +281,44 @@ namespace
     void River(AActor* Owner,UMaterialInterface* Lit,const FWorkshop& Kit)
     {
         Batch Ripples;
-        constexpr int W=60,Rows=1600;
-        constexpr double Step=1200./Rows;
+        constexpr int W=60,Rows=Greywater::Rows;
+        constexpr double Step=Greywater::Step;
         Ripples.Reserve((Rows+1)*(W+1),2*Rows*W);
+        const auto& Course=Greywater::Course();
         for(int I=0;I<=Rows;++I)
         {
-            const double N=-600.+Step*I;
-            const double Width=Survey::Radius(N)+3., Centre=Survey::Channel(N), Level=Survey::Water(N);
-            const double Cover=Survey::Fade(2.,11.,FMath::Abs(N+178.))*.78+.22;
+            const double N=Greywater::South+Step*I;
+            const auto& [Centre,Width,Transit,Heading]=Course[I];
+            const double Cover=Survey::Fade(2.,11.,FMath::Abs(N-Survey::StartNorth))*.78+.22;
             for(int J=0;J<=W;++J)
             {
                 const double U=2.*J/W-1., East=Centre+Width*U;
-                const double Ripple=.021*Survey::Noise(N,East,3.)+.044*Survey::Noise(N,East,8.);
-                const double Open=1.-Survey::Fade(.45,.99,FMath::Abs(U));
+                const double Open=Greywater::OpenWater(U);
                 // Keep bridge shade independent of depth. Red above 127
                 // belongs to droplets, so the river uses only the low half.
-                int Id=Ripples.Push(V(N,East,Level+Ripple),Z,FColor(127*Cover,255*Open,0),22);
+                int Id=Ripples.Push(V(N,East,Greywater::RestHeight(N,East)),Z,FColor(127*Cover,255*Open,0,Heading),22);
+                Ripples.UV[Id]={Transit,East-Centre};
+                // Water piles up at the two cutwaters and rolls back into
+                // the low pressure region behind each Market Bridge pier.
+                const double Trail=Survey::StartNorth-N;
+                if(Trail>-8. && Trail<22.)
+                {
+                    const double PierOffset=FMath::Abs(FMath::Abs(East-Survey::StartEast)-11.72);
+                    const double Bow=Survey::Fade(2.8,.48,FMath::Abs(PierOffset-1.16))*Survey::Fade(8.,5.,-Trail);
+                    const double Wake=Survey::Fade(22.,4.,Trail);
+                    const double Taper=Survey::Fade(5.,12.,Trail);
+                    const double Curl=Survey::Fade(1.64,.18,FMath::Abs(PierOffset-1.28+.84*Taper));
+                    Ripples.Paint[Id].B=uint8(255.*Wake*FMath::Lerp(Bow,Curl,Taper));
+                }
+                // The aerated tongue narrows and breaks up as it leaves the
+                // plunge pool. The normal river and footstep shader own it.
+                if(N>Survey::Falls::Plunge-53. && N<=506.)
+                {
+                    const double Reach=Survey::Falls::Plunge-N;
+                    const double Jet=FMath::Abs(East-Centre+2.6*Survey::Noise(N,East,7.));
+                    const double Foam=Survey::Fade(50.,3.,Reach)*Survey::Fade(15.,4.,Jet);
+                    Ripples.Paint[Id].B=uint8(255.*Foam);
+                }
                 if(I&&J) Ripples.Indices.Append({Id-W-2,Id-W-1,Id,Id-W-2,Id,Id-1});
             }
         }
@@ -230,14 +332,15 @@ namespace
                 const V P=M.GetLocation()*.01;
                 const double R=M.GetScale3D().X;
                 if(R<.23 || Survey::RiverDistance(P.X,P.Y)>2. || FMath::Abs(P.Z-Survey::Water(P.X))>R) continue;
-                const int Row=FMath::RoundToInt((P.X+600.)/Step);
-                for(int I=FMath::Max(0,Row-10);I<=FMath::Min(Row+4,Rows);++I)
+                const int Row=FMath::RoundToInt((P.X-Greywater::South)/Step);
+                const double Side=P.Y-Survey::Channel(P.X);
+                for(int I=FMath::Max(0,Row-16);I<=FMath::Min(Row+4,Rows);++I)
                 for(int J=0;J<=W;++J)
                 {
                     const int K=I*(W+1)+J;
-                    const V D=Ripples.Pos[K]*.01-P;
-                    const double Cross=D.Y/(R*1.58+.56);
-                    const double Along=D.X/((D.X<0.?3.35:1.28)*R+.74);
+                    const double Trail=P.X-Ripples.Pos[K].X/Survey::WorldScale;
+                    const double Along=Trail/((Trail>0.?5.6:1.2)*R+.81);
+                    const double Cross=(Ripples.UV[K].Y-Side)/(R*1.29+.51);
                     const double Wet=1.-Survey::Fade(.09,1.,Cross*Cross+Along*Along);
                     Ripples.Paint[K].B=FMath::Max(Ripples.Paint[K].B,uint8(Wet*255.));
                 }
@@ -438,10 +541,36 @@ void ValeTerrain(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* L
         const double Depth=FMath::Lerp(.34+.46*(1.-U*U*.42),.30-.09*FMath::Abs(U),Ford);
         return V(N,Survey::Channel(N)+U*Survey::Radius(N),Survey::Water(N)-Depth);
     };
+    // The same shelf that carries the walker is visible through the water.
+    // Use the wet shingle finish from the margin, with no second floor.
+    FRandomStream Shingle(3716);
+    const FName Pebbles[]={TEXT("MossRockB"),TEXT("MossRockD"),TEXT("MossRockC")};
     for(double N=-500.;N<500.;N+=2.)
     for(int J=0;J<6;++J)
-        ShelfMesh.Quad(Shelf(N,J),Shelf(N+2.,J),Shelf(N+2.,J+1),Shelf(N,J+1),Stone);
-    ShelfMesh.Submit(Owner,Surface,true,false,false,true);
+    {
+        const V A=Shelf(N,J), B=Shelf(N+2.,J), C=Shelf(N+2.,J+1), D=Shelf(N,J+1);
+        ShelfMesh.Quad(A,B,C,D,FColor(128,128,128,128),47);
+        for(int K=0;K<4;++K) ShelfMesh.UV.Last(K).Y=-.84;
+        if(FMath::Abs(N-Survey::FordNorth)>16.) continue;
+        // Sample the two real shelf triangles. Where the shore rises through
+        // them, seat stones on the local terrain triangle instead.
+        for(int K=0;K<76;++K)
+        {
+            const double U=Shingle.FRand(), W=Shingle.FRand();
+            V P=U>W ? A+(B-A)*U+(C-B)*W : A+(C-D)*U+(D-A)*W;
+            V Up;
+            const double H=Understory::FloorAt(P.X,P.Y,&Up);
+            if(H>P.Z) P.Z=H;
+            else Up=V::CrossProduct(U>W?B-A:C-A,U>W?C-A:D-A).GetSafeNormal();
+            const double Bar=Survey::Noise(P.X,P.Y,2.4)+.5*Survey::Noise(P.X,P.Y,.72);
+            if(Bar<-.11 || P.Z>Survey::Water(P.X)-.105) continue;
+            const double S=Shingle.FRandRange(.032,.13)*(.68+Survey::Fade(-.1,.7,Bar));
+            const V Dir=FRotator(0.,Shingle.FRandRange(0,360),0.).Vector();
+            Kit.Slope(Pebbles[K%3],P-Up*(.1*S),FRotationMatrix::MakeFromZX(Up,Dir).Rotator(),
+                      V(S,S*.79,S*.46));
+        }
+    }
+    ShelfMesh.Submit(Owner,Surface,true,false);
     Outcrops(Kit);
     // Scoured shingle bars at the wading place. Keep a clear line through
     // the crossing with the larger outcrops upstream and downstream.
@@ -464,5 +593,6 @@ void ValeTerrain(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* L
     }
     Banks(Kit);
     River(Owner,Lit,Kit);
+    Headwaters(Owner,Lit,Kit);
 }
 }

@@ -1,20 +1,44 @@
 #include "Orra.h"
+#include "WyndImpact.h"
 #include "Explorer.h"
 #include "GroundsMode.h"
-#include "Camera/PlayerCameraManager.h"
 #include "Components/PointLightComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+
+namespace
+{
+    // Start the latch-side leaf a little earlier. The sound uses the
+    // same clock as the timber, including the two separate end stops.
+    constexpr float HingeStart(int I) { return .01f+.04f*I; }
+    constexpr float HingeStop(int I) { return Orra::OpenSeconds-.065f*(1-I); }
+
+    // A query box on the hinge moves with the boards. A player can follow
+    // the widening gap as soon as the capsule clears both leaves.
+    void PanelCollision(UStaticMeshComponent* Oak,FVector Centre,FVector Extent)
+    {
+        auto* Panel=NewObject<UBoxComponent>(Oak->GetOwner());
+        Panel->SetMobility(EComponentMobility::Movable);
+        Panel->SetupAttachment(Oak);
+        Panel->SetRelativeLocation(Centre*Survey::WorldScale);
+        Panel->InitBoxExtent(Extent*Survey::WorldScale);
+        Panel->SetCanEverAffectNavigation(false);
+        Panel->SetGenerateOverlapEvents(false);
+        Panel->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+        Panel->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Panel->CanCharacterStepUpOn=ECB_No;
+        Panel->ComponentTags.Add(Wynd::WoodTag);
+        Panel->RegisterComponent();
+    }
+}
 
 // Each leaf has an origin on its pintles in the appropriate facade.
 // The landing and its existing continuous collision remain in the valley.
 void AGroundsMode::BuildPortal(AActor* Estate,bool Keep)
 {
     const FRotator Facing(0.,Keep?180.:-90.,0.);
-    auto& Lamp=Keep?GateLight:Vestibule;
     for(double S:{1.,-1.})
     {
         const TCHAR* Path=Keep?(S>0.?TEXT("/Game/Workshop/ValeGateL.ValeGateL"):TEXT("/Game/Workshop/ValeGateR.ValeGateR")):
@@ -36,47 +60,80 @@ void AGroundsMode::BuildPortal(AActor* Estate,bool Keep)
                                Orra::West()+Facing.RotateVector({.13,S*2.69,1.35});
         Oak->SetRelativeLocationAndRotation(Pin*Survey::WorldScale,Facing);
         Oak->RegisterComponent();
-        (Keep?GateLeaves:WestDoor).Add(Oak);
+        if(Keep)
+        {
+            GateLeaves.Add(Oak);
+            PanelCollision(Oak,{.09,-S*1.162,3.},{.14,1.162,3.});
+        }
+        else
+        {
+            WestLeaves.Add(Oak);
+            PanelCollision(Oak,{.18,-S*1.335,2.46},{.17,1.345,2.44});
+        }
     }
-    Lamp=NewObject<UPointLightComponent>(Estate);
-    Lamp->SetupAttachment(Estate->GetRootComponent());
-    const FVector P=Keep?BlackKeep::Gate()+FVector(2.5,0.,3.2):Orra::West()+FVector(0.,3.73,4.55);
-    Lamp->SetRelativeLocation(P*Survey::WorldScale);
-    Lamp->SetMobility(EComponentMobility::Movable);
-    Lamp->SetIntensityUnits(ELightUnits::Lumens);
-    Lamp->SetIntensity(124.f);
-    Lamp->SetAttenuationRadius(530.f);
-    Lamp->SetLightColor(FLinearColor(1.f,.41f,.14f));
-    Lamp->SetCastShadows(false);
-    Lamp->SetVisibility(false);
-    Lamp->RegisterComponent();
-    if(Keep)
+    if(!Keep) return;
+    GateLight=NewObject<UPointLightComponent>(Estate);
+    GateLight->SetupAttachment(Estate->GetRootComponent());
+    GateLight->SetRelativeLocation((BlackKeep::Gate()+FVector(2.5,0.,3.2))*Survey::WorldScale);
+    GateLight->SetMobility(EComponentMobility::Movable);
+    GateLight->SetIntensityUnits(ELightUnits::Lumens);
+    GateLight->SetIntensity(124.f);
+    GateLight->SetAttenuationRadius(530.f);
+    GateLight->SetLightColor(FLinearColor(1.f,.41f,.14f));
+    GateLight->SetCastShadows(false);
+    GateLight->SetVisibility(false);
+    GateLight->RegisterComponent();
+}
+
+void AGroundsMode::BuildCryptDoor()
+{
+    for(double S:{1.,-1.})
     {
-        GateStop=NewObject<UBoxComponent>(Estate);
-        GateStop->SetupAttachment(Estate->GetRootComponent());
-        GateStop->SetRelativeLocation((BlackKeep::Gate()+FVector(.44,0.,3.))*Survey::WorldScale);
-        GateStop->InitBoxExtent(FVector(.16,2.4,3.)*Survey::WorldScale);
-        GateStop->SetCanEverAffectNavigation(false);
-        GateStop->SetGenerateOverlapEvents(false);
-        GateStop->SetCollisionProfileName(TEXT("BlockAll"));
-        GateStop->RegisterComponent();
+        const TCHAR* Path=S>0.?TEXT("/Game/Workshop/ValeOrraCryptL.ValeOrraCryptL"):
+                               TEXT("/Game/Workshop/ValeOrraCryptR.ValeOrraCryptR");
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,Path);
+        if(!Mesh)
+        {
+            UE_LOG(LogTemp,Error,TEXT("BLACKTHORN_MISSING %s"),Path);
+            continue;
+        }
+        auto* Oak=NewObject<UStaticMeshComponent>(Nave);
+        Oak->SetupAttachment(Nave->GetRootComponent());
+        Oak->SetMobility(EComponentMobility::Movable);
+        Oak->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Oak->SetCanEverAffectNavigation(false);
+        Oak->SetStaticMesh(Mesh);
+        Oak->SetMaterial(0,ChurchMaterial);
+        // Retain the surveyed pintle, but let the doors rotate rigidly in
+        // world space under the nave's non-uniform architectural scale.
+        Oak->SetAbsolute(false,true,true);
+        Oak->SetRelativeLocation(FVector(55.+S*1.047,18.91,0.)*Survey::WorldScale);
+        const FVector Scale=Orra::NaveScale();
+        Oak->SetRelativeScale3D({Scale.Y,Scale.X,Scale.Z});
+        Oak->RegisterComponent();
+        CryptLeaves.Add(Oak);
+        PanelCollision(Oak,{.0645,-S*.5235,1.29},{.055,.5235,1.28});
     }
 }
 
-void AGroundsMode::SwingPortal(bool Keep,float Seconds)
+void AGroundsMode::SwingChurch(bool Crypt,float Seconds)
 {
-    auto& Leaves=Keep?GateLeaves:WestDoor;
-    auto& Lamp=Keep?GateLight:Vestibule;
+    auto& Leaves=Crypt?CryptLeaves:WestLeaves;
     for(int I=0;I<Leaves.Num();++I)
     {
-        // A little play in the latch lets the first leaf move before the
-        // second. Both decelerate near the stops under their own weight.
-        const float T=FMath::SmoothStep(.13f+.22f*I,Orra::OpenSeconds-.22f+.11f*I,Seconds);
-        Leaves[I]->SetRelativeRotation(FRotator(0.,(Keep?180.:-90.)+(I?84.:-84.)*T,0.));
+        const float T=FMath::SmoothStep(HingeStart(I),HingeStop(I),Seconds);
+        Leaves[I]->SetRelativeRotation(FRotator(0.,(Crypt?0.:-90.)+(I?90.:-90.)*T,0.));
     }
-    if(Lamp) Lamp->SetVisibility(Seconds>.19f);
-    if(Keep && GateStop)
-        GateStop->SetCollisionEnabled(Seconds>=Orra::OpenSeconds?ECollisionEnabled::NoCollision:ECollisionEnabled::QueryOnly);
+}
+
+void AGroundsMode::SwingGate(float Seconds)
+{
+    for(int I=0;I<GateLeaves.Num();++I)
+    {
+        const float T=FMath::SmoothStep(HingeStart(I),HingeStop(I),Seconds);
+        GateLeaves[I]->SetRelativeRotation(FRotator(0.,180.+(I?84.:-84.)*T,0.));
+    }
+    if(GateLight) GateLight->SetVisibility(Seconds>.06f);
 }
 
 bool ARoamController::FacingGate() const
@@ -95,28 +152,6 @@ bool ARoamController::FacingWestDoor() const
     if(P.Y< -4.15 || P.Y>-.42 || FMath::Abs(P.X)>2.47 || P.Z<1.14 || P.Z>2.59) return false;
     const FVector Look=GetControlRotation().Vector();
     return Look.Y>.65 && FMath::Abs(P.X-(P.Y+.25)*Look.X/Look.Y)<2.61;
-}
-
-void ARoamController::MoveWestDoor(float Dt)
-{
-    auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
-    WestOpening+=Dt;
-    Mode->SwingPortal(bGateOpening,WestOpening);
-    const FVector P=GetPawn()->GetActorLocation()/Survey::WorldScale;
-    const FVector Target=bGateOpening?BlackKeep::Gate()+FVector(3.3,0.,2.07):Orra::West()+FVector(0.,4.,3.35);
-    const FRotator View=(Target-P-FVector(0.,0.,.77)).Rotation();
-    SetControlRotation(FMath::RInterpTo(GetControlRotation(),View,Dt,2.35f));
-    if(WestOpening<Orra::OpenSeconds) return;
-    if(bGateOpening)
-    {
-        // The player walks through the gatehouse under their own control.
-        bGateOpening=false;
-        WestOpening=0.f;
-        return;
-    }
-    if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(0.f,1.f,.35f,FLinearColor::Black,false,true);
-    WestOpening=0.f;
-    DoorFade=.38f;
 }
 
 namespace
@@ -151,9 +186,10 @@ TArray<int16> Orra::GateSound()
     FGateMode Oak(94,.062f,.146f),Panel(168,.034f,.146f),Hinge(446,.029f,.126f),
               Strap(812,.014f,.139f),Catch(1640,.032f,.144f);
     TArray<int16> Wave;
-    Wave.Reserve(4*SampleRate);
+    constexpr int Samples=int((OpenSeconds+.44f)*SampleRate);
+    Wave.Reserve(Samples);
     float Grip[2]={},Slip[2]={},Load[2]={1.f,1.f},Phase[2]={},Strain=0.f;
-    for(int I=0;I<4*SampleRate;++I)
+    for(int I=0;I<Samples;++I)
     {
         const float T=float(I)/SampleRate;
         const float Noise=Grain.FRandRange(-1.f,1.f);
@@ -161,7 +197,7 @@ TArray<int16> Orra::GateSound()
         Strain+=.035f*(Noise-Strain);
         for(int J=0;J<2;++J)
         {
-            const float U=(T-.13f-.22f*J)/(OpenSeconds-.35f-.11f*J);
+            const float U=(T-HingeStart(J))/(HingeStop(J)-HingeStart(J));
             if(U<=0.f || U>=1.f) continue;
             const float Speed=4.f*U*(1.f-U);
             const float Band=FMath::Sin(17.f*U+J)+.37f*FMath::Sin(53.f*U+2.f*J);
@@ -185,8 +221,8 @@ TArray<int16> Orra::GateSound()
                 *(.77f*Tone+.23f*FMath::Sin(2.f*Phase[J]));
         }
         const auto Tap=[T](float When,float Width){return T<When?0.f:FMath::Exp((When-T)/Width);};
-        const float Clank=Tap(.024f,.012f)+.61f*Tap(.109f,.021f)+.44f*Tap(.334f,.013f);
-        const float Stop=Tap(OpenSeconds-.22f,.038f)+.64f*Tap(OpenSeconds-.11f,.026f);
+        const float Clank=Tap(.004f,.012f)+.61f*Tap(HingeStart(0),.021f)+.44f*Tap(HingeStart(1),.013f);
+        const float Stop=Tap(HingeStop(0),.038f)+.64f*Tap(HingeStop(1),.026f);
         const float Bump=Noise*(.41f*Clank+.146f*Stop);
         float Sound=Oak.Ring(.18f*Strike+Bump)+Panel.Ring(.43f*Strike+Bump)
                    +Hinge.Ring(Strike+.66f*Bump)+Strap.Ring(Strike+.78f*Bump)

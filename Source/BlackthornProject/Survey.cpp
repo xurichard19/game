@@ -160,6 +160,49 @@ namespace Survey
     double Water(double X){return (500.+X)*.011+7.18*Fade(-165.,120.,X);}
     double RiverDistance(double X,double Y){return FMath::Abs(Y-Channel(X))-Radius(X);}
 
+    namespace Falls
+    {
+        double Axis(double N)
+        {
+            return -14.8+17.1*Fade(512.,538.,N)+9.5*Fade(542.,584.,N)
+                -21.*Fade(581.,626.,N)+26.*Fade(621.,674.,N)
+                +Fade(540.,570.,N)*(4.4*Noise(N,33.,24.)+2.1*Noise(N,45.,12.));
+        }
+        double Width(double N)
+        {
+            return 8.6+2.5*Fade(512.,521.,N)-4.2*Fade(523.,537.,N)
+                -.9*Fade(555.,650.,N)+1.2*Noise(N,16.,15.);
+        }
+        double Level(double N)
+        {
+            if(N<LowerLip) return Water(N);
+            if(N<UpperLip) return 87.+.062*(N-LowerLip);
+            return 148.+.103*(N-UpperLip)+2.9*Fade(569.,583.,N)+5.2*Fade(611.,621.,N);
+        }
+        // Shape the two benches only north of the map edge. The lip stations
+        // coincide with rows on Valley's expanding mesh, keeping the water on
+        // the last high row and leaving a free face below each overhang.
+        static double Headwall(double N,double E,double Hill)
+        {
+            if(N<=500. || N>Spring+30. || FMath::Abs(E)>79.) return Hill;
+            const double Fold=Noise(N,E,7.6), Break=Noise(E,N,3.2);
+            const double D=FMath::Abs(E-Axis(N)), Margin=D-Width(N);
+            const double Rib=Fade(-1.,8.,Margin);
+            const double S=N+(2.5*Fold+1.45*Break)*Rib;
+            const double Up=Fade(503.,LowerLip,S), High=Fade(528.,UpperLip,S);
+            const double Low=FMath::Lerp(Water(N),87.+.062*(N-LowerLip),Up);
+            const double Bed=FMath::Lerp(Low,Level(FMath::Max(N,UpperLip)),High);
+            const double Rim=FMath::Max(Hill,Bed+8.+10.*Fold+5.*Break);
+            const double Bank=Fade(-2.2,3.3,Margin+1.15*Fold);
+            const double Cut=Bed-1.68+.28*Break+Bank*(3.2+1.42*Fold)+
+                4.1*Fade(Spring-23.,Spring,N);
+            const double Shelf=FMath::Lerp(Cut,Rim,Fade(.4,24.+5.*Fold,Margin));
+            const double Weight=Fade(500.,505.,N)*Fade(Spring+23.,Spring-4.,N)
+                *Fade(50.,26.,D);
+            return FMath::Lerp(Hill,Shelf,Weight);
+        }
+    }
+
     namespace
     {
         struct FCell {float Level=0.f,Clear=128.f;};
@@ -516,7 +559,7 @@ namespace Survey
                     if(bRoad) return 128.;
                     const double R=FMath::Max(FMath::Abs(X),FMath::Abs(Y));
                     const double Border=Read(FMath::Clamp(X,-500.,500.),FMath::Clamp(Y,-500.,500.),false);
-                    return FMath::Lerp(Border,Hill(X,Y),Fade(500.,595.,R));
+                    return Falls::Headwall(X,Y,FMath::Lerp(Border,Hill(X,Y),Fade(500.,595.,R)));
                 }
                 const int A=FMath::Min(499,FMath::FloorToInt(X)),B=FMath::Min(499,FMath::FloorToInt(Y));
                 auto Row=[&](int X0)

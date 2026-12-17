@@ -88,10 +88,11 @@ void ARoamController::InspectEcho(const FWyndDoor& Door,int Tick)
         Porch(Door);
     }
     Button(-204,EKeys::E);
+    Button(-166,EKeys::W,52);
     if(F==-96)
     {
-        Check(Mode->OccupiedHome()==&Door && !UsingDoor(),TEXT("enter armory"));
-        Check(FinishTravel(Door.Inside(3.28,-.65,.935)*Survey::WorldScale,Door.View(-5.6,27.8)),TEXT("rack"));
+        Check(Room()==EOrraRoom::Wynd && Mode->OccupiedHome()==&Door,TEXT("enter armory"));
+        Check(FinishTravel(Door.Inside(3.28,-.65,.935)*Survey::WorldScale,Door.View(-5.6,27.8),true),TEXT("rack"));
     }
     if(F==-80) Check(PickupSlot()==11,TEXT("compact bracket"));
     Button(-80,EKeys::E);
@@ -110,19 +111,22 @@ void ARoamController::InspectEcho(const FWyndDoor& Door,int Tick)
     }
 
     // Let each burst decay for more than 1.3 s before moving the listener.
-    if(F==219) Check(FinishTravel(Door.Inside(1.33,Door.Jamb(),.935)*Survey::WorldScale,Door.View(-8.,180.)),TEXT("exit"));
-    Button(234,EKeys::E);
+    if(F==219) Check(FinishTravel(Door.Inside(1.33,Door.Jamb(),.935)*Survey::WorldScale,Door.View(-8.,180.),true),TEXT("exit"));
+    constexpr int Exit=234,Enter=564;
+    Button(Exit,EKeys::W,86);
+    if(F==Exit+60) Check(Room()==EOrraRoom::Outside,TEXT("walk into street"));
     if(F==549) Porch(*Inn);
-    Button(564,EKeys::E);
+    Button(Enter,EKeys::E);
+    if(F==Enter+2) Check(Room()==EOrraRoom::Outside && Mode->OccupiedHome()==Inn,TEXT("open inn from street"));
+    Button(Enter+38,EKeys::W,52);
+    if(F==Enter+98) Check(Room()==EOrraRoom::Wynd && Mode->OccupiedHome()==Inn,TEXT("walk into inn"));
     if(F==879) Check(Travel(Survey::ToUV(-353.,251.)),TEXT("East Fields"));
 
     const auto& Mix=Item->Acoustics();
     Check(FMath::IsNearlyEqual(Mix.Armory+Mix.Street+Mix.Home+Mix.Country,1.f,.001f),TEXT("mix sum"));
-    if(HouseStep && Mix.Street>.2f)
-    {
-        if(Mix.Armory>.2f) ++ExitBlend;
-        if(Mix.Home>.2f) ++EntryBlend;
-    }
+    // The listener stays in the old space until physically crossing each sill.
+    if(F>Exit && F<Exit+86 && Room()==EOrraRoom::Outside && Mix.Street>.2f && Mix.Armory>.2f) ++ExitBlend;
+    if(F>Enter && F<Enter+108 && Room()==EOrraRoom::Wynd && Mix.Street>.2f && Mix.Home>.2f) ++EntryBlend;
     for(int Zone=0;Zone<UE_ARRAY_COUNT(Taps);++Zone)
     {
         const int At=Taps[Zone];
@@ -130,7 +134,7 @@ void ARoamController::InspectEcho(const FWyndDoor& Door,int Tick)
         {
             const float Weights[]={Mix.Armory,Mix.Street,Mix.Home,Mix.Country};
             const FWyndDoor* Expected=Zone==0?&Door:Zone==2?Inn:nullptr;
-            Check(!UsingDoor() && Mode->OccupiedHome()==Expected &&
+            Check(Mode->OccupiedHome()==Expected &&
                   Room()==(Expected?EOrraRoom::Wynd:EOrraRoom::Outside) && Weights[Zone]>.98f,Names[Zone]);
             Check(Item->Ready() && Item->Selected()==Wynd::EItem::Compact && Item->EchoesReady(),TEXT("ready"));
             UE_LOG(LogTemp,Display,TEXT("WYND_ECHO_CUE %.2fs %s %s weight=%.3f left=%d"),
@@ -148,7 +152,7 @@ void ARoamController::InspectEcho(const FWyndDoor& Door,int Tick)
     if(F==End+36)
     {
         UE_LOG(LogTemp,Display,TEXT("WYND_ECHO_DOORS mixed frames exit=%d entry=%d"),ExitBlend,EntryBlend);
-        Check(ExitBlend>=3 && EntryBlend>=3,TEXT("animated crossfades"));
+        Check(ExitBlend>=3 && EntryBlend>=3,TEXT("doorway audio crossfades"));
         Check(CheckMix(Previous),TEXT("fresh full recording"));
         UE_LOG(LogTemp,Display,TEXT("WYND_ECHO %s"),Passed?TEXT("PASS"):TEXT("FAIL"));
         FPlatformMisc::RequestExit(false);

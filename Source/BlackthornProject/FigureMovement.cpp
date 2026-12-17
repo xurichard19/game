@@ -87,9 +87,9 @@ void UFigureMovement::InCrypt(AActor* Owner)
     {
         const double S=Side?1.:-1.;
         const int32 K=I*2+Side;
-        const FVector Point=Orra::Origin(EOrraRoom::Tomb)+
-            FVector(Stations[I]+S*.156,S*Offset[I],.012);
-        const FRotator Aim(0.,-S*(90.+Turn[I]+S*4.),0.);
+        const FVector Point=Orra::ToWorld(EOrraRoom::Tomb,
+            FVector(Stations[I]+S*.156,S*Offset[I],.012));
+        const FRotator Aim(0.,Orra::Yaw(EOrraRoom::Tomb)-S*(90.+Turn[I]+S*4.),0.);
         // Carving zero belongs to High Wynd. Each bay owns a unique
         // closed-eyed devotional pose and its own off-camera variation.
         Cast->Add(TEXT("ValeBenediction"),FTransform(Aim,Point),1+K);
@@ -221,7 +221,7 @@ void UFigureMovement::TickComponent(float Dt,ELevelTick Type,FActorComponentTick
     }
     auto* PC=Cast<ARoamController>(GetWorld()->GetFirstPlayerController());
     if(!PC || PC->Room()!=(Crypt?EOrraRoom::Tomb:EOrraRoom::Outside) ||
-       PC->IsMapOpen() || PC->IsSettingsOpen() || PC->UsingDoor()) return;
+           PC->IsMapOpen() || PC->IsSettingsOpen()) return;
     FConvexVolume Volume;
     if(!ViewVolume(PC,Volume)) return;
     const double Delta=FMath::Min(double(Dt),.067);

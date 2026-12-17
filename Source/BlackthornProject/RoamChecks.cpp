@@ -73,7 +73,7 @@ void ARoamController::CheckRoaming(int32 Frame)
     AWalker* Walker=CastChecked<AWalker>(GetPawn());
     auto* Movement=Walker->GetCharacterMovement();
     static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("ValeMistFilm"));
-    static bool OK=true, Started=false, Wet=false;
+    static bool OK=true, Started=false, DryApproach=true, Wet=false;
     static double Peak=0.,Origin=0.,StartVelocity=0.,FallVelocity=0.;
     const FVector P=Walker->GetActorLocation()*.01;
     if(Frame<30) return;
@@ -95,8 +95,10 @@ void ARoamController::CheckRoaming(int32 Frame)
             bMinimap=false;
             Started=I==0?JumpToLandmark(ELandmark::Grounds):Travel(Survey::ToUV(J.North,J.East));
             SetControlRotation(FRotator(-20.,J.Heading,0.));
-            Peak=0.; Wet=false;
+            Peak=0.; DryApproach=true; Wet=false;
         }
+        // Do not let a false contact on the deck pass as a successful splash.
+        if(Local>=1 && T<=0) DryApproach &= !Walker->InWater();
         if(Local==18) Press(EKeys::W,true);
         if(T==0) { Origin=P.Z; Press(EKeys::SpaceBar,true); }
         if(T==3) Press(EKeys::SpaceBar,false);
@@ -117,9 +119,10 @@ void ARoamController::CheckRoaming(int32 Frame)
         {
             const double Past=(P.X-J.Crest)*(J.Heading>90.?-1.:1.);
             const bool Passed=Started && Past>.7 && Peak>1.23 && StartVelocity>300. && FallVelocity< -160.
-                && Movement->IsMovingOnGround() && (I==2 || Wet);
-            UE_LOG(LogTemp,Display,TEXT("VALE_VAULT %s %s start=%d past=%.2f apex=%.2f vz=%.0f/%.0f wet=%d pos=%s"),
-                J.Name,Passed?TEXT("PASS"):TEXT("FAIL"),int(Started),Past,Peak,StartVelocity,FallVelocity,int(Wet),*P.ToString());
+                && Movement->IsMovingOnGround() && DryApproach && (I==2 ? !Wet : Wet);
+            UE_LOG(LogTemp,Display,TEXT("VALE_VAULT %s %s start=%d past=%.2f apex=%.2f vz=%.0f/%.0f dryApproach=%d wet=%d pos=%s"),
+                J.Name,Passed?TEXT("PASS"):TEXT("FAIL"),int(Started),Past,Peak,StartVelocity,FallVelocity,
+                int(DryApproach),int(Wet),*P.ToString());
             OK &= Passed;
         }
         return;

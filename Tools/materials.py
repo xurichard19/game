@@ -75,6 +75,27 @@ def import_scans():
 import_scans()
 
 
+def river_volume(mat):
+    # Single Layer Water integrates light over the refracted path to the
+    # actual bed. Coefficients are per centimetre, in linear RGB.
+    volume = edit.create_material_expression(mat, ue.MaterialExpressionSingleLayerWaterMaterialOutput, -220, -630)
+    for i, (pin, rgb) in enumerate((
+        ("ScatteringCoefficients", (.00082, .00163, .00160)),
+        ("AbsorptionCoefficients", (.018, .0104, .010)),
+    )):
+        coefficient = edit.create_material_expression(mat, ue.MaterialExpressionConstant3Vector, -580, -800+i*185)
+        coefficient.set_editor_property("constant", ue.LinearColor(*rgb, 1.))
+        assert edit.connect_material_expressions(coefficient, "", volume, pin), pin
+    phase = edit.create_material_expression(mat, ue.MaterialExpressionConstant, -580, -430)
+    phase.set_editor_property("r", .26)
+    assert edit.connect_material_expressions(phase, "", volume, "PhaseG")
+    refraction = edit.create_material_expression(mat, ue.MaterialExpressionConstant, -260, -290)
+    refraction.set_editor_property("r", 1.054)
+    assert edit.connect_material_property(refraction, "", mp.MP_REFRACTION)
+    mat.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
+    mat.set_editor_property("refraction_method", ue.RefractionMode.RM_PIXEL_NORMAL_OFFSET)
+
+
 def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=False):
     selection=os.getenv("BLACKTHORN_MATERIALS")
     if selection and name not in selection.split(",") and not (name=="M_KeepStandard" and "M_Keep" in selection.split(",")):
@@ -105,6 +126,8 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         mat.set_editor_property("tangent_space_normal", tangent)
     else:
         mat.set_editor_property("tangent_space_normal", tangent)
+    if name == "M_River":
+        river_volume(mat)
     if not unlit or name=="M_Glass":
         edit.set_base_material_usage(mat,ue.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     if name in ("M_Figures","M_Keep"):
@@ -203,10 +226,10 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         assert edit.connect_material_expressions(previous,"",history,"Previous Frame")
         assert edit.connect_material_expressions(history,"",blend,"Weights")
         assert edit.connect_material_property(blend,"",mp.MP_WORLD_POSITION_OFFSET)
-    if name in ("M_Branch","M_Line","M_KeepStandard"):
+    if name in ("M_Branch","M_Line","M_KeepStandard","M_River"):
         # Keep vertex motion separate from the pixel shader's opacity lookup.
         sway=edit.create_material_expression(mat,ue.MaterialExpressionCustom,-450,-670)
-        wind={"M_Branch":"FirWind","M_Line":"LineWind","M_KeepStandard":"StandardWind"}[name]
+        wind={"M_Branch":"FirWind","M_Line":"LineWind","M_KeepStandard":"StandardWind","M_River":"RiverSwell"}[name]
         sway.set_editor_property("description",wind)
         sway.set_editor_property("code",(ROOT/(wind+".hlsl")).read_text())
         sway.set_editor_property("output_type",kind.CMOT_FLOAT3)
@@ -214,6 +237,8 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
                      "Pos":ue.MaterialExpressionWorldPosition,
                      "Observer":ue.MaterialExpressionCameraPositionWS,
                      "TimeSec":ue.MaterialExpressionTime}
+        if name=="M_River":
+            wind_inputs={key:inputs[key] for key in ("Stream", "Alpha", "Paint", "TimeSec")}
         if name=="M_KeepStandard":
             wind_inputs={"Local":ue.MaterialExpressionPreSkinnedPosition,
                          "Seed":ue.MaterialExpressionPerInstanceRandom,
@@ -235,8 +260,12 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
                 assert edit.connect_material_expressions(node,"RGBA",history,"Current Frame")
                 assert edit.connect_material_expressions(previous,"RGBA",history,"Previous Frame")
                 node=history
-            assert edit.connect_material_expressions(node,"",sway,label)
+            assert edit.connect_material_expressions(node,"A" if label=="Alpha" else "",sway,label)
         assert edit.connect_material_property(sway,"",mp.MP_WORLD_POSITION_OFFSET)
+    if name=="M_River" and "-allowcommandletrendering" in ue.SystemLibrary.get_command_line().lower():
+        errors=edit.recompile_material(mat)
+        if errors:
+            raise RuntimeError("\n".join(errors))
     assert assets.save_loaded_asset(mat, only_if_is_dirty=False)
     ue.log("BLACKTHORN_MATERIAL " + path)
 
@@ -268,7 +297,10 @@ build("M_Rain", {"Paint": ue.MaterialExpressionVertexColor,
                  "Overcast": ue.MaterialExpressionScalarParameter},
       [("Density", kind.CMOT_FLOAT1,mp.MP_OPACITY)], unlit=True)
 build("M_River", {"Paint": ue.MaterialExpressionVertexColor,
-                  "TrackColor": ue.MaterialExpressionTextureObject,
+                  "Alpha": ue.MaterialExpressionVertexColor,
+                  "Stream": ue.MaterialExpressionTextureCoordinate,
+                  "BedDepth": ue.MaterialExpressionSceneDepthWithoutWater,
+                  "SurfaceDepth": ue.MaterialExpressionPixelDepth,
                   "Eye": ue.MaterialExpressionCameraVectorWS,
                   "TimeSec": ue.MaterialExpressionTime,
                   "RainStrength": ue.MaterialExpressionScalarParameter,
@@ -276,7 +308,7 @@ build("M_River", {"Paint": ue.MaterialExpressionVertexColor,
                   "Pos": ue.MaterialExpressionWorldPosition},
       [("SurfaceNormal", kind.CMOT_FLOAT3, mp.MP_NORMAL),
        ("Reflectance", kind.CMOT_FLOAT1, mp.MP_SPECULAR),
-       ("Crevices", kind.CMOT_FLOAT1, mp.MP_AMBIENT_OCCLUSION),
+       ("Coverage", kind.CMOT_FLOAT1, mp.MP_OPACITY),
        ("SurfaceRoughness", kind.CMOT_FLOAT1, mp.MP_ROUGHNESS)])
 build("M_Leaves", {"Paint": ue.MaterialExpressionVertexColor,
                    "Coord": ue.MaterialExpressionTextureCoordinate,
@@ -357,6 +389,7 @@ for suffix,key in (("diff","PlankColor"),("nor_dx","PlankNormal"),("arm","PlankA
     source(key,wynd/("wood_planks_"+suffix+"_2k.jpg"),suffix!="diff")
 build("M_Bothy", {"Coord":coord,"Finish":coord,"Paint":ue.MaterialExpressionVertexColor,
                   "Pos":ue.MaterialExpressionWorldPosition,"TimeSec":ue.MaterialExpressionTime,
+                  "CloseSill":ue.MaterialExpressionVectorParameter,
                   "Dye":ue.MaterialExpressionVectorParameter,"PlankColor":obj,"PlankNormal":obj,"PlankARM":obj,
                   "Moonlight":ue.MaterialExpressionScalarParameter,"Overcast":ue.MaterialExpressionScalarParameter,
                   "RockColor":obj,"RockNormal":obj,"LimeColor":obj,"LimeNormal":obj,"Twill":obj,

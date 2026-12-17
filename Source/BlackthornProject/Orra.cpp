@@ -1,9 +1,9 @@
 #include "Orra.h"
+#include "WyndFire.h"
 #include "FigureMovement.h"
 #include "Explorer.h"
 #include "GroundsMode.h"
 #include "VaultedRoom.h"
-#include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -51,11 +51,17 @@ namespace
             Kit.Add(TEXT("ValeOrraEast"),V::ZeroVector);
             Kit.Add(TEXT("ValeOrraNarthex"),V::ZeroVector);
             Kit.Add(TEXT("ValeOrraCryptDoor"),V::ZeroVector);
-            Block({.02,0.,7.},{1.52,38.,15.});
             Block({80.,0.,7.},{1.9,38.,15.});
             for(double S:{-1.,1.})
             {
-                Block({40.,19.*S,7.},{80.,1.6,15.});
+                Block({.02,10.32*S,7.},{1.52,17.36,15.});
+                if(S<0.) Block({40.,-19.,7.},{80.,1.6,15.});
+                else
+                {
+                    Block({26.945,19.,7.},{53.89,1.6,15.});
+                    Block({68.055,19.,7.},{23.89,1.6,15.});
+                    Block({55.,19.,3.6},{2.22,1.6,2.});
+                }
                 for(int I=0;I<=8;++I)
                 {
                     const double X=10.*I;
@@ -64,7 +70,7 @@ namespace
                     if(I==8) continue;
                     const V Foot(X+(S<0.?10.:0.),0.,0.);
                     Kit.Add(TEXT("ValeOrraArcade"),Foot,S<0.?180.:0.);
-                    Kit.Add(TEXT("ValeOrraAisle"),Foot,S<0.?180.:0.);
+                    Kit.Add(S>0. && I==5?TEXT("ValeOrraAisleDoor"):TEXT("ValeOrraAisle"),Foot,S<0.?180.:0.);
                     if(I) Block({X,18.45*S,4.},{1.55,1.13,8.});
                 }
 
@@ -133,23 +139,31 @@ namespace
             Paving(5);
             for(auto* Name:{TEXT("ValeOrraCrypt"),TEXT("ValeOrraCryptStair"),TEXT("ValeOrraShrine"),TEXT("ValeOrraVotives")})
                 Kit.Add(Name,V::ZeroVector);
-            // A continuous ramp through the centres of the ninety nosings.
-            // Offset its box along the ramp normal so the landings are flush.
-            const V Normal=V(.5,0.,1.).GetSafeNormal();
-            Block(V(-17.,0.,7.5)-Normal*.25,{FMath::Sqrt(1125.),5.,.5},{-26.565051,0.,0.});
-            Block({-34.,0.,14.8},{4.,5.,.4});
+            // Both flights turn within the hill. Offset each continuous
+            // ramp along its normal so all four landings are flush.
+            const V Run(FMath::Sqrt(405.),5.,.5);
+            Block(V(-13.,6.5,13.5)-V(-.5,0.,1.).GetSafeNormal()*.25,Run,{26.565051,0.,0.});
+            Block(V(-11.,0.,4.5)-V(.5,0.,1.).GetSafeNormal()*.25,Run,{-26.565051,0.,0.});
+            Block({-2.,6.5,17.8},{4.,5.,.4});
+            Block({-24.,3.25,8.8},{4.,11.5,.4});
+            Block({-21.,0.,8.8},{2.,5.,.4});
             Block({-1.,0.,-.2},{2.,5.,.4});
-            Block({-36.,0.,17.},{.78,5.,6.});
+            Block({-26.,3.25,10.},{.5,11.5,4.});
+            Block({-13.,-2.6,6.},{26.,1.1,13.});
+            Block({-13.,9.1,14.},{26.,1.1,12.});
+            Block({-11.,3.25,10.},{22.,2.4,22.});
             Block({39.6,0.,4.},{2.3,28.,10.});
             Block({26.,0.,3.9},{6.23,4.53,8.});
             Kit.Add(TEXT("ValeOrraCompass"),{26.,0.,0.},0.,{1.65,1.65,1.});
             for(double S:{-1.,1.})
             {
-                Block({-18.,S*2.6,8.},{36.,1.1,26.});
+                Block({-.2,6.5+S*1.73,20.},{.4,1.54,6.});
                 Block({-.12,S*8.,5.},{.85,12.,12.});
                 Block({20.,S*13.,6.},{40.,2.54,14.});
                 for(double X:{8.,16.,24.,32.}) Block({X,7.*S,4.},{1.71,1.71,8.});
-                for(double X:{-33.5,-28.,-22.,-16.,-10.,-4.})
+                for(double X:{-2.5,-8.,-14.,-20.})
+                    Flame({X,6.5+1.91*S,Orra::Stair(X,6.5)+1.7},47.f,5.25f);
+                for(double X:{-16.,-10.,-4.})
                     Flame({X,1.91*S,Orra::Stair(X)+1.7},47.f,5.25f);
                 for(double X:{4.,12.,20.,28.,36.})
                     Kit.Add(TEXT("ValeOrraSpalls"),{X,S*11.39,0.},S>0.?180.:0.);
@@ -159,8 +173,9 @@ namespace
                 for(double X:{23.55,28.45}) Flame({X,1.8*S,1.51},75.f,5.f);
                 Flame({38.47,S*2.3,1.62},73.f,4.6f);
             }
-            Window({-33.,0.,17.9},{-36.,0.,16.},2.f,2.f,Wax,41.f,5.8f);
-            for(double X:{-30.,-18.,-6.})
+            Window({-2.,6.5,20.3},{0.,6.5,19.},2.f,2.f,Wax,41.f,5.8f);
+            Window({-24.,3.25,12.},{-24.,3.25,9.},2.f,2.f,Pale,123.f,8.f);
+            for(double X:{-18.,-6.})
                 Window({X,0.,Orra::Stair(X)+3.9},{X-2.,0.,Orra::Stair(X)+.7},2.4f,2.f,Pale,86.f,8.7f);
             Shaft({24.,-.9,13.6},{26.,0.,1.6},495.f,17.f,{.44f,.62f,.70f});
             Window({38.5,0.,8.45},{18.,0.,.82},4.f,5.f,Verdigris,639.f,31.f);
@@ -174,94 +189,163 @@ namespace
 
 void AGroundsMode::SetRoom(EOrraRoom Next)
 {
-    if(Next==Room) return;
+    if(Next==Room && !(Next==EOrraRoom::Outside && (Nave || HouseDoor))) return;
     const double Began=FPlatformTime::Seconds();
     if(Room==EOrraRoom::Keep)
     {
-        SwingPortal(true,0.f);
-        for(auto& Bay:KeepBays) Bay->Destroy();
-        KeepBays.Reset();
-        KeepMaterials.Reset();
-        KeepStandards.Reset();
-        CourtDraft=FKeepDraft{};
-    }
-    if(Interior)
-    {
-        Interior->Destroy();
-        Interior=nullptr;
-        ChurchMaterial=nullptr;
-        HouseMaterial=nullptr;
-        HouseDoor=nullptr;
-    }
-    Room=Next;
-    if(PosternView) PosternView->SetActorHiddenInGame(Next==EOrraRoom::Keep);
-    const bool Outside=Next==EOrraRoom::Outside;
-    Sun->SetVisibility(Outside || Next==EOrraRoom::Keep);
-    SkyLight->SetVisibility(Outside || Next==EOrraRoom::Keep);
-    if(Outside)
-    {
-        CryptAssets.Reset();
+        SwingGate(0.f);
+        ReleaseKeep();
         Haze->SetVolumetricFogDistance(26400.f);
         SetSky(CurrentSky);
-        return;
     }
+    if(HouseDoor) ReleaseHouse();
+    if(Nave) ReleaseChurch();
+    Room=Next;
+    if(PosternView) PosternView->SetActorHiddenInGame(Next==EOrraRoom::Keep);
     if(Next==EOrraRoom::Keep)
     {
         BuildKeep();
         UE_LOG(LogTemp,Display,TEXT("KEEP_LOAD %.1f ms"),1000.*(FPlatformTime::Seconds()-Began));
-        return;
     }
-    const FVector Base=Orra::Origin(Next);
-    Interior=SpawnStaticGroup(Base);
+    // Direct review starts can begin below the nave, without a walk in.
+    if(Next==EOrraRoom::Nave || Next==EOrraRoom::Tomb)
+    {
+        OpenChurch(false);
+        SwingChurch(false,WestSwing=Orra::OpenSeconds);
+        if(Next==EOrraRoom::Tomb)
+        {
+            OpenChurch(true);
+            SwingChurch(true,CryptSwing=Orra::OpenSeconds);
+        }
+    }
+}
 
+void AGroundsMode::OpenChurch(bool Crypt)
+{
+    if(ChurchOpen(Crypt)) return;
+    const double Began=FPlatformTime::Seconds();
+    const EOrraRoom Zone=Crypt?EOrraRoom::Tomb:EOrraRoom::Nave;
+    const FVector Base=Orra::Origin(Zone);
+    auto* Group=SpawnStaticGroup(Base,{0.,Orra::Yaw(Zone),0.},Crypt?FVector::OneVector:Orra::NaveScale());
     auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Orra.M_Orra"));
-    ChurchMaterial=UMaterialInstanceDynamic::Create(Material,Interior);
-    const bool Tomb=Room==EOrraRoom::Tomb;
-    ChurchMaterial->SetVectorParameterValue(TEXT("Origin"),FLinearColor(Base.X,Base.Y,Base.Z,Tomb?1.f:0.f));
-    FChurch Church(Interior);
-    if(Tomb) Church.Tomb();
-    else Church.Nave();
-    Church.Kit.Submit(Interior,ChurchMaterial);
-    if(Tomb) UFigureMovement::InCrypt(Interior);
+    auto* Finish=UMaterialInstanceDynamic::Create(Material,Group);
+    Finish->SetVectorParameterValue(TEXT("Origin"),FLinearColor(Base.X,Base.Y,Base.Z,Crypt?1.f:0.f));
+    FChurch Church(Group);
+    if(Crypt)
+    {
+        Tomb=Group;
+        Church.Tomb();
+        UFigureMovement::InCrypt(Group);
+    }
+    else
+    {
+        Nave=Group;
+        ChurchMaterial=Finish;
+        Church.Nave();
+        BuildCryptDoor();
+        ChurchShell->SetActorHiddenInGame(true);
+        LightChurch();
+    }
+    Church.Kit.Submit(Group,Finish,/*VisibleThisFrame=*/true);
 #if WITH_EDITOR
-    // A freshly imported material may still be compiling on first use.
-    // Keep the door closed until the stone and glass shaders are ready.
     if(!Material->IsComplete()) Material->EnsureIsComplete();
 #endif
-    LightChurch();
-    // Each pose asset owns its skeletal mesh. Use the walk through the nave
-    // to load both bodies, without bringing them into the outdoor world.
-    if(!Tomb && !CryptAssets && FApp::CanEverRender())
+    // Load the carved figures during the walk down the aisle.
+    if(!Crypt && !CryptAssets && FApp::CanEverRender())
     {
         CryptAssets=UAssetManager::GetStreamableManager().RequestAsyncLoad({
             FSoftObjectPath(TEXT("/Game/Figures/ValeBenediction_Steps.ValeBenediction_Steps")),
             FSoftObjectPath(TEXT("/Game/Figures/ValeLament_Steps.ValeLament_Steps"))
         });
     }
-    UE_LOG(LogTemp,Display,TEXT("ORRA_LOAD %s %.1f ms"),Tomb?TEXT("tomb"):TEXT("nave"),
+    UE_LOG(LogTemp,Display,TEXT("ORRA_LOAD %s %.1f ms"),Crypt?TEXT("tomb"):TEXT("nave"),
            1000.*(FPlatformTime::Seconds()-Began));
+}
+
+void AGroundsMode::ReleaseChurch()
+{
+    SwingChurch(false,0.f);
+    bClosingWest=false;
+    WestSwing=CryptSwing=0.f;
+    CryptLeaves.Reset();
+    if(Tomb) Tomb->Destroy();
+    Tomb=nullptr;
+    CryptAssets.Reset();
+    ChurchMaterial=nullptr;
+    Nave->Destroy();
+    Nave=nullptr;
+    ChurchShell->SetActorHiddenInGame(false);
+    if(ChurchDepth!=0.f)
+    {
+        ChurchDepth=0.f;
+        bBelowChurch=false;
+        Sun->SetVisibility(true);
+        SkyLight->SetVisibility(true);
+        Haze->SetVolumetricFogDistance(26400.f);
+        SetSky(CurrentSky);
+    }
+}
+
+void AGroundsMode::UpdateChurch(FVector Point,double Dt)
+{
+    // Only crossing a sill changes the acoustic and weather zone. Keep both
+    // floors and both sets of leaves live through a stop or reversal.
+    const FVector P=Point-Orra::West();
+    const bool Inside=P.Y>=0. && (P.Y>=Orra::VestibuleDepth || FMath::Abs(P.X)<3.4);
+    const bool Down=Inside && Tomb && (Point.X<Orra::Origin(EOrraRoom::Tomb).X ||
+                                     Point.Z<Orra::Origin(EOrraRoom::Nave).Z-.25);
+    Room=Down?EOrraRoom::Tomb:Inside?EOrraRoom::Nave:EOrraRoom::Outside;
+    // After the turn the upper church is completely occluded by the rock.
+    // Keep collision live and wake its shadow lights before the ascent.
+    const bool BehindTurn=Down && Point.Z<Orra::Origin(EOrraRoom::Tomb).Z+8.;
+    if(Nave->IsHidden()!=BehindTurn)
+    {
+        Nave->SetActorHiddenInGame(BehindTurn);
+        TInlineComponentArray<ULightComponent*> Lights(Nave);
+        for(auto* Light:Lights) Light->SetVisibility(!BehindTurn);
+    }
+    bClosingWest=P.Y<(bClosingWest?-4.5:-5.7) ||
+                 (!Inside && FMath::Abs(P.X)>(bClosingWest?3.1:4.2));
+    // Fade direct light under the porch. At the inner arch the vault
+    // blocks the sun completely and its shadow pass can drop out.
+    const float Depth=Inside?FMath::SmoothStep(1.,Orra::VestibuleDepth,P.Y):0.f;
+    if(Depth!=ChurchDepth || Down!=bBelowChurch)
+    {
+        ChurchDepth=Depth;
+        bBelowChurch=Down;
+        const bool Grey=CurrentSky==Roam::ESky::Overcast,Night=CurrentSky==Roam::ESky::Night;
+        const float OpenSky=Grey?1.12f:Night?3.04f:2.26f;
+        Sun->SetVisibility(Depth<1.f);
+        SkyLight->SetVisibility(Depth<1.f);
+        Sun->SetIntensity((Grey?1.12f:Night?.96f:4.35f)*(1.f-Depth));
+        SkyLight->SetIntensity(OpenSky*(1.f-Depth));
+        const double Ceiling=Orra::Origin(Down?EOrraRoom::Tomb:EOrraRoom::Nave).Z;
+        Haze->SetRelativeLocation(FVector(0.,0.,FMath::Lerp(7400.,Ceiling*Survey::WorldScale,double(Depth))));
+        Haze->SetVolumetricFogDistance(FMath::Lerp(26400.f,8400.f,Depth));
+        Haze->SetFogHeightFalloff(FMath::Lerp(.024f,.18f,Depth));
+        Haze->SetFogDensity(FMath::Lerp(Grey?.036f:Night?.020f:.0265f,Down?.117f:.087f,Depth));
+        Haze->SetStartDistance(700.f*(1.f-Depth));
+        const auto Air=Grey?FLinearColor(.176f,.218f,.241f):Night?FLinearColor(.016f,.029f,.046f):FLinearColor(.187f,.169f,.141f);
+        Haze->SetFogInscatteringColor(FMath::Lerp(Air,Down?FLinearColor(.012f,.021f,.025f):FLinearColor(.026f,.043f,.071f),Depth));
+    }
+    if(bClosingWest || WestSwing<Orra::OpenSeconds)
+    {
+        WestSwing=FMath::Clamp(WestSwing+(bClosingWest?-Dt:Dt),0.f,Orra::OpenSeconds);
+        if(WestSwing<=0.f && bClosingWest) { SetRoom(EOrraRoom::Outside); return; }
+        SwingChurch(false,WestSwing);
+    }
+    if(Tomb && CryptSwing<Orra::OpenSeconds)
+    {
+        CryptSwing=FMath::Min(CryptSwing+float(Dt),Orra::OpenSeconds);
+        SwingChurch(true,CryptSwing);
+    }
 }
 
 void AGroundsMode::LightChurch()
 {
-    const bool Tomb=Room==EOrraRoom::Tomb;
-    const bool Dark=CurrentSky==Roam::ESky::Night;
-    const float Day=Dark?0.f:CurrentSky==Roam::ESky::Overcast?.52f:1.f;
+    const float Day=CurrentSky==Roam::ESky::Night?0.f:CurrentSky==Roam::ESky::Overcast?.52f:1.f;
     ChurchMaterial->SetScalarParameterValue(TEXT("Daylight"),Day);
-    Haze->SetRelativeLocation(FVector(0.,0.,Orra::Origin(Room).Z*Survey::WorldScale));
-    Haze->SetSecondFogDensity(0.f);
-    Haze->SetFogHeightFalloff(.18f);
-    Haze->SetFogDensity(Tomb?.117f:.087f);
-    Haze->SetStartDistance(0.f);
-    Haze->SetVolumetricFogDistance(8400.f);
-    Haze->SetFogInscatteringColor(Tomb?FLinearColor(.012f,.021f,.025f):FLinearColor(.026f,.043f,.071f));
-    Haze->SetVolumetricFogAlbedo(FColor(189,204,217));
-    Haze->SetVolumetricFogScatteringDistribution(.28f);
-    Haze->SetVolumetricFogExtinctionScale(.85f);
-    // The crypt has no windows. In the nave, dim only the borrowed
-    // daylight. The lamps and the votives retain their warmth.
-    if(Tomb) return;
-    TInlineComponentArray<ULightComponent*> Lights(Interior);
+    TInlineComponentArray<ULightComponent*> Lights(Nave);
     for(auto* L:Lights)
     {
         if(!L->ComponentHasTag(TEXT("Daylight"))) continue;
@@ -280,43 +364,45 @@ const TCHAR* ARoamController::DoorPrompt() const
 {
     if(!GetCharacter() || !GetCharacter()->GetCharacterMovement()->IsMovingOnGround()) return nullptr;
     const auto Here=Room();
-    if(Here==EOrraRoom::Wynd || Here==EOrraRoom::Outside)
-    {
-        if(const auto* Door=FacingHome())
-            return Here==EOrraRoom::Wynd?TEXT("Return to High Wynd"):Door->Prompt();
-        if(Here==EOrraRoom::Wynd) return nullptr;
-    }
-    const FVector P=GetPawn()->GetActorLocation()/Survey::WorldScale-Orra::Origin(Here);
-    const FVector Forward=FRotator(0.,GetControlRotation().Yaw,0.).Vector();
+    const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
     if(Here==EOrraRoom::Outside)
     {
-        if(FacingGate() || FacingWestDoor()) return TEXT("to enter");
+        if(const auto* Door=FacingHome()) return Door->Prompt();
+        if(FacingGate() || (!Mode->ChurchOpen() && FacingWestDoor())) return TEXT("to open");
     }
-    else if(Here==EOrraRoom::Keep) return nullptr;
-    else if(Here==EOrraRoom::Nave)
+    if(Here==EOrraRoom::Nave && !Mode->ChurchOpen(true))
     {
-        if(P.X<3.6 && FMath::Abs(P.Y)<2.32 && Forward.X<-.45) return TEXT("Return to the churchyard");
-        if(P.Y>15.52 && FMath::Abs(P.X-55.)<1.63 && Forward.Y>.56) return TEXT("Descend to the tomb");
+        const FVector P=Orra::ToLocal(Here,GetPawn()->GetActorLocation()/Survey::WorldScale);
+        const FVector Look=GetControlRotation().Vector();
+        if(P.Y>15.52 && FMath::Abs(P.X-55.)<1.63 && Look.X<-.56) return TEXT("Open crypt door");
     }
-    else if(P.X< -32.6 && Forward.X<-.45) return TEXT("Return to the nave");
     return nullptr;
 }
 
 bool ARoamController::TakeDoor()
 {
-    if(Room()==EOrraRoom::Outside) GetWorld()->GetAuthGameMode<AGroundsMode>()->SwingPortal(bGateOpening,0.f);
     if(!DoorPrompt()) return false;
-    if(const auto* Door=FacingHome()) return CrossThreshold(*Door);
-    const EOrraRoom From=Room();
-    const bool Leaving=From==EOrraRoom::Nave && GetPawn()->GetActorLocation().X/Survey::WorldScale-Orra::Origin(From).X<3.6;
-    if(Leaving) return FinishTravel(Orra::Porch()*Survey::WorldScale,FRotator(-6.,-90.,0.));
-    const bool Down=From==EOrraRoom::Nave;
-    const EOrraRoom Next=Down?EOrraRoom::Tomb:EOrraRoom::Nave;
-    const FVector Point=Down?FVector(-34.18,0.,15.97):
-        From==EOrraRoom::Tomb?FVector(55.,16.73,.97):FVector(2.45,0.,.97);
-    const FRotator View=Down?FRotator(-26.,0.,0.):
-        From==EOrraRoom::Tomb?FRotator(3.,-90.,0.):FRotator(9.,0.,0.);
-    if(!FinishTravel((Orra::Origin(Next)+Point)*Survey::WorldScale,View)) return false;
-    GetWorld()->GetAuthGameMode<AGroundsMode>()->SetRoom(Next);
+    if(const auto* Door=FacingHome())
+    {
+        if(!CrossThreshold(*Door)) return false;
+        Wynd::LatchSound(GetPawn());
+        return true;
+    }
+    auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
+    auto* Walker=CastChecked<AWalker>(GetPawn());
+    if(FacingGate())
+    {
+        // The keep shares its floor with the forecourt. The moving oak
+        // leaves provide the only obstruction and never take over input.
+        bGateClosing=false;
+        GateReturn=Orra::OpenSeconds;
+        Mode->SetRoom(EOrraRoom::Keep);
+        Walker->StartGateSound();
+        return true;
+    }
+    const bool Crypt=Room()==EOrraRoom::Nave;
+    Mode->OpenChurch(Crypt);
+    if(Crypt) Wynd::LatchSound(Walker);
+    else Walker->StartGateSound();
     return true;
 }

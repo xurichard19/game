@@ -127,6 +127,7 @@ namespace Masonry
     }
     void ValeTerrain(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* Lit,FWorkshop& Kit,
                      const TArray<Survey::FTownPlot>& Plots);
+    void Headwaters(AActor* Owner,UMaterialInterface* River,FWorkshop& Kit);
     void Wilds(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* Leaves,FWorkshop& Kit,
                const TArray<Survey::FTownPlot>& Plots);
 

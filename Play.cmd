@@ -49,7 +49,13 @@ if /I "%CHECK%"=="horsecheck" if /I "%~3"=="bench" set "RUN=Valehorsebench"
 if /I "%CHECK%"=="horsecheck" if /I "%~3"=="visit" set "RUN=Valehorsevisit"
 if /I "%CHECK%"=="horsecheck" if /I "%~3"=="wind" set "RUN=Valehorsewind"
 if /I "%CHECK%"=="horsecheck" if /I "%~3"=="wynd" set "RUN=Valehorsewynd"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="ride" set "RUN=Valehorseride"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="ride" if /I "%~4"=="night" set "RUN=Valehorseridenight"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="ride" if /I "%~4"=="stride" set "RUN=Valehorsestride"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="ride" if /I "%~4"=="profile" set "RUN=Valehorseprofile"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="ride" for %%M in (arms rifle compact roads) do if /I "%~4"=="%%M" set "RUN=Valehorse%%M"
 if /I "%CHECK%"=="horsecheck" if /I "%~3"=="wynd" if /I "%~4"=="night" set "RUN=Valehorsewyndnight"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="wynd" if /I "%~4"=="feet" set "RUN=Valehorsewyndfeet"
 if /I "%CHECK%"=="castcheck" if /I "%~3"=="night" set "RUN=Valecastnight"
 if /I "%CHECK%"=="stairreel" if /I "%~3"=="night" set "RUN=Valestairnight"
 if /I "%CHECK%"=="vespercheck" if /I "%~3"=="night" set "RUN=Valevespernight"
@@ -69,9 +75,22 @@ if /I "%CHECK%"=="horsecheck" (
     if /I "%~3"=="wind" set "TEST=%TEST% -HorseWind"
     if /I "%~3"=="bench" set "TEST=%TEST% -HorseBench -HorseReference=%~4"
     if /I "%~3"=="visit" set "TEST=%TEST% -ValeHorse"
+    if /I "%~3"=="ride" set "TEST=%TEST% -HorseRide"
+    if /I "%~3"=="ride" if /I "%~4"=="night" set "TEST=%TEST% -HorseRide -AuditNight"
+    if /I "%~3"=="ride" if /I "%~4"=="film" set "TEST=%TEST% -HorseRide -HorseFilm"
+    if /I "%~3"=="ride" if /I "%~4"=="stride" set "TEST=%TEST% -HorseRide -HorseStride"
+    if /I "%~3"=="ride" if /I "%~4"=="profile" set "TEST=%TEST% -HorseRide -HorseStride -HorseProfile"
+    if /I "%~3"=="ride" if /I "%~4"=="roads" set "TEST=-nullrhi -DunInspect -Valehorsecheck -HorseRide -HorseRoads"
+    if /I "%~3"=="ride" for %%M in (arms rifle compact) do if /I "%~4"=="%%M" (
+        set "FPS=60"
+        set "AUDIO=-DeterministicAudio"
+        set "TEST=%TEST% -HorseRide -Horse%%M -HorseMix -HorseSound -AudioCallbackBufferFrameSize=400"
+        if /I "%~5"=="film" set "TEST=%TEST% -HorseRide -Horse%%M -HorseMix -HorseSound -AudioCallbackBufferFrameSize=400 -HorseFilm"
+    )
     if /I "%~3"=="wynd" set "TEST=%TEST% -HorseWynd"
     if /I "%~3"=="wynd" if /I "%~4"=="night" set "TEST=%TEST% -HorseWynd -AuditNight"
     if /I "%~3"=="wynd" if /I "%~4"=="film" set "TEST=%TEST% -HorseWynd -HorseFilm"
+    if /I "%~3"=="wynd" if /I "%~4"=="feet" set "TEST=%TEST% -HorseWynd -HorseFeet -HorseFilm"
 )
 if /I "%CHECK%"=="castcheck" set "TEST=%TEST% -ValeCast -ValeAudit -AuditRoute=Tools/Figures/CastRoute.txt"
 if /I "%CHECK%"=="castcheck" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
@@ -86,9 +105,9 @@ if /I "%CHECK%"=="stairreel" (
 )
 if /I "%CHECK%"=="stairreel" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight -FigureStills"
 if /I "%CHECK%"=="vespercheck" (
-    set "TEST=%TEST% -ValeVesper"
-    set "FPS=30"
+    set "TEST=%TEST% -ValeVesper -ValeHomes"
 )
+if /I "%CHECK%"=="vespercheck" if /I "%~3"=="film" set "TEST=%TEST% -VesperFilm"
 if /I "%CHECK%"=="vespercheck" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight -FigureStills"
 for %%M in (stairreel castreel vespercheck) do if /I "%CHECK%"=="%%M" if /I "%~3"=="stills" set "TEST=%TEST% -FigureStills"
 if /I "%CHECK%"=="threshold" set "TEST=%TEST% -ValeHomes"
@@ -196,7 +215,7 @@ if /I "%CHECK%"=="armory" (
     goto :passed
 )
 if /I "%CHECK%"=="homes" (
-    findstr /C:"WYND_HOMES PASS 10 doors" "%LOG%" || goto :testfail
+    findstr /C:"WYND_HOMES PASS 14 doors" "%LOG%" || goto :testfail
     findstr /C:"WYND_CHART PASS" "%LOG%" || goto :testfail
     findstr /C:"WYND_PAN " /C:"WYND_LOAD " "%LOG%" || goto :testfail
     goto :passed

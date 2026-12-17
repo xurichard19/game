@@ -1,5 +1,7 @@
 #include "Explorer.h"
 #include "Audio.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "GroundsMode.h"
@@ -14,7 +16,8 @@ void ARoamController::InspectChurch()
 {
     static const bool Walk=FParse::Param(FCommandLine::Get(),TEXT("OrraWalk"));
     static const bool Night=FParse::Param(FCommandLine::Get(),TEXT("AuditNight"));
-    enum Visit { Still, Porch, Enter, Pan, Down, Up, Return, Leave };
+    static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("OrraFilm"));
+    enum Visit { Still, Porch, Enter, Pan, Down, Up, Landing, Return, Leave };
     struct FStop { const TCHAR* Name; double X,Y,Pitch,Yaw; Visit Action=Still; };
     static const FStop Stops[]={
         {TEXT("Porch"),123.,135.25,9.,90.,Porch},
@@ -30,7 +33,7 @@ void ARoamController::InspectChurch()
         {TEXT("WestDoor"),32.,0.,12.,180.},
         {TEXT("Threshold"),55.,12.9,5.,90.},
         {TEXT("CryptDoor"),55.,16.1,5.,90.},
-        {TEXT("Descent"),-34.2,0.,-27.,0.,Down},
+        {TEXT("Descent"),-2.,6.5,-27.,180.,Down},
         {TEXT("Steps"),-17.,-.78,-24.,3.},
         {TEXT("Damp"),-17.9,-.3,-4.,-41.},
         {TEXT("Arrival"),-3.5,0.,5.,0.},
@@ -41,8 +44,8 @@ void ARoamController::InspectChurch()
         {TEXT("Wall"),17.45,9.46,5.,62.},
         {TEXT("Burials"),8.51,-9.84,2.,-19.},
         {TEXT("Return"),11.,0.,8.,180.},
-        {TEXT("Climb"),-2.8,0.,24.,180.,Up},
-        {TEXT("Landing"),-34.,0.,6.,180.},
+        {TEXT("Climb"),1.3,0.,24.,180.,Up},
+        {TEXT("Landing"),-2.,6.5,6.,0.,Landing},
         {TEXT("Aisle"),55.,16.7,9.,-90.,Return},
         {TEXT("Exit"),2.52,0.,16.,180.},
         {TEXT("Outside"),123.,136.6,-6.,-90.,Leave}
@@ -51,9 +54,12 @@ void ARoamController::InspectChurch()
     static bool Failed=false;
     static double Last=0.;
     static TArray<double> Times;
+    const FVector World=GetPawn()->GetActorLocation()/Survey::WorldScale;
+    auto* Move=GetCharacter()->GetCharacterMovement();
     auto Fail=[&](const TCHAR* What)
     {
-        UE_LOG(LogTemp,Error,TEXT("ORRA_CHECK FAIL %s stop=%d"),What,Index);
+        UE_LOG(LogTemp,Error,TEXT("ORRA_CHECK FAIL %s stop=%d frame=%d room=%d %s"),
+               What,Index,InspectionFrame,int(Room()),*World.ToString());
         Failed=true;
         FPlatformMisc::RequestExit(false);
     };
@@ -73,70 +79,150 @@ void ARoamController::InspectChurch()
     }
     if(Frame<15) return;
     if(Frame==15 && FacingWestDoor()) { Fail(TEXT("pin admits entry")); return; }
-    if(Index==0 && Walk && GetPawn()->GetActorLocation().Y<13521.)
+    if(Index==0 && Walk && World.Y<135.21)
     {
         if(Frame>240) { Fail(TEXT("approach")); return; }
         if(Frame==15) Press(EKeys::W,true);
         return;
     }
     if(Index==0 && Walk && T==0) Press(EKeys::W,false);
+    auto Shot=[](const TCHAR* Name){ FScreenshotRequest::RequestScreenshot(FString(Name)+TEXT(".png"),false,false); };
+    // Check a strip the width of the capsule down the centre of each doorway.
+    const FVector CryptSill=Orra::ToWorld(EOrraRoom::Nave,{55.,19.,0.});
+    auto Blocked=[&](bool West)
+    {
+        const FVector Centre=West?Orra::West()+FVector(0.,0.,2.55):CryptSill+FVector(0.,0.,1.2);
+        const FVector Span=West?FVector(0.,3.,0.):FVector(1.6,0.,0.);
+        return GetWorld()->SweepTestByChannel((Centre-Span)*Survey::WorldScale,(Centre+Span)*Survey::WorldScale,
+            FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(35.f),
+            FCollisionQueryParams(SCENE_QUERY_STAT(ChurchDoor),false,GetPawn()));
+    };
     if(Index==UE_ARRAY_COUNT(Stops))
     {
-        if(Room()!=EOrraRoom::Outside) Fail(TEXT("exit"));
-        else
+        if(Room()!=EOrraRoom::Outside) { Fail(TEXT("exit")); return; }
+        if(Walk)
         {
-            UE_LOG(LogTemp,Display,TEXT("ORRA_CHECK PASS visits=%d walk=%d"),Index,int(Walk));
-            FPlatformMisc::RequestExit(false);
+            if(T==0) Press(EKeys::W,true);
+            if(T==65)
+            {
+                Press(EKeys::W,false);
+                SetControlRotation({9.,90.,0.});
+            }
+            if(++T<130) return;
+            if(World.Y>=133. || !Blocked(true)) { Fail(TEXT("west door return")); return; }
+            UE_LOG(LogTemp,Display,TEXT("ORRA_DOOR PASS closed after retreat"));
         }
+        UE_LOG(LogTemp,Display,TEXT("ORRA_CHECK PASS visits=%d walk=%d"),Index,int(Walk));
+        FPlatformMisc::RequestExit(false);
         return;
     }
     const auto& Stop=Stops[Index];
-    const FRotator View(Stop.Pitch,Stop.Yaw,0.);
+    const bool Opening=Stop.Action==Enter || Stop.Action==Down;
+    const bool Door=Opening || Stop.Action==Return || Stop.Action==Leave;
+    const auto Dest=Stop.Action==Leave?EOrraRoom::Outside:Stop.Action==Down?EOrraRoom::Tomb:
+                    Door?EOrraRoom::Nave:Room();
+    const FRotator View(Stop.Pitch,Stop.Yaw+Orra::Yaw(Dest),0.);
     const bool Turning=Walk && Stop.Action==Pan;
     const bool Flight=Walk && (Stop.Action==Down || Stop.Action==Up);
-    auto Local=[this](){return GetPawn()->GetActorLocation()/Survey::WorldScale-Orra::Origin(Room());};
+    const FVector P=Orra::ToLocal(Room(),World);
     if(T==0)
     {
-        if(Stop.Action==Enter || Stop.Action==Down || Stop.Action==Return || Stop.Action==Leave)
+        if(Door)
         {
-            // Exercise the same input, fade and teleport as manual play.
-            static int DoorTime=0;
-            if(DoorTime==0)
+            // E opens the leaves. Hold still for the swing, then walk in,
+            // stop inside the sill and back out before continuing. Both
+            // return trips must work without another E or a camera cut.
+            static int DoorTime=0,Pause=0;
+            static FVector Start,Previous;
+            static FRotator Facing;
+            const bool West=Stop.Action==Enter || Stop.Action==Leave;
+            const bool Record=Film && Stop.Action==Enter;
+            const int Tick=DoorTime++,Tap=Tick-(Record?24:0);
+            const int Go=Opening?48:0;
+            const auto Source=Stop.Action==Enter?EOrraRoom::Outside:Stop.Action==Return?EOrraRoom::Tomb:EOrraRoom::Nave;
+            if(Tick==0)
             {
-                if(!DoorPrompt()) { Fail(TEXT("prompt")); return; }
-                Press(EKeys::E,true);
+                Previous=Start=World;
+                Facing=GetControlRotation();
+                if(Room()!=Source || Blocked(West)!=Opening) { Fail(TEXT("initial collision")); return; }
             }
-            if(DoorTime==2) Press(EKeys::E,false);
-            if(Stop.Action==Enter)
+            if(Tick>450 || FVector::Dist(World,Previous)>.21 || !GetControlRotation().Equals(Facing,.05) ||
+               !PlayerCameraManager || PlayerCameraManager->bEnableFading || IsLookInputIgnored() ||
+               IsMoveInputIgnored() || FVector::Dist(PlayerCameraManager->GetCameraLocation(),GetPawn()->GetActorLocation())>103.)
+            { Fail(TEXT("continuous passage")); return; }
+            if(Opening && Tap<=Go)
             {
-                if(DoorTime==47 || DoorTime==98 || DoorTime==177)
+                if(Room()!=Source || FVector::Dist(World,Start)>.01) { Fail(TEXT("E moved player")); return; }
+                if(Tap==0)
                 {
-                    if(Room()!=EOrraRoom::Outside || WestOpening<=0.f) { Fail(TEXT("hinges")); return; }
-                    const TCHAR* FrameName=DoorTime==47?TEXT("Latch.png"):DoorTime==98?TEXT("Opening.png"):TEXT("Open.png");
-                    FScreenshotRequest::RequestScreenshot(FrameName,false,false);
+                    if(!DoorPrompt()) { Fail(TEXT("prompt")); return; }
+                    Press(EKeys::E,true);
                 }
-                if(FParse::Param(FCommandLine::Get(),TEXT("OrraFilm")) && DoorTime%2==0)
-                    FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Swing%03d.png"),DoorTime/2),false,false);
+                if(Tap==2) Press(EKeys::E,false);
+                if(!Record && Tap==0) Shot(West?TEXT("Latch"):TEXT("CryptLatch"));
+                if(!Record && Tap==22) Shot(West?TEXT("Opening"):TEXT("CryptOpening"));
+                if(!Record && Tap==Go) Shot(West?TEXT("Open"):TEXT("CryptOpen"));
             }
-            if(++DoorTime<(Stop.Action==Enter?276:55)) return;
-            DoorTime=0;
-            const EOrraRoom Expected=Stop.Action==Leave?EOrraRoom::Outside:
-                                     Stop.Action==Down?EOrraRoom::Tomb:EOrraRoom::Nave;
-            if(Room()!=Expected) { Fail(TEXT("door")); return; }
+            if(Record && Tick<276 && Tick%2==0)
+                FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Swing%03d.png"),Tick/2),false,false);
+            if(Tap<Go) return;
+            if(Tap==Go)
+            {
+                if(Blocked(West)) { Fail(TEXT("opening blocked")); return; }
+                Press(EKeys::W,true);
+            }
+            const FVector Direction=(West?FVector::RightVector:-FVector::ForwardVector)*(Opening?1.:-1.);
+            const FVector Sill=West?Orra::West():CryptSill;
+            const double Along=(World-Sill).Dot(Direction),Before=(Previous-Sill).Dot(Direction);
+            Previous=World;
+            if(!Record)
+            {
+                if(Before<0. && Along>=0.)
+                    Shot(West?(Opening?TEXT("WestIn"):TEXT("WestOut")):(Opening?TEXT("CryptIn"):TEXT("CryptOut")));
+                if(West && Before<(Opening?3.:-8.) && Along>=(Opening?3.:-8.))
+                    Shot(Opening?TEXT("ScreenIn"):TEXT("ScreenOut"));
+                if(West && Before<(Opening?8.:-3.) && Along>=(Opening?8.:-3.))
+                    Shot(Opening?TEXT("NarthexIn"):TEXT("PorchOut"));
+            }
+            if(Walk && Opening && !Record && Pause>=0)
+            {
+                if(!Pause && Along<.18) return;
+                if(++Pause==1) Press(EKeys::W,false);
+                if(Pause==38)
+                {
+                    if(!Move->IsMovingOnGround() || !Move->Velocity.IsNearlyZero() || Along>.8 || Blocked(West))
+                    { Fail(TEXT("hold in doorway")); return; }
+                    Press(EKeys::S,true);
+                }
+                if(Pause<=38 || Along> -1.) return;
+                if(Room()!=Source) { Fail(TEXT("backing out")); return; }
+                Press(EKeys::S,false);
+                Press(EKeys::W,true);
+                Pause=-1;
+                UE_LOG(LogTemp,Display,TEXT("ORRA_DOOR PASS %s stop and reverse"),Stop.Name);
+            }
+            const FVector End=Orra::ToWorld(Dest,{Stop.X,Stop.Y,0.});
+            if((World-End).Dot(Direction)<0. || (Record && Tick<275)) return;
+            Press(EKeys::W,false);
+            Move->StopMovementImmediately();
+            if(Room()!=Dest || !Move->IsMovingOnGround()) { Fail(TEXT("door")); return; }
+            UE_LOG(LogTemp,Display,TEXT("ORRA_DOOR PASS %s continuous walk"),Stop.Name);
+            DoorTime=Pause=0;
             SetControlRotation(View);
         }
-        else if(Stop.Action==Porch && Walk) SetControlRotation(View);
+        else if(Walk && (Stop.Action==Porch || Stop.Action==Landing)) SetControlRotation(View);
         else
         {
-            double Z=Room()==EOrraRoom::Outside?Orra::Porch().Z:
-                     Room()==EOrraRoom::Tomb?Orra::Stair(Stop.X)+1.:1.;
-            if(!FinishTravel((Orra::Origin(Room())+FVector(Stop.X,Stop.Y,Z))*Survey::WorldScale,View))
+            // The capsule remains full height when the nave is scaled.
+            const double Z=Room()==EOrraRoom::Outside?Orra::Porch().Z-1.:
+                           Room()==EOrraRoom::Tomb && Stop.X<0.?Orra::Stair(Stop.X,Stop.Y):0.;
+            const FVector Goal=Orra::ToWorld(Room(),{Stop.X,Stop.Y,Z})+FVector::UpVector;
+            if(!FinishTravel(Goal*Survey::WorldScale,View,true))
             { Fail(TEXT("pose")); return; }
         }
     }
     if(T==34)
     {
-        const FVector P=Local();
         if(Stop.Action==Porch)
         {
             SetControlRotation(FRotator(0.,-90.,0.));
@@ -145,17 +231,15 @@ void ARoamController::InspectChurch()
             if(Away || !FacingWestDoor()) { Fail(TEXT("west door approach")); return; }
         }
         UE_LOG(LogTemp,Display,TEXT("ORRA_POSE %s %s"),Stop.Name,*P.ToString());
-        if(FVector::Dist2D(P,{Stop.X,Stop.Y,0.})>.52 ||
-           !GetCharacter()->GetCharacterMovement()->IsMovingOnGround())
+        if(FVector::Dist2D(P,{Stop.X,Stop.Y,0.})>.52 || !Move->IsMovingOnGround())
         { Fail(TEXT("floor")); return; }
-        FScreenshotRequest::RequestScreenshot(FString(Stop.Name)+TEXT(".png"),false,false);
+        Shot(Stop.Name);
     }
     if(T>=40 && Walk && Stop.Action==Enter)
     {
         // Walk the full aisle and turn right at the compass. Door checks
         // alone would miss an obstruction between the pews and the crypt.
-        const FVector P=Local();
-        if(T>1040 || FMath::Abs(P.Z-.90)>.12) { Fail(TEXT("aisle")); return; }
+        if(T>1040 || FMath::Abs(World.Z-Orra::Origin(EOrraRoom::Nave).Z-.90)>.12) { Fail(TEXT("aisle")); return; }
         if(P.X<54.95)
         {
             if(T==40) Press(EKeys::W,true);
@@ -164,10 +248,10 @@ void ARoamController::InspectChurch()
         }
         if(P.Y<16.2)
         {
-            if(GetControlRotation().Vector().Y<.9)
+            if(GetControlRotation().Vector().X>-.9)
             {
-                GetCharacter()->GetCharacterMovement()->StopMovementImmediately();
-                SetControlRotation(FRotator(0.,90.,0.));
+                Move->StopMovementImmediately();
+                SetControlRotation(FRotator(0.,Orra::Yaw(Room())+90.,0.));
             }
             ++T;
             return;
@@ -178,18 +262,37 @@ void ARoamController::InspectChurch()
     }
     if(T>=40 && Flight)
     {
-        const double Dir=Stop.Action==Down?1.:-1.;
-        const auto P=Local();
-        if(T>660 || FMath::Abs(P.Z-Orra::Stair(P.X)-.9)>.26)
+        // Both routes run toward -X, cross the full half-landing, and
+        // return along +X. Only the direction across the landing changes.
+        static int Leg=0;
+        const bool Descending=Stop.Action==Down;
+        if(T>900 || Room()!=EOrraRoom::Tomb || !Move->IsMovingOnGround() ||
+           FMath::Abs(P.Z-Orra::Stair(P.X,P.Y)-.9)>.26)
         { Fail(TEXT("stairs")); return; }
-        if(Dir>0.?P.X<1.3:P.X> -33.55)
+        if(T==40) Press(EKeys::W,true);
+        if(Leg==0 && P.X<=-24.)
         {
-            if(T==40) Press(EKeys::W,true);
+            Move->StopMovementImmediately();
+            SetControlRotation({0.,Descending?-90.:90.,0.});
+            Shot(Descending?TEXT("TurnDown"):TEXT("TurnUp"));
+            ++Leg;
+        }
+        else if(Leg==1 && (Descending?P.Y<=0.:P.Y>=6.5))
+        {
+            Move->StopMovementImmediately();
+            SetControlRotation({Descending?-24.:24.,0.,0.});
+            Shot(Descending?TEXT("LowerFlight"):TEXT("UpperFlight"));
+            ++Leg;
+        }
+        if(Leg<2 || P.X<(Descending?1.3:-2.))
+        {
             ++T;
             return;
         }
         Press(EKeys::W,false);
-        UE_LOG(LogTemp,Display,TEXT("ORRA_STAIR PASS dir=%.0f frames=%d"),Dir,T-40);
+        Move->StopMovementImmediately();
+        Leg=0;
+        UE_LOG(LogTemp,Display,TEXT("ORRA_STAIR PASS dir=%d flights=2 frames=%d"),Descending?1:-1,T-40);
     }
     if(T>=40 && Turning)
     {
@@ -197,7 +300,7 @@ void ARoamController::InspectChurch()
         if(T==40) Times.Reset();
         if(T>40) Times.Add((Now-Last)*1000.);
         Last=Now;
-        SetControlRotation(FRotator(8.,T-40.,0.));
+        SetControlRotation(FRotator(8.,Orra::Yaw(Room())+T-40.,0.));
         if(T<400){ ++T; return; }
         Times.Sort();
         double Mean=0.;

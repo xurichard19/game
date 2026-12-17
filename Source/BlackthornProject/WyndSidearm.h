@@ -28,6 +28,7 @@ class UWyndSidearm : public UObject
 public:
     bool Equip(AWalker* Owner,int32 Slot);
     void Input(ARoamController* PC);
+    void Stow() { Select(Current,false); }
     void Animate(float Dt,float Gait,float Phase,float Dip);
     Wynd::EItem Selected() const { return Current; }
     bool Owns(Wynd::EItem Type) const { return Models.IsValidIndex(int32(Type)) && Models[int32(Type)]; }

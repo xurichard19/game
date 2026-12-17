@@ -150,11 +150,13 @@ def material(hair=False):
         pins.append(item)
     custom.set_editor_property('inputs',pins)
     outputs = {'Bump':prop.MP_NORMAL,'AO':prop.MP_AMBIENT_OCCLUSION,'Rough':prop.MP_ROUGHNESS,'Spec':prop.MP_SPECULAR}
+    if hair:
+        outputs['Scatter'] = prop.MP_EMISSIVE_COLOR
     pins = []
     for label in outputs:
         item = u.CustomOutput()
         item.set_editor_property('output_name',label)
-        item.set_editor_property('output_type',kind.CMOT_FLOAT3 if label=='Bump' else kind.CMOT_FLOAT1)
+        item.set_editor_property('output_type',kind.CMOT_FLOAT3 if label in ('Bump','Scatter') else kind.CMOT_FLOAT1)
         pins.append(item)
     custom.set_editor_property('additional_outputs',pins)
     for i,(key,node_type) in enumerate(inputs.items()):

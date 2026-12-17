@@ -131,7 +131,7 @@ namespace Wynd
     static TArray<int16> MakeLatch()
     {
         TArray<float> Mix;
-        Mix.SetNumZeroed(LatchRate*18/10);
+        Mix.SetNumZeroed(LatchRate*7/10);
         FRandomStream Grain(92815);
         auto Strike=[&](float Start,float Gain,bool Iron)
         {
@@ -153,15 +153,18 @@ namespace Wynd
                 Mix[I]+=Gain*Hit;
             }
         };
-        Strike(.165f,.055f,false);
-        Strike(.246f,.055f,true);
-        Strike(.30f,.19f,true);
-        Strike(.303f,.17f,false);
-        Strike(.326f,.115f,true);
-        Strike(.368f,.059f,true);
-        for(float T=.43f;T<.99f;)
+        // Start on the key press. The latch and close can ring while the
+        // player takes the first step on the other side.
+        Strike(.002f,.055f,false);
+        Strike(.016f,.055f,true);
+        Strike(.034f,.19f,true);
+        Strike(.037f,.17f,false);
+        Strike(.060f,.115f,true);
+        Strike(.092f,.059f,true);
+        constexpr float Start=.09f, Travel=.29f;
+        for(float T=Start;T<Start+Travel;)
         {
-            const float Sweep=FMath::Sin(UE_PI*(T-.43f)/.56f);
+            const float Sweep=FMath::Sin(UE_PI*(T-Start)/Travel);
             const float Drag=.7f+.3f*FMath::Sin(33.f*T);
             Strike(T,.062f*Sweep*Drag*Grain.FRandRange(.6f,1.25f),false);
             T+=Grain.FRandRange(.72f,1.31f)/(23.f+77.f*Sweep*Drag);
@@ -169,10 +172,10 @@ namespace Wynd
         // The shaft grates in its socket. Integrate phase so the scratchy,
         // changing pitch continues through each catch in the timber.
         float Phase=0.f,Friction=0.f;
-        for(int32 I=LatchRate*43/100;I<LatchRate*99/100;++I)
+        for(int32 I=int32(LatchRate*Start);I<int32(LatchRate*(Start+Travel));++I)
         {
-            const float T=float(I)/LatchRate-.43f;
-            const float Sweep=FMath::Sin(UE_PI*T/.56f);
+            const float T=float(I)/LatchRate-Start;
+            const float Sweep=FMath::Sin(UE_PI*T/Travel);
             const float Grit=Grain.FRandRange(-1.f,1.f);
             Friction+=.023f*(Grit-Friction);
             const float Pitch=184.f+43.f*Sweep-38.f*T+13.f*FMath::Sin(19.f*T)
@@ -182,10 +185,10 @@ namespace Wynd
             Mix[I]+=.044f*Sweep*Bite*(.3f*FMath::Sin(.5f*Phase)+.79f*FMath::Sin(Phase)
                 +.51f*FMath::Sin(2.01f*Phase)+.39f*FMath::Sin(3.f*Phase)+.28f*FMath::Sin(6.f*Phase)+.28f*Grit);
         }
-        Strike(1.52f,.32f,false);
-        Strike(1.531f,.13f,false);
-        Strike(1.549f,.089f,true);
-        Strike(1.573f,.046f,true);
+        Strike(.420f,.32f,false);
+        Strike(.431f,.13f,false);
+        Strike(.449f,.089f,true);
+        Strike(.473f,.046f,true);
 
         // Short, quiet returns off the nearest wall and the joists.
         TArray<int16> PCM;

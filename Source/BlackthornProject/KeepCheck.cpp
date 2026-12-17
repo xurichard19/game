@@ -235,6 +235,16 @@ void ARoamController::InspectKeep()
     };
     const auto Shot=[](const TCHAR* Name){ FScreenshotRequest::RequestScreenshot(FString(Name)+TEXT(".png"),false,false); };
     auto* Move=GetCharacter()->GetCharacterMovement();
+    // Probe the two moving boards at shoulder height using the walker's
+    // radius. Start beyond the hinges for the inward-only side probes.
+    auto Blocked=[&](double Y,double Start=-.8)
+    {
+        const FVector A=BlackKeep::Gate()+FVector(Start,Y,1.35);
+        const FVector B=BlackKeep::Gate()+FVector(3.3,Y,1.35);
+        return GetWorld()->SweepTestByChannel(A*Survey::WorldScale,B*Survey::WorldScale,
+            FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(35.f),
+            FCollisionQueryParams(SCENE_QUERY_STAT(KeepGate),false,GetPawn()));
+    };
     if(Stage==0)
     {
         if(T==0)
@@ -261,26 +271,38 @@ void ARoamController::InspectKeep()
     }
     else if(Stage==1)
     {
+        static bool CheckedSwing=false,CheckedOpen=false;
         if(T==22)
         {
-            if(!DoorPrompt()) { Fail(TEXT("prompt")); return; }
+            if(!DoorPrompt() || !Blocked(0.)) { Fail(TEXT("closed gate")); return; }
             Shot(TEXT("Gate"));
         }
-        if(T==26) Press(EKeys::E,true);
-        if(T==28) Press(EKeys::E,false);
-        if(T==120 || T==204)
+        if(T==26)
         {
-            if(!bGateOpening || WestOpening<=0.f) { Fail(TEXT("hinges")); return; }
-            Shot(T==120?TEXT("Opening"):TEXT("Open"));
-        }
-        if(T==239)
-        {
-            if(Room()!=EOrraRoom::Keep || UsingDoor() || P.X> -Survey::GateDepth)
-                { Fail(TEXT("gate control")); return; }
-            SetControlRotation({2.,0.,0.});
+            Press(EKeys::E,true);
             Press(EKeys::W,true);
         }
-        if(T>239 && P.X>=2.4)
+        if(T==28) Press(EKeys::E,false);
+        if(T==31 && (Room()!=EOrraRoom::Keep || Move->Velocity.X<=0.))
+            { Fail(TEXT("gate control")); return; }
+        if(Room()==EOrraRoom::Keep && !CheckedSwing && GateReturn<=.30f)
+        {
+            if(GateReturn<=0.f || FMath::Abs(GetControlRotation().Pitch-7.)>.05 ||
+               Blocked(0.) || !Blocked(-1.25,.65) || !Blocked(1.25,.65))
+                { Fail(TEXT("inward swing")); return; }
+            CheckedSwing=true;
+            Shot(TEXT("Opening"));
+            SetControlRotation({2.,0.,0.});
+        }
+        if(CheckedSwing && !CheckedOpen && GateReturn<=0.f)
+        {
+            if(FMath::Abs(GetControlRotation().Pitch-2.)>.05 || Blocked(-1.25) || Blocked(1.25))
+                { Fail(TEXT("open gate")); return; }
+            CheckedOpen=true;
+            Shot(TEXT("Open"));
+            UE_LOG(LogTemp,Display,TEXT("KEEP_GATE PASS control and moving collision"));
+        }
+        if(CheckedOpen && P.X>=2.4)
         {
             Press(EKeys::W,false);
             Move->StopMovementImmediately();
@@ -339,20 +361,43 @@ void ARoamController::InspectKeep()
     }
     else if(Stage==4)
     {
+        // Change direction while the oak is closing. Walk back through the
+        // same gate without pressing E again before testing a full departure.
+        static bool Reversing=false,Returned=false;
         if(T==0)
         {
             SetControlRotation({0.,180.,0.});
             Press(EKeys::W,true);
         }
-        if(GateReturn>0.f)
+        if(Reversing)
         {
-            Press(EKeys::W,false);
+            if(Room()!=EOrraRoom::Keep) { Fail(TEXT("premature close")); return; }
+            if(P.X>1.5-Survey::GateDepth)
+            {
+                if(!Move->IsMovingOnGround() || GateReturn>0.f) { Fail(TEXT("reopen")); return; }
+                UE_LOG(LogTemp,Display,TEXT("KEEP_GATE PASS reversal %s"),*P.ToString());
+                Reversing=false;
+                Returned=true;
+                Press(EKeys::W,false);
+                Move->StopMovementImmediately();
+                T=0;
+                return;
+            }
+        }
+        else if(GateReturn>0.f)
+        {
             Move->StopMovementImmediately();
             SetControlRotation({8.,0.,0.});
+            if(!Returned && GateReturn>=.16f)
+            {
+                Reversing=true;
+                Press(EKeys::W,true);
+            }
+            else Press(EKeys::W,false);
         }
         if(Room()==EOrraRoom::Outside)
         {
-            if(!Move->IsMovingOnGround() || FMath::Abs(P.X-(BlackKeep::Gate().X-5.))>.36 ||
+            if(!Returned || !Blocked(0.) || !Move->IsMovingOnGround() || FMath::Abs(P.X-(BlackKeep::Gate().X-5.))>.36 ||
                FMath::Abs(P.Y-BlackKeep::Gate().Y)>.3) { Fail(TEXT("exit")); return; }
             UE_LOG(LogTemp,Display,TEXT("KEEP_GATE PASS outward %s"),*P.ToString());
             SetControlRotation({8.,0.,0.});

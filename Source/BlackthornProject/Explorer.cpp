@@ -127,6 +127,8 @@ void AWalker::BeginPlay()
     }
     Wave=MakeShared<FRiverWake>();
     if (!GetWorld()->AllowAudioPlayback()) return;
+    if(!Hooves.Load())
+        UE_LOG(LogTemp,Warning,TEXT("Missing or invalid BayHooves.wav"));
     Wind = NewObject<USoundWaveProcedural>(this);
     Wind->SetSampleRate(24000);
     Wind->NumChannels = 1;
@@ -140,6 +142,11 @@ void AWalker::Landed(const FHitResult& Hit)
     // The spring only moves the viewpoint, never the collision capsule.
     LandingDrop=FMath::Clamp((-GetVelocity().Z-350.f)*.013f,0.f,7.5f);
     LandingAge=0.f;
+    if(const auto* PC=Cast<ARoamController>(GetController()); PC && PC->Riding())
+    {
+        LandingDrop=0.f;
+        Hoofbeat(Hit.ImpactPoint/Survey::WorldScale,1.18f,true);
+    }
     Super::Landed(Hit);
 }
 
@@ -147,15 +154,25 @@ float AWalker::FootstepGain() const
 {
     if(bIsCrouched || IsSliding()) return 0.f;
     const auto* PC=Cast<APlayerController>(GetController());
+    if(const auto* ControllerPC=Cast<ARoamController>(PC); ControllerPC && ControllerPC->Riding()) return .95f;
     return PC && PC->IsInputKeyDown(EKeys::LeftShift) ? 1.15f : .60f;
+}
+
+void AWalker::Hoofbeat(FVector Point,float Strength,bool Front)
+{
+    const auto* Floor=GetCharacterMovement()->CurrentFloor.HitResult.GetComponent();
+    const bool Wood=Floor && Floor->ComponentHasTag(Wynd::WoodTag);
+    Hooves.Strike(FHoofSounds::Surface(Point,InWater(),Wood),Strength,Front);
 }
 
 void AWalker::Tick(float Dt)
 {
     Super::Tick(Dt);
     auto* Movement=GetCharacterMovement();
+    const auto* PC=Cast<ARoamController>(GetController());
+    const bool Mounted=PC && PC->Riding();
     // Keep the original takeoff and apex. Only accelerate the downward leg.
-    Movement->GravityScale=Movement->IsFalling() && GetVelocity().Z<0. ? 3.8f : 1.5f;
+    Movement->GravityScale=!Mounted && Movement->IsFalling() && GetVelocity().Z<0. ? 3.8f : 1.5f;
     float Dip=0.f;
     const bool Landing=LandingAge<.38f;
     if(Landing)
@@ -164,7 +181,6 @@ void AWalker::Tick(float Dt)
         const float T=LandingAge/.38f;
         Dip=LandingDrop*FMath::Sin(UE_PI*T)*FMath::Square(1.f-T)*2.55f;
     }
-    const auto* PC=Cast<ARoamController>(GetController());
     const EOrraRoom Here=PC?PC->Room():EOrraRoom::Outside;
     const bool Inside=Here!=EOrraRoom::Outside;
     const bool Home=Here==EOrraRoom::Wynd;
@@ -195,7 +211,7 @@ void AWalker::Tick(float Dt)
     // Couple the camera and footfall to distance travelled, including
     // when sound is disabled. Do not rotate the aim or move the capsule.
     const bool Wet=InWater();
-    const double Speed=!Wet && !IsSliding() && Movement->IsMovingOnGround() ? GetVelocity().Size2D() : 0.;
+    const double Speed=!Mounted && !Wet && !IsSliding() && Movement->IsMovingOnGround() ? GetVelocity().Size2D() : 0.;
     if(Wet) { StepFraction=0.; Impact=0.f; }
     const double Next=StepFraction+Speed*Dt/(76.+.218*Speed);
     if(int32(Next)!=int32(StepFraction))
@@ -238,8 +254,9 @@ void AWalker::Tick(float Dt)
     Gait=FMath::FInterpTo(Gait,Target,Dt,13.f);
     if(Gait<.001f) Gait=0.f;
     const float Phase=UE_PI*StepFraction;
-    View->SetRelativeLocation(FVector(0,.63f*Gait*FMath::Sin(Phase),
-                                       77.f+Offset-EyeDrop-Dip-.82f*Gait*FMath::Cos(2*Phase)));
+    if(!Mounted)
+        View->SetRelativeLocation(FVector(0,.63f*Gait*FMath::Sin(Phase),
+                                          77.f+Offset-EyeDrop-Dip-.82f*Gait*FMath::Cos(2*Phase)));
     if(Sidearm) Sidearm->Animate(Dt,Gait,Phase,Dip);
     if (!Wind) return;
     // Keep the gait, ripples and ambient river independent of player noise.
@@ -267,6 +284,7 @@ void AWalker::Tick(float Dt)
         float Air = (Low*.68f+High*.031f)*Gust;
         Air+=RainVolume*(High-Low+.18f*Noise)*(.88f+.12f*Gust);
         const float Foot = Impact>.0001f ? Impact*((bStone?.11f:.22f)*High+.14f*FMath::Sin(AudioTime*(bStone?679.:420.))*Impact) : 0.f;
+        const float Hoof=Hooves.Next();
         // Turbulent air in the water gives a short bright splash followed
         // by a slower low gurgle. The river itself fades with bank distance.
         Rush+=.106f*(Noise-Rush);
@@ -278,7 +296,7 @@ void AWalker::Tick(float Dt)
         {
             const float Return=.47f*CaveTail[(CaveWrite-977)&4095]+.31f*CaveTail[(CaveWrite-2073)&4095]
                 +.22f*CaveTail[(CaveWrite-3861)&4095];
-            CaveTail[CaveWrite]=Gain*(Foot+Splash)+.64f*Return;
+            CaveTail[CaveWrite]=Gain*(Foot+Hoof+Splash)+.64f*Return;
             CaveWrite=(CaveWrite+1)&4095;
             Air=.083f*Air+.46f*Return+.0019f*(FMath::Sin(AudioTime*240.)+FMath::Sin(AudioTime*241.2));
         }
@@ -295,7 +313,7 @@ void AWalker::Tick(float Dt)
             Air=Air*.083f+.0028f*(FMath::Sin(AudioTime*274.)+FMath::Sin(AudioTime*275.1));
         }
         const float Hinge=GateSample<GateAudio.Num() ? GateAudio[GateSample++] : 0.f;
-        Sample = (int16)FMath::Clamp(25000.f*(Air+Gain*(Foot+Splash))+Hinge,-32000.f,32000.f);
+        Sample = (int16)FMath::Clamp(25000.f*(Air+Gain*(Foot+Hoof+Splash))+Hinge,-32000.f,32000.f);
         Impact*=bStone?.99892f:.99927f;
         AudioTime+=1./24000.;
     }
@@ -564,10 +582,18 @@ bool ARoamController::JumpToLandmark(ELandmark Destination)
 
 bool ARoamController::FinishTravel(const FVector& Goal,const FRotator& Facing,bool KeepView)
 {
-    if (!GetPawn()->TeleportTo(Goal, FRotator(0,Facing.Yaw,0),false,false)) return false;
+    const FRotator Yaw(0,Facing.Yaw,0);
+    if(Riding())
+    {
+        if(!TravelWithHorse(*CastChecked<AWalker>(GetPawn()),Goal,Yaw)) return false;
+    }
+    else if (!GetPawn()->TeleportTo(Goal,Yaw,false,false)) return false;
+    // A door used immediately after dismounting must not blend the
+    // outdoor seat position into the first view inside the room.
+    if(!Riding()) SeatChange=-10.;
     // A successful chart jump also closes the room. Rejected landings
     // leave the current floor and lights intact.
-    if(!KeepView && Goal.Z<500.*Survey::WorldScale && Room()!=EOrraRoom::Outside)
+    if(!KeepView)
         GetWorld()->GetAuthGameMode<AGroundsMode>()->SetRoom(EOrraRoom::Outside);
     if (auto* Walker=Cast<AWalker>(GetPawn()))
     {
@@ -579,7 +605,7 @@ bool ARoamController::FinishTravel(const FVector& Goal,const FRotator& Facing,bo
     SetControlRotation(Facing);
     if(PlayerCameraManager) PlayerCameraManager->SetGameCameraCutThisFrame();
     RejectedUntil = -1;
-    SetOverlay(Roam::EOverlay::None);
+    if(Overlay!=Roam::EOverlay::None) SetOverlay(Roam::EOverlay::None);
     return true;
 }
 
@@ -592,9 +618,13 @@ void ARoamController::PlayerTick(float Dt)
     static const bool FigureReel=FParse::Param(FCommandLine::Get(),TEXT("ValeCastReel"));
     if(bInspect && FigureReel) { InspectFigures(); return; }
     static const bool HorseReview=FParse::Param(FCommandLine::Get(),TEXT("ValeHorseCheck"));
-    if(bInspect && HorseReview) { InspectHorse(); return; }
-    static const bool VesperCheck=FParse::Param(FCommandLine::Get(),TEXT("ValeVesperCheck"));
-    if(bInspect && VesperCheck) return; // The Close review drives the pawn and camera.
+    static const bool RideReview=FParse::Param(FCommandLine::Get(),TEXT("HorseRide"));
+    if(bInspect && HorseReview && !RideReview) { InspectHorse(); return; }
+    if(auto* Grounds=GetWorld()->GetAuthGameMode<AGroundsMode>())
+    {
+        if(Grounds->ChurchOpen()) Grounds->UpdateChurch(Walker->GetActorLocation()/Survey::WorldScale,Dt);
+        if(Grounds->OccupiedHome()) Grounds->UpdateHouse(Walker->GetActorLocation()/Survey::WorldScale,Dt);
+    }
     if(Room()==EOrraRoom::Keep)
     {
         auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
@@ -603,19 +633,19 @@ void ARoamController::PlayerTick(float Dt)
         // the hall behind them until the last sliver of light disappears.
         // Give the return a separate reopen distance. A final fraction of
         // a step at the five-metre line must not reverse a closing gate.
-        const bool Closing=GateReturn>0.f;
-        const bool Clear=P.X<(Closing?-3.8:-5.) || (P.X<0. && FMath::Abs(P.Y)>(Closing?2.6:3.3));
-        if(!bGateOpening && (Clear || GateReturn>0.f))
+        bGateClosing=P.X<(bGateClosing?-3.8:-5.) || (P.X<0. && FMath::Abs(P.Y)>(bGateClosing?2.6:3.3));
+        if(bGateClosing || GateReturn>0.f)
         {
-            GateReturn=FMath::Clamp(GateReturn+Dt*(Clear?1.82f:-7.f),0.f,Orra::OpenSeconds);
-            Mode->SwingPortal(true,Orra::OpenSeconds-GateReturn);
+            GateReturn=FMath::Clamp(GateReturn+(bGateClosing?Dt:-Dt),0.f,Orra::OpenSeconds);
+            Mode->SwingGate(Orra::OpenSeconds-GateReturn);
         }
         if(GateReturn>=Orra::OpenSeconds)
             Mode->SetRoom(EOrraRoom::Outside);
         else Mode->UpdateKeep(P-FVector(Survey::GateDepth,0.,0.));
     }
     static const bool CaveReview=FParse::Param(FCommandLine::Get(),TEXT("HollowsCheck"));
-    if(bInspect && CaveReview) InspectHollows();
+    if(bInspect && RideReview) InspectRide();
+    else if(bInspect && CaveReview) InspectHollows();
     else if(bKeepReview) InspectKeep();
     else if(bChurchReview) InspectChurch();
     else if(bWyndReview) InspectWynd();
@@ -628,26 +658,6 @@ void ARoamController::PlayerTick(float Dt)
             Inspect();
             if(InspectionFrame < (bSmoke?25:125)) return;
         }
-    }
-    if(HouseStep)
-    {
-        MoveWyndDoor(Dt);
-        return;
-    }
-    if(WestOpening>0.f)
-    {
-        MoveWestDoor(Dt);
-        return;
-    }
-    if(DoorFade>0.f)
-    {
-        DoorFade-=Dt;
-        if(DoorFade<=0.f)
-        {
-            TakeDoor();
-            if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(1.f,0.f,.58f,FLinearColor::Black);
-        }
-        return;
     }
     if(!IsSettingsOpen() && Room()==EOrraRoom::Outside) UpdateBoundary(Dt);
     if (WasInputKeyJustPressed(EKeys::Escape))
@@ -699,36 +709,22 @@ void ARoamController::PlayerTick(float Dt)
         return;
     }
     auto* OnFoot=Cast<AWalker>(Walker);
+    if(Riding() && OnFoot)
+    {
+        RideInput(*OnFoot,Dt);
+        return;
+    }
     if(OnFoot && WasInputKeyJustPressed(EKeys::E))
     {
         const int32 Slot=PickupSlot();
         if(Slot!=INDEX_NONE && OnFoot->CollectSidearm(Slot)) return;
-    }
-    if (WasInputKeyJustPressed(EKeys::E) && DoorPrompt())
-    {
-        if(OnFoot) OnFoot->EndSlide();
-        Walker->UnCrouch();
-        Walker->GetCharacterMovement()->StopMovementImmediately();
-        if(const auto* Door=FacingHome())
+        // Only one interaction per press. Keep reading look and motion on
+        // this frame, including while the gate is swinging out of the way.
+        if(!TakeDoor() && CanMount())
         {
-            StartWyndDoor(*Door);
+            MountHorse(*OnFoot);
             return;
         }
-        bGateOpening=FacingGate();
-        if(bGateOpening || FacingWestDoor())
-        {
-            if(bGateOpening)
-            {
-                GateReturn=0.f;
-                GetWorld()->GetAuthGameMode<AGroundsMode>()->SetRoom(EOrraRoom::Keep);
-            }
-            WestOpening=UE_SMALL_NUMBER;
-            if(OnFoot) OnFoot->StartGateSound();
-            return;
-        }
-        DoorFade=.22f;
-        if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(0.f,1.f,.19f,FLinearColor::Black,false,true);
-        return;
     }
     const bool SprintHeld=IsInputKeyDown(EKeys::LeftShift);
     const bool CrouchPressed=WasInputKeyJustPressed(EKeys::C);
@@ -744,18 +740,10 @@ void ARoamController::PlayerTick(float Dt)
     if (JumpPressed && !(OnFoot && OnFoot->IsSliding()) && Walker->GetCharacterMovement()->IsMovingOnGround() && Walker->CanJump())
         Walker->Jump();
     if (WasInputKeyJustPressed(EKeys::H)) bMinimap=!bMinimap;
-    // GetInputMouseDelta already applies UE's 0.07 axis scale. Read counts instead
-    // so sensitivity is applied exactly once, independent of frame duration.
-    const float DX = PlayerInput && !bSkipLook ? PlayerInput->GetRawKeyValue(EKeys::MouseX) : 0.f;
-    const float DY = PlayerInput && !bSkipLook ? PlayerInput->GetRawKeyValue(EKeys::MouseY) : 0.f;
-    bSkipLook = false;
-    auto Look=GetControlRotation();
-    Look.Yaw += DX * Preferences.DegreesPerCount();
-    Look.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Look.Pitch) + DY * Preferences.DegreesPerCount(), -82., 84.);
-    SetControlRotation(Look);
+    ReadLook();
     auto* Item=OnFoot?OnFoot->HeldItem():nullptr;
     if(Item) Item->Input(this);
-    const auto Forward=FRotator(0,Look.Yaw,0).Vector();
+    const auto Forward=FRotator(0,GetControlRotation().Yaw,0).Vector();
     const float Pace=Preferences.Pace(SprintHeld);
     auto* Move=Walker->GetCharacterMovement();
     // Apply the carried weight after the indoor and crouch caps.
@@ -782,6 +770,18 @@ void ARoamController::PlayerTick(float Dt)
     }
     Walker->AddMovementInput(Forward,Ahead);
     Walker->AddMovementInput(Side,Right);
+}
+
+void ARoamController::ReadLook()
+{
+    // Read counts so sensitivity is applied exactly once, independent of frame duration.
+    const float DX = PlayerInput && !bSkipLook ? PlayerInput->GetRawKeyValue(EKeys::MouseX) : 0.f;
+    const float DY = PlayerInput && !bSkipLook ? PlayerInput->GetRawKeyValue(EKeys::MouseY) : 0.f;
+    bSkipLook = false;
+    auto Look=GetControlRotation();
+    Look.Yaw += DX * Preferences.DegreesPerCount();
+    Look.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Look.Pitch) + DY * Preferences.DegreesPerCount(), -82., 84.);
+    SetControlRotation(Look);
 }
 
 void ARoamController::Press(const FKey& Key,bool bDown)
@@ -864,7 +864,8 @@ void ARoamController::Inspect()
         }
         TArray<FString> Words;
         Stops[Next].ParseIntoArrayWS(Words);
-        if(Words.Num()!=6 && Words.Num()!=7)
+        const bool Air=Words.Num()==8 && Words[7]==TEXT("air");
+        if(Words.Num()!=6 && Words.Num()!=7 && !Air)
         {
             UE_LOG(LogTemp,Warning,TEXT("VALE_AUDIT FAIL row %d"),Next+1);
             ++Next; return;
@@ -876,11 +877,22 @@ void ARoamController::Inspect()
             const FRotator Face(FCString::Atod(*Words[4]),FCString::Atod(*Words[3]),0.);
             FHitResult Hit;
             // Some stair flights stand well above the hillside.
-            const double Z=Words.Num()==7 ? FCString::Atod(*Words[6]) : Survey::Elevation(X,Y);
+            const double Z=Words.Num()>=7 ? FCString::Atod(*Words[6]) : Survey::Elevation(X,Y);
             const FVector P(X*100.,Y*100.,Z*100.);
             FCollisionQueryParams Q(SCENE_QUERY_STAT(ReviewFloor),false,GetPawn());
-            if(!GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,165),P-FVector(0,0,800),ECC_Pawn,Q)
-                || !FinishTravel(Hit.ImpactPoint+FVector(0,0,102),Face))
+            // An explicit aerial audit pose can reproduce a debug-camera view
+            // over a ravine. Normal route checks still land on real collision.
+            if(Air)
+            {
+                GetCharacter()->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+                GetCharacter()->GetCharacterMovement()->StopMovementImmediately();
+            }
+            else if(GetCharacter()->GetCharacterMovement()->IsFlying())
+                GetCharacter()->GetCharacterMovement()->SetMovementMode(MOVE_Falling);
+            const bool CryptAudit=FParse::Param(FCommandLine::Get(),TEXT("ValeCrypt"));
+            if(Air ? !FinishTravel(P,Face,CryptAudit) :
+                (!GetWorld()->LineTraceSingleByChannel(Hit,P+FVector(0,0,165),P-FVector(0,0,800),ECC_Pawn,Q)
+                || !FinishTravel(Hit.ImpactPoint+FVector(0,0,102),Face,CryptAudit)))
             {
                 UE_LOG(LogTemp,Warning,TEXT("VALE_AUDIT blocked %s"),*Words[0]);
                 ++Next; Start=Frame+1; return;

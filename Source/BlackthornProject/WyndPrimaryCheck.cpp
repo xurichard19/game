@@ -60,9 +60,9 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
     auto Wall=[&](const TCHAR* Asset)
     {
         int N=0;
-        if(const auto* Leaf=Mode->WyndLeaf())
+        if(const auto* House=Mode->WyndInterior())
         {
-            TInlineComponentArray<UStaticMeshComponent*> Parts(Leaf->GetOwner());
+            TInlineComponentArray<UStaticMeshComponent*> Parts(House);
             for(auto* Part:Parts)
                 if(Part->IsVisible() && Part->GetStaticMesh() && Part->GetStaticMesh()->GetFName()==Asset) ++N;
         }
@@ -245,11 +245,15 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
     if(Tick==0) { bMinimap=false; SetLighting(false); Passed=true; }
     if(Tick==0 || F==440 || F==659)
         Passed&=FinishTravel((Door.Sill+Door.Out*1.92+FVector::UpVector*.99)*Survey::WorldScale,Door.View(-7.,0.));
-    for(int At:{-79,447,665}) Tap(At,EKeys::E);
+    for(int At:{-79,447,665})
+    {
+        Tap(At,EKeys::E);
+        Button(At+19,At+45,EKeys::W);
+    }
     if(F==-15 || F==504 || F==723)
     {
-        Check(Mode->OccupiedHome()==&Door,TEXT("entered"));
-        Passed&=FinishTravel(Door.Inside(3.28,-.65,.935)*Survey::WorldScale,Door.View(-5.6,27.8));
+        Check(Room()==EOrraRoom::Wynd && Mode->OccupiedHome()==&Door,TEXT("entered"));
+        Passed&=FinishTravel(Door.Inside(3.28,-.65,.935)*Survey::WorldScale,Door.View(-5.6,27.8),true);
     }
     if(F==0)
     {
@@ -325,7 +329,7 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
     if(F==730)
     {
         Check(Carry(EItem::Compact) && PickupSlot()==INDEX_NONE && Wall(TEXT("ValeCompact"))==2,TEXT("no duplicate"));
-        Passed&=FinishTravel(Door.Inside(3.61,.96,.935)*Survey::WorldScale,Door.View(15.2,12.9));
+        Passed&=FinishTravel(Door.Inside(3.61,.96,.935)*Survey::WorldScale,Door.View(15.2,12.9),true);
     }
     Tap(736,EKeys::E);
     if(F==763) { Check(Ready(EItem::Knife),TEXT("knife collected")); SetControlRotation(Door.View(-13.,12.)); }
@@ -356,7 +360,7 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
     }
     // Swap the primary directly from a different active slot and check the
     // count of each item after returning the original to the same bracket.
-    if(F==1112) Passed&=FinishTravel(Door.Inside(3.28,-.65,.935)*Survey::WorldScale,Door.View(-5.6,-32.6));
+    if(F==1112) Passed&=FinishTravel(Door.Inside(3.28,-.65,.935)*Survey::WorldScale,Door.View(-5.6,-32.6),true);
     Tap(1116,EKeys::E);
     if(F==1146) Check(Carry(EItem::Rifle) && Item->Owns(EItem::Knife) && Item->Owns(EItem::Pistol),TEXT("primary swap from knife"));
     Button(1150,1284,EKeys::LeftMouseButton);

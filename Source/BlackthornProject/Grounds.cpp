@@ -1,5 +1,4 @@
 #include "GroundsMode.h"
-#include "VesperStalker.h"
 #include "WyndPhysician.h"
 #include "WyndHorse.h"
 #include "Survey.h"
@@ -70,12 +69,19 @@ void AGroundsMode::BuildWorld()
     StoneMaterial=UMaterialInstanceDynamic::Create(
         LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Inn.M_Inn")),Estate);
     check(StoneMaterial);
+    // The distant massing occupies the same bays as the detailed nave.
+    // Keep the west front and its passage in both views.
+    ChurchShell=SpawnStaticGroup(FVector::ZeroVector);
+    FWorkshop Shell;
+    for(const TCHAR* Name:{TEXT("ValeOrraNave"),TEXT("ValeOrraAisles"),TEXT("ValeOrraBell"),TEXT("ValeOrraCross")})
+        Shell.Models.Add(Name,Kit.Models.FindAndRemoveChecked(Name));
+    Shell.Submit(ChurchShell,StoneMaterial);
     Kit.Submit(Estate,StoneMaterial);
     UWyndPhysician::Station(Estate,Kit.Models);
     AWyndHorse::Place(GetWorld(),Kit.Models);
-    NewObject<UVesperStalker>(Estate)->RegisterComponent();
     BuildPortal(Estate,false);
     BuildPortal(Estate,true);
+    BuildHouseDoors(Estate);
     BuildWestCliff();
     UE_LOG(LogTemp,Display,TEXT("VALE_LOAD %.3f seconds including asset loads"),FPlatformTime::Seconds()-Began);
     // Sculpted banks occupy the hollows below the skyline. Back faces give
@@ -229,8 +235,10 @@ void AGroundsMode::BuildWorld()
         Bounce->SetMaxDistanceFadeRange(3200.f);
         Bounce->RegisterComponent();
         CourtyardLight.Add(Bounce);
+        return Bounce;
     };
-    Court({112.,128.,86.},{123.,139.,92.},12.f);
+    // Rake the iron rings and the first two wet steps as the oak swings.
+    Court({119.6,134.,86.6},{123.,139.,85.85},5.4f)->ComponentTags.Add(TEXT("WestPorch"));
     Court({215.,-158.,134.},{226.,-167.,139.},10.f);
     // Small openings above the fir path. Let real branches break the light
     // across the track and occlude the lit mist beneath the crowns.
@@ -335,8 +343,8 @@ void AGroundsMode::SetSky(Roam::ESky Sky)
     const bool bNight=Sky==Roam::ESky::Night;
     const bool Grey=Sky==Roam::ESky::Overcast;
     if (!SkyMaterial || !SkyLight || !Sun || !Haze) return;
-    if(Room==EOrraRoom::Wynd) { LightWynd(); return; }
-    if(Room!=EOrraRoom::Outside && Room!=EOrraRoom::Keep) { LightChurch(); return; }
+    if(HouseDoor) LightWynd();
+    if(Nave) { LightChurch(); ChurchDepth=-1.f; }
     LightKeep();
 
     // The sun clears the High Arch when seen from Market Bridge. Use one
@@ -363,7 +371,10 @@ void AGroundsMode::SetSky(Roam::ESky Sky)
     }
     for(URectLightComponent* Bounce:CourtyardLight)
     {
-        Bounce->SetIntensity(Grey?1810.f:bNight?135.f:1160.f);
+        // The porch source is much closer to the wood than the keep's
+        // court bounce. Keep the rings readable without bleaching the oak.
+        const bool Porch=Bounce->ComponentHasTag(TEXT("WestPorch"));
+        Bounce->SetIntensity(bNight?135.f:Porch?(Grey?280.f:185.f):(Grey?1810.f:1160.f));
         Bounce->SetLightColor(Grey?FLinearColor(.77f,.87f,.96f):
                               bNight?FLinearColor(.56f,.72f,1.f):FLinearColor(1.f,.76f,.53f),false);
     }

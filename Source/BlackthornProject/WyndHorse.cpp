@@ -16,7 +16,9 @@ namespace
 {
     using Survey::WorldScale;
     // Leave both rows of doors and the turn below the gallery open.
-    constexpr double Bottom=-10.,Top=24.,Radius=.97,Grid=.04;
+    constexpr double Bottom=-10.,Top=24.,TurnRadius=.97;
+    constexpr int32 SideSamples=18;
+    constexpr double AlongSpacing=.04,AcrossSpacing=.08;
     constexpr double Notice=10.,Lose=15.,StandOff=2.95;
 
     double Centre(double S)
@@ -80,7 +82,7 @@ void AWyndHorse::Place(UWorld* World,const TMap<FName,TArray<FTransform>>& Model
     Bay->LandingGrade=Slope(Streets[I]);
     Bay->UpperGrade=Slope(Streets[I+1]);
     Bay->ReadStreet(Models);
-    Bay->SetActorLocation(Bay->Street(Bay->Along,Centre(Bay->Along)-Radius)*WorldScale);
+    Bay->SetActorLocation(Bay->Street(Bay->Along,Centre(Bay->Along)-TurnRadius)*WorldScale);
 }
 
 double AWyndHorse::Grade(double S) const
@@ -98,15 +100,17 @@ FVector AWyndHorse::Street(double S,double Side) const
 
 void AWyndHorse::ReadStreet(const TMap<FName,TArray<FTransform>>& Models)
 {
-    // Retain only a narrow height profile of the rendered stones. The
-    // continuous player collision ramp would put hooves inside the risers.
+    // Sample the stones across both hoof tracks once. The continuous
+    // player collision ramp would put hooves inside the risers.
     FWyndSurface Bed;
     const bool Read=Bed.Read(Models,Base+UpStreet*6.);
-    Paving.SetNum(FMath::CeilToInt((Top-Bottom+6.)/Grid)+1);
-    for(int32 I=0;I<Paving.Num();++I)
+    const int32 Rows=FMath::CeilToInt((Top-Bottom+6.)/AlongSpacing)+1;
+    Paving.SetNum(Rows*(2*SideSamples+1));
+    for(int32 I=0;I<Rows;++I)
+    for(int32 J=-SideSamples;J<=SideSamples;++J)
     {
-        const FVector P=Street(Bottom-3.+Grid*I,0.);
-        Paving[I]=Read?Bed.Height(P):P.Z;
+        const FVector P=Street(Bottom-3.+AlongSpacing*I,AcrossSpacing*J);
+        Paving[I+(J+SideSamples)*Rows]=Read?Bed.Height(P):P.Z;
     }
     // The downhill flight uses individual treads instead of seven-step panels.
     for(FName Key:{FName(TEXT("ValeTreadA")),FName(TEXT("ValeTreadB"))})
@@ -119,26 +123,46 @@ void AWyndHorse::ReadStreet(const TMap<FName,TArray<FTransform>>& Models)
             const double S=D|UpStreet;
             if(S>0. || S<Bottom-4. || FMath::Abs(D|Across)>.5) continue;
             const double Half=.21*T.GetScale3D().X;
-            const int32 A=FMath::CeilToInt((S-Half-Bottom+3.)/Grid);
-            const int32 B=FMath::FloorToInt((S+Half-Bottom+3.)/Grid);
-            for(int32 I=FMath::Max(A,0);I<=B && I<Paving.Num();++I)
-                Paving[I]=Base.Z+D.Z;
+            const int32 A=FMath::CeilToInt((S-Half-Bottom+3.)/AlongSpacing);
+            const int32 B=FMath::FloorToInt((S+Half-Bottom+3.)/AlongSpacing);
+            for(int32 J=0;J<=2*SideSamples;++J)
+            for(int32 I=FMath::Max(A,0);I<=B && I<Rows;++I)
+                Paving[I+J*Rows]=Base.Z+D.Z;
         }
     }
 }
 
-double AWyndHorse::Stone(double S) const
+double AWyndHorse::Stone(FVector Point) const
 {
-    const double I=FMath::Clamp((S-Bottom+3.)/Grid,0.,double(Paving.Num()-1));
+    const int32 Rows=Paving.Num()/(2*SideSamples+1);
+    const FVector D=Point-Base;
+    if(Saddle && (FMath::Abs(D|Across)>1.43 || (D|UpStreet)<Bottom-2. ||
+        (D|UpStreet)>Top+2. || FMath::Abs(Point.Z-Grade(D|UpStreet))>1.))
+        return RidingFloor(Point);
+    const double I=FMath::Clamp(((D|UpStreet)-Bottom+3.)/AlongSpacing,0.,double(Rows-1));
+    const double J=FMath::Clamp((D|Across)/AcrossSpacing+SideSamples,0.,double(2*SideSamples));
     const int32 A=FMath::FloorToInt(I);
-    return FMath::Lerp(Paving[A],Paving[FMath::Min(A+1,Paving.Num()-1)],I-A);
+    const int32 B=FMath::FloorToInt(J);
+    auto Sample=[&](int32 Column)
+    {
+        const float* Row=Paving.GetData()+Column*Rows;
+        return FMath::Lerp(double(Row[A]),double(Row[FMath::Min(A+1,Rows-1)]),I-A);
+    };
+    return FMath::Lerp(Sample(B),Sample(FMath::Min(B+1,2*SideSamples)),J-B);
 }
 
 bool AWyndHorse::Ready()
 {
     if(Steps) return true;
     static const FSoftObjectPath Take(TEXT("/Game/Figures/ValeHorse_Steps.ValeHorse_Steps"));
-    if(!Loading) Loading=UAssetManager::GetStreamableManager().RequestAsyncLoad(Take);
+    if(!Loading)
+    {
+        const TArray<FSoftObjectPath> Bank={Take,
+            FSoftObjectPath(TEXT("/Game/Figures/ValeHorse_Trot.ValeHorse_Trot")),
+            FSoftObjectPath(TEXT("/Game/Figures/ValeHorse_CanterL.ValeHorse_CanterL")),
+            FSoftObjectPath(TEXT("/Game/Figures/ValeHorse_CanterR.ValeHorse_CanterR"))};
+        Loading=UAssetManager::GetStreamableManager().RequestAsyncLoad(Bank);
+    }
     if(Loading && !Loading->HasLoadCompleted()) return false;
     Steps=Cast<UFigureSteps>(Take.ResolveObject());
     Loading.Reset();
@@ -152,8 +176,14 @@ bool AWyndHorse::Ready()
     Mesh->SetSkinnedAssetAndUpdate(Steps->Body);
     Mesh->SetComponentTickEnabled(false);
     Neck=Mesh->GetBoneIndex(TEXT("neck"));
-    const FName Toes[]={TEXT("Hoof_F_L"),TEXT("Hoof_F_R"),TEXT("Hoof_H_L"),TEXT("Hoof_H_R")};
-    for(int32 I=0;I<4;++I) Feet[I]={Mesh->GetBoneIndex(Toes[I]),0.};
+    Head=Mesh->GetBoneIndex(TEXT("head"));
+    Barrel=Mesh->GetBoneIndex(TEXT("barrel"));
+    if(Head==INDEX_NONE || Neck==INDEX_NONE || Barrel==INDEX_NONE || !BindHooves() || !ReadGaits())
+    {
+        UE_LOG(LogTemp,Error,TEXT("BLACKTHORN_MISSING High Wynd hoof chains or riding gaits"));
+        SetActorTickEnabled(false);
+        return false;
+    }
     Mane=UBayManeComponent::Attach(Mesh);
     if(!Mane) UE_LOG(LogTemp,Error,TEXT("BLACKTHORN_MISSING High Wynd mane"));
     SetActorEnableCollision(true);
@@ -170,7 +200,15 @@ void AWyndHorse::Release()
     Mesh->EmptyOverrideMaterials();
     Mesh->SetSkinnedAssetAndUpdate(nullptr);
     Steps=nullptr;
+    Trot.Empty();
+    CanterL.Empty();
+    CanterR.Empty();
+    Saddle.Reset();
+    RunWeight=CanterWeight=Extension=Air=JumpPhase=ArcPitch=YawRate=0.;
+    LandingAge=1.;
+    RightLead=InFlight=false;
     Speed=Turn=Rest=Lost=Sense=Approach=0.;
+    Bend=Weight=Drive=Lean=Compression=0.;
     Following=Waiting=Backing=false;
     Along=FMath::Clamp(Along,2.,Length-2.);
     Goal=Direction>0.?Length-1.8:1.8;
@@ -182,6 +220,18 @@ void AWyndHorse::Tick(float DeltaSeconds)
     auto* PC=Cast<ARoamController>(GetWorld()->GetFirstPlayerController());
     if(!PC || !PC->GetPawn()) return;
     const FVector Player=PC->GetPawn()->GetActorLocation()/WorldScale;
+    if(Saddle)
+    {
+        if(PC->Riding() || FVector::DistSquared(Player,Saddle->GetLocation())<=FMath::Square(104.))
+        {
+            const double Dt=FMath::Clamp(double(DeltaSeconds),0.,.1);
+            if(Dt>0.) RidePose(*PC,Dt);
+            return;
+        }
+        // The unattended horse returns to the Wynd only out of sight.
+        Release();
+        SetActorLocation(Street(Along,Centre(Along)+TurnRadius*Direction)*WorldScale);
+    }
     const double Range=FVector::DistSquared(Player,Base+UpStreet*6.);
     // Start loading before the first sightline up the steps. No skeleton
     // updates or wind simulation run at the bridge or across the valley.
@@ -193,6 +243,7 @@ void AWyndHorse::Tick(float DeltaSeconds)
     }
     SetActorTickInterval(0.f);
     if(!Ready() || DeltaSeconds<=0.f) return;
+    PC->StreetHorse=this;
     const double Dt=FMath::Min(.1,double(DeltaSeconds));
     Move(*PC,Player,Dt);
     Pose(Player,Dt);
@@ -203,7 +254,7 @@ void AWyndHorse::Move(const ARoamController& PC,FVector Player,double Dt)
     const FVector Here=GetActorLocation()/WorldScale;
     const double Distance=FVector::Dist2D(Player,Here);
     const double S=(Player-Base)|UpStreet;
-    const bool Outside=PC.Room()==EOrraRoom::Outside && !PC.UsingDoor();
+    const bool Outside=PC.Room()==EOrraRoom::Outside;
     Sense-=Dt;
     if(Sense<=0.)
     {
@@ -263,7 +314,7 @@ void AWyndHorse::Move(const ARoamController& PC,FVector Player,double Dt)
         Turn=UE_DOUBLE_SMALL_NUMBER;
 
     // If someone rounds the corner after a turn starts, take the shorter
-    // way out of their lane. Back along the arc with the walk cycle reversed.
+    // way out of their lane. Back along the arc with shorter steps.
     if(Turn>0. && Turn<UE_DOUBLE_HALF_PI && Crossing) Backing=true;
     double Target=Following?1.18:Amble;
     if(Turn>0.) Target=Crossing?1.15:.85;
@@ -277,19 +328,22 @@ void AWyndHorse::Move(const ARoamController& PC,FVector Player,double Dt)
     const bool InPath=Turn==0. || (!Backing && ((Player-Here)|GetActorForwardVector())>.35);
     if(InPath && Outside && Distance<2.5 && FMath::Abs(Here.Z+1.-Player.Z)<2.)
         Target*=Survey::Fade(1.94,2.5,Distance);
+    const double Previous=Speed;
     Speed=FMath::FInterpConstantTo(Speed,Target,Dt,Target<Speed?2.35:1.38);
     if(InPath && Distance<1.92) Speed=0.;
 
     const double Was=Along;
-    double Step=Speed*Dt;
+    // The centre of mass slows slightly as each foreleg takes the load.
+    const double Pulse=.037*FMath::Cos(4.*UE_DOUBLE_PI*Cycle-.43);
+    double Step=Speed*Dt*(1.+Weight*Pulse);
     const double SenseOfTravel=Backing?-1.:1.;
     if(Turn>0.)
     {
         // Two offset tracks meet on a walking half circle. Keep the neck
         // leading the shoulders and finish the bend before changing tracks.
-        const double Next=FMath::Clamp(Turn+SenseOfTravel*Step/Radius,0.,UE_DOUBLE_PI);
-        Along+=Direction*Radius*(FMath::Sin(Next)-FMath::Sin(Turn));
-        Step=FMath::Abs(Next-Turn)*Radius;
+        const double Next=FMath::Clamp(Turn+SenseOfTravel*Step/TurnRadius,0.,UE_DOUBLE_PI);
+        Along+=Direction*TurnRadius*(FMath::Sin(Next)-FMath::Sin(Turn));
+        Step=FMath::Abs(Next-Turn)*TurnRadius;
         Turn=Next;
         if(Turn==0.) Backing=false;
         if(Turn>=UE_DOUBLE_PI)
@@ -306,25 +360,55 @@ void AWyndHorse::Move(const ARoamController& PC,FVector Player,double Dt)
             Rest=Choice.FRandRange(1.9f,4.2f);
     }
     const double Rise=Grade(Along)-Grade(Was);
-    Cycle=FMath::Fmod(1.+Cycle+SenseOfTravel*FMath::Sqrt(Step*Step+Rise*Rise)/Steps->Stride,1.);
+    // Keep a four-beat walk at low speed. Shorten the reach on the
+    // stairs and bends, then let the last feet finish as the body stops.
+    const double Travel=FMath::Sqrt(Step*Step+Rise*Rise);
+    const double StairFlight=Survey::Fade(-1.8,-.35,FMath::Max(-Along,Along-Length));
+    Stride=FMath::Min(double(Steps->Stride),FMath::Lerp(.96+.42*Speed,1.01,StairFlight));
+    if(Turn>0.) Stride=Backing?.72:.81;
+    // At rest, allow a full cycle to gather a trailing foot plus the
+    // final half-cycle from heel lift to its landing.
+    if(Travel>0. && Still>0.)
+    {
+        bool Grounded=true;
+        for(const auto& Foot:Feet) Grounded&=!Foot.Planned;
+        if(Grounded) Cycle=0.; // push off with the right hind
+    }
+    Still=Travel>0.?0.:Still+Dt;
+    const double Cadence=.82+.21*FMath::Max(0.,Drive);
+    PhaseStep=Still<2.1?FMath::Max(Cadence*Dt,Travel/Stride):0.;
+    Cycle=FMath::Fmod(Cycle+PhaseStep,1.);
+    const double Blend=1.-FMath::Exp(-7.*Dt);
+    Weight+=(Survey::Fade(.02,.74,Speed)-Weight)*Blend;
+    Drive+=(FMath::Clamp((Speed-Previous)/Dt,-2.2,1.4)*SenseOfTravel-Drive)*Blend;
+    Lean+=((Turn>0.?Speed*Speed/TurnRadius:0.)-Lean)*Blend;
     Idle=FMath::Fmod(Idle+Dt*30.,double(Steps->IdleFrames));
+}
+
+// Predict a point on the same two tracks as Move, including the straight
+// beyond the turn. Ahead is distance along the ground plan in metres.
+FTransform AWyndHorse::StreetFrame(double Ahead) const
+{
+    const double Theta=Turn>0.?FMath::Clamp(Turn+(Backing?-Ahead:Ahead)/TurnRadius,0.,UE_DOUBLE_PI):0.;
+    const double Straight=Ahead-FMath::Abs(Theta-Turn)*TurnRadius;
+    const double Heading=Direction*FMath::Cos(Theta);
+    const double S=Along+Direction*TurnRadius*(FMath::Sin(Theta)-FMath::Sin(Turn))
+        +Heading*(Backing?-Straight:Straight);
+    FVector P=Street(S,Centre(S)+TurnRadius*Heading);
+    // Span the grade transitions between the front and hind feet.
+    const double Front=Grade(S+.72),Back=Grade(S-.72);
+    P.Z=.5*(Front+Back)+.01;
+    const FVector Up=(FVector::UpVector-UpStreet*((Front-Back)/1.44)).GetSafeNormal();
+    const FVector Forward=Heading*UpStreet-Direction*FMath::Sin(Theta)*Across;
+    return FTransform(FRotationMatrix::MakeFromZX(Up,Forward).ToQuat(),P);
 }
 
 void AWyndHorse::Pose(FVector Player,double Dt)
 {
-    const double Side=Centre(Along)+Direction*Radius*FMath::Cos(Turn);
-    FVector P=Street(Along,Side);
-    // Span the grade transitions between the front and hind feet. Individual
-    // steps move the lower legs, never the whole horse.
-    const double Front=Grade(Along+.72),Back=Grade(Along-.72);
-    P.Z=.5*(Front+Back)+.01;
-    const FVector Up=(FVector::UpVector-UpStreet*((Front-Back)/1.44)).GetSafeNormal();
-    const FVector Forward=Direction*(UpStreet*FMath::Cos(Turn)-Across*FMath::Sin(Turn));
-    const FQuat Aim=FRotationMatrix::MakeFromZX(Up,Forward).ToQuat();
-    SetActorLocationAndRotation(P*WorldScale,Aim);
+    const FTransform Frame=Saddle?Saddle.GetValue():StreetFrame(0.);
+    SetActorLocationAndRotation(Frame.GetLocation()*WorldScale,Frame.GetRotation());
 
     auto& Bones=Mesh->BoneSpaceTransforms;
-    const double Weight=Survey::Fade(.015,.69,Speed);
     auto Sample=[this,&Bones](int32 First,int32 Count,double Frame,int32 Index)
     {
         const int32 A=FMath::FloorToInt(Frame);
@@ -339,51 +423,37 @@ void AWyndHorse::Pose(FVector Player,double Dt)
         const auto Walk=Sample(Steps->IdleFrames,Steps->WalkFrames,Cycle*Steps->WalkFrames,I);
         Bones[I].Blend(Stand,Walk,Weight);
     }
-    if(Neck!=INDEX_NONE)
+    if(Saddle)
     {
-        const FVector To=Aim.UnrotateVector(Player-P);
-        const double Yaw=FMath::Atan2(To.Y,To.X);
-        double Look=Turn>0.?-.23:0.;
-        if(Following && Lost==0. && FMath::Abs(Yaw)<2.3)
-            Look+=FMath::Clamp(Yaw,-.39,.39)*(1.-Weight*.72);
-        Bend+=(FMath::Clamp(Look,-.40,.40)-Bend)*(1.-FMath::Exp(-3.5*Dt));
-        Bones[Neck].SetRotation(FQuat(FVector::UpVector,Bend)*Bones[Neck].GetRotation());
+        BlendRide();
+        CarryRider();
     }
-    FitHooves(Dt);
-    Mesh->MarkRefreshTransformDirty();
-    Mesh->RefreshBoneTransforms();
-}
-
-void AWyndHorse::FitHooves(double Dt)
-{
-    const auto& Ref=Steps->Body->GetRefSkeleton();
-    auto& Bones=Mesh->BoneSpaceTransforms;
-    const auto& World=Mesh->GetComponentTransform();
-    for(auto& Foot:Feet)
+    else
     {
-        if(Foot.Toe==INDEX_NONE) continue;
-        // Each hoof marker is at the toe on the ground plane at contact.
-        FTransform Toe=Bones[Foot.Toe];
-        for(int32 I=Ref.GetParentIndex(Foot.Toe);I!=INDEX_NONE;I=Ref.GetParentIndex(I))
-            Toe*=Bones[I];
-        const FVector Local=Toe.GetLocation();
-        const FVector Point=World.TransformPosition(Local)/WorldScale;
-        const double S=(Point-Base)|UpStreet;
-        const double Sole=World.TransformPosition(FVector(Local.X,Local.Y,0.)).Z/WorldScale;
-        const double Target=FMath::Clamp(Stone(S)-Sole,-.09,.09);
-        // Ease over the nosing and release toward the authored swing.
-        const double Support=1.-Survey::Fade(2.,10.,Local.Z);
-        Foot.Lift+=((Target*Support+FMath::Max(0.,Target)*(1.-Support))-Foot.Lift)*(1.-FMath::Exp(-27.*Dt));
-        FVector Adjustment=World.InverseTransformVectorNoScale(FVector::UpVector)*(Foot.Lift*WorldScale);
-        // Distribute the small height correction over the four leg joints.
-        int32 Joint=Foot.Toe;
-        for(int32 J=0;J<4;++J)
+        // Transfer weight to the supporting pair, sink just after each
+        // contact, and let the withers lead the hips under braking. Keep
+        // these small shifts in the pose so the player's lane stays clear.
+        const double Beat=2.*UE_DOUBLE_PI*Cycle;
+        const double Sway=-FMath::Cos(Beat-.75*UE_DOUBLE_PI)*Weight;
+        const double Load=.5+.5*FMath::Cos(4.*Beat-1.15);
+        const FQuat Tilt=FRotator(.75*Drive,0.,-2.6*Lean+.52*Sway).Quaternion();
+        const FVector Pivot(0.,0.,1.25);
+        const FVector Shift(-.009*Drive,.014*Sway-.025*Lean,-.011*Load*Weight-.006*FMath::Abs(Drive));
+        Bones[0].AddToTranslation((Shift+Pivot-Tilt.RotateVector(Pivot))*WorldScale);
+        Bones[0].SetRotation(Tilt*Bones[0].GetRotation());
+        if(Neck!=INDEX_NONE)
         {
-            Joint=Ref.GetParentIndex(Joint);
-            FQuat Parent=FQuat::Identity;
-            for(int32 I=Ref.GetParentIndex(Joint);I!=INDEX_NONE;I=Ref.GetParentIndex(I))
-                Parent=Bones[I].GetRotation()*Parent;
-            Bones[Joint].AddToTranslation(Parent.UnrotateVector(Adjustment*.25));
+            const FVector To=Frame.InverseTransformPosition(Player);
+            const double Yaw=FMath::Atan2(To.Y,To.X);
+            double Look=Turn>0.?-.23:0.;
+            if(Following && Lost==0. && FMath::Abs(Yaw)<2.3)
+                Look+=FMath::Clamp(Yaw,-.39,.39)*(1.-Weight*.72);
+            Bend+=(FMath::Clamp(Look,-.40,.40)-Bend)*(1.-FMath::Exp(-3.5*Dt));
+            const double Nod=.85*FMath::Sin(2.*Beat-.6)*Weight+.6*Drive;
+            Bones[Neck].SetRotation(FRotator(Nod,FMath::RadiansToDegrees(Bend),0.).Quaternion()*Bones[Neck].GetRotation());
         }
     }
+    if(Air<1.) FitHooves(Frame,Dt);
+    Mesh->MarkRefreshTransformDirty();
+    Mesh->RefreshBoneTransforms();
 }

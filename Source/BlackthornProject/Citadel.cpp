@@ -1,6 +1,7 @@
 #include "Masonry.h"
 #include "Containers/StaticArray.h"
 #include "Math/RotationMatrix.h"
+#include "Orra.h"
 #include "Workshop.h"
 
 namespace Masonry
@@ -463,6 +464,71 @@ namespace Masonry
                     Vale.Kit.Add(TEXT("WyndIvy"),Q,(-Across).Rotation().Yaw,V(.64,.92,.55+.16*(I%3)));
                 }
             }
+        }
+
+        void ChurchShell(FVale& Vale,V Door)
+        {
+            Batch& Walls=Vale.Blockers;
+            const V Foot=Door-Z*6.,Sill=Door+Z*1.35;
+            constexpr double Depth=Orra::VestibuleDepth;
+
+            // Preserve the top surfaces for map landing traces. The nave
+            // and its crossing now occupy the space below these roofs.
+            Walls.Box(Door+Y*9.+Z*71.,48.,18.65,1.,Stone);
+            Walls.Box(Door+Y*48.+Z*49.,39.,61.,1.,Stone);
+            Walls.Box(Door+Y*55.+Z*50.,60.,20.,1.,Stone);
+            for(double Side:{-1.,1.})
+            {
+                const V Out=X*Side;
+                // Bell towers, side aisles and the two arms of the transept.
+                Walls.Box(Foot+Out*21.+Y*9.,6.,18.65,78.,Stone);
+                if(Side<0.)
+                {
+                    // A 6.4 m bay carries the stair beneath the transept.
+                    // At the outside face the stairs are below the footing.
+                    Walls.Box(Foot+Out*18.75+Y*35.75,1.5,36.5,56.,Stone);
+                    Walls.Box(Foot+Out*18.75+Y*69.45,1.5,18.1,56.,Stone);
+                    Walls.Box(Foot+Out*24.75+Y*49.5,10.5,9.,57.,Stone);
+                    Walls.Box(Foot+Out*24.75+Y*62.7,10.5,4.6,57.,Stone);
+                    Walls.Box(Door+Out*29.75+Y*57.2-Z*.2,.5,6.4,51.2,Stone);
+                }
+                else
+                {
+                    Walls.Box(Foot+Out*18.75+Y*48.,1.5,61.,56.,Stone);
+                    Walls.Box(Foot+Out*24.75+Y*55.,10.5,20.,57.,Stone);
+                }
+
+                // The vestibule opens out into the narthex at the rear of
+                // the west wall. Leave the centre clear between the jambs.
+                Walls.Box(Foot+Out*10.56+Y*((Depth-.325)*.5),14.88,Depth+.325,78.,Stone);
+                Walls.Box(Door+Out*2.96-Y*.2,.4,.8,6.3,Stone);
+                Walls.Box(Door+Out*4.1-Y*.95,1.8,1.9,6.3,Stone);
+                for(double Along:{3.135,6.324})
+                    Walls.Box(Sill+Out*3.137+Y*Along,.68,.68,3.1,Stone);
+                // Oak screen and two pairs of candle stands in ValeOrraWest.
+                Walls.Box(Sill+Out*2.26+Y*5.859,1.94,.28,5.62,Bark,Wood);
+                for(double Along:{3.579,6.817})
+                    Walls.Box(Sill+Out*1.786+Y*Along,.66,.5,1.68,Iron);
+            }
+            Walls.Box(Sill+Z*4.91,5.83,1.8,.3,Stone);
+            Walls.Box(Sill+Y*(Depth*.5)+Z*6.28,6.89,Depth,.51,Stone);
+
+            // Only the outward half of the apse projects past the east
+            // wall. A full cylinder cuts across the choir and high altar.
+            Walls.Box(Foot+Y*78.25,39.,.5,56.,Stone);
+            const V Centre=Foot+Y*78.,Rise=Z*53.;
+            V A=Centre+X*15.;
+            for(int I=1;I<=16;++I)
+            {
+                const double Angle=UE_DOUBLE_PI*I/16.;
+                const V B=Centre+(X*FMath::Cos(Angle)+Y*FMath::Sin(Angle))*15.;
+                Walls.Quad(A,B,B+Rise,A+Rise,Stone);
+                Walls.Triangle(Centre+Rise,A+Rise,B+Rise,Stone,Wall);
+                A=B;
+            }
+
+            // One flush walking surface from the last stair to the nave.
+            Vale.Floor.Box(Door+Y*((Depth-2.6)*.5),12.3,Depth+2.6,1.35,Stone);
         }
 
         // Rain from the projecting string courses soaks the feet of the
@@ -985,25 +1051,24 @@ namespace Masonry
         CrownStair(*this);
 
         Processional(*this);
-        const V Door(123.,139.,82.);
+        const V Door=Orra::West();
         AisleGardens(*this,Door);
         for(const TCHAR* Name:{TEXT("ValeOrraNave"),TEXT("ValeOrraAisles"),TEXT("ValeOrraWest"),
                                 TEXT("ValeOrraBell"),TEXT("ValeOrraSpires"),TEXT("ValeOrraCross"),
                                 TEXT("ValeFaceOrra")})
             Kit.Add(Name,Door,-90.);
-        Blockers.Box(Door+Y*9.-Z*6.,48.,18.65,78.,Stone);
-        Blockers.Box(Door+Y*48.-Z*6.,39.,61.,56.,Stone);
-        Blockers.Box(Door+Y*55.-Z*6.,60.,20.,57.,Stone);
-        Blockers.Round(Door+Y*78.-Z*6.,15.,53.,Stone,Wall,32);
+        ChurchShell(*this,Door);
         for(double Side:{-1.,1.})
         {
             for(double J:{6.,10.,18.,23.}) Blockers.Box(Door+X*(Side*J)-Y*1.4,2.,3.,37.,Stone);
             for(double Along=20.;Along<78.;Along+=7.5)
+            {
+                if(Along>45. && Along<65.) continue;
                 Blockers.Box(Door+X*Side*22.+Y*Along-Z*3.,8.,1.5,25.,Stone);
+            }
             Lights.Add(Door+X*Side*7.22-Y*2.6+Z*4.38);
         }
         Floor.Quad(Door-X*6.15-Y*6.5,Door+X*6.15-Y*6.5,Door+X*6.15-Y*2.6+Z*1.35,Door-X*6.15-Y*2.6+Z*1.35,Stone);
-        Floor.Box(Door-Y*1.3,12.3,2.6,1.35,Stone);
         Forecourt(*this,Door-Y*10.5+Z*.052,Door-Y*3.+Z*.052);
         // Two runs of tracery frame the west door. Leave the south lane
         // and the fork to the cliff path clear of the enclosed courts.

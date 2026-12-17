@@ -457,21 +457,39 @@ void AGroundsMode::PostExecutioner()
     LightKeep();
 }
 
-void AGroundsMode::BuildKeep()
+void AGroundsMode::ReleaseKeep()
+{
+    for(auto& Bay:KeepBays) Bay->Destroy();
+    KeepBays.Reset();
+    KeepMaterials.Reset();
+    KeepStandards.Reset();
+    CourtDraft=FKeepDraft{};
+}
+
+void AGroundsMode::BuildKeep(bool Preparing)
 {
     using namespace BlackKeep;
-    const bool ExportPlan=FParse::Param(FCommandLine::Get(),TEXT("KeepPlan"));
+    static const bool ExportPlan=FParse::Param(FCommandLine::Get(),TEXT("KeepPlan"));
+    if(Preparing && (ExportPlan || KeepBays.Num()==BayCount)) return;
+    const double Began=FPlatformTime::Seconds();
+    const int32 Ready=KeepBays.Num();
     FString Plan;
     auto* Surface=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Keep.M_Keep"));
     check(Surface);
     auto* Silk=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_KeepStandard.M_KeepStandard"));
     check(Silk);
-    for(int I=0;I<BayCount;++I)
+    // If the walker beat the stream, finish just the remaining wings.
+    for(int I=Ready;I<(Preparing?Ready+1:BayCount);++I)
     {
         const auto Bay=EBay(I);
         const bool Upper=Bay==Court || Bay==Lodgings;
         const FVector Base=Hall()+FVector(0.,0.,Upper?Survey::KeepRise:Bay==Prison?-Survey::KeepRise:0.);
         auto* Wing=SpawnStaticGroup(Base);
+        if(Preparing)
+        {
+            Wing->SetActorHiddenInGame(true);
+            Wing->SetActorEnableCollision(false);
+        }
         KeepBays.Add(Wing);
         auto* Finish=UMaterialInstanceDynamic::Create(Surface,Wing);
         KeepMaterials.Add(Finish);
@@ -520,7 +538,19 @@ void AGroundsMode::BuildKeep()
             KeepStandards.Add(Cloth);
             KeepMaterials.Add(Cloth);
         }
+        if(Preparing)
+        {
+            TInlineComponentArray<ULightComponent*> Lights(Wing);
+            for(auto* Light:Lights) Light->SetVisibility(false);
+        }
     }
+    if(Preparing)
+    {
+        UE_LOG(LogTemp,Display,TEXT("KEEP_PREPARE wing=%d %.2f ms"),Ready,1000.*(FPlatformTime::Seconds()-Began));
+        return;
+    }
+    for(int I=0;I<Ready;++I) KeepBays[I]->SetActorEnableCollision(true);
+    UE_LOG(LogTemp,Display,TEXT("KEEP_PREPARED %d/%d wings"),Ready,int(BayCount));
     if(ExportPlan)
     {
         const FString Path=FPaths::ProjectSavedDir()/TEXT("KeepPlan.csv");
@@ -533,7 +563,6 @@ void AGroundsMode::BuildKeep()
     if(!Silk->IsComplete()) Silk->EnsureIsComplete();
 #endif
     LightKeep();
-    KeepAssets.Reset();
     UpdateKeep({-Survey::GateDepth,0.,1.});
 }
 

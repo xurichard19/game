@@ -23,5 +23,8 @@ void AWalker::UpdateRiver(float Dt,int32 Rain)
     const double Bank=FMath::Max(0.,Survey::RiverDistance(P.X,P.Y));
     const double Above=P.Z-Survey::Water(P.X);
     const float Near=float(1.-Survey::Fade(1.,52.,FMath::Sqrt(Bank*Bank+Above*Above)));
-    Current=FMath::FInterpTo(Current,.138f*Near*Near,Dt,3.1f);
+    // The falling water carries further up the walls than a quiet bank.
+    const FVector Pool(Survey::Falls::Plunge,Survey::Falls::Axis(Survey::Falls::LowerLip),Survey::Water(Survey::Falls::Plunge));
+    const float Torrent=P.X>296. ? float(Survey::Fade(195.,25.,FVector::Distance(P,Pool))) : 0.f;
+    Current=FMath::FInterpTo(Current,.138f*Near*Near+.37f*Torrent*Torrent,Dt,3.1f);
 }

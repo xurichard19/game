@@ -31,7 +31,7 @@ void Masonry::FWorkshop::Prepare()
     TownAssets=UAssetManager::GetStreamableManager().RequestSyncLoad(MoveTemp(Paths));
 }
 
-void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMaterial)
+void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMaterial,bool VisibleThisFrame)
 {
     if(!Cast.IsEmpty()) UFigureMovement::OnWynd(Owner,Cast,Models);
     int Count=0,Missing=0;
@@ -172,10 +172,10 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
             // actual scan size, not a shared radius for all six shapes.
             TArray<FTransform> Gravel;
             const FVector Span=Mesh->GetBounds().BoxExtent*2.;
-            for(const FTransform& Stone:Group.Value)
+            for(const FTransform& RockPlacement:Group.Value)
             {
-                const FVector Size=Span*Stone.GetScale3D().GetAbs();
-                (Size.Z>=34. && FMath::Max(Size.X,Size.Y)>=58. ? Local:Gravel).Add(Stone);
+                const FVector Size=Span*RockPlacement.GetScale3D().GetAbs();
+                (Size.Z>=34. && FMath::Max(Size.X,Size.Y)>=58. ? Local:Gravel).Add(RockPlacement);
             }
             if(!Gravel.IsEmpty())
             {
@@ -186,7 +186,15 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
                 Loose->RegisterComponent();
             }
         }
+        // A room reached by teleport must enclose the camera on this very
+        // frame. Only these small groups need their instance trees up front.
+        if(VisibleThisFrame) Parts->bAutoRebuildTreeOnInstanceChanges=false;
         Parts->AddInstances(IsPine || Rock ? Local:Group.Value,false,false,false);
+        if(VisibleThisFrame)
+        {
+            Parts->BuildTreeIfOutdated(false,true);
+            Parts->bAutoRebuildTreeOnInstanceChanges=true;
+        }
         Parts->RegisterComponent();
         Count+=Group.Value.Num();
     }

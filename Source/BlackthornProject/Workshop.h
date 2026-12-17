@@ -23,7 +23,7 @@ namespace Masonry
             Models.FindOrAdd(Name).Emplace(Rotation.Quaternion(),Centre*100.,Scale);
         }
         void Prepare();
-        void Submit(AActor* Owner, UMaterialInstanceDynamic* StoneMaterial);
+        void Submit(AActor* Owner, UMaterialInstanceDynamic* StoneMaterial, bool VisibleThisFrame=false);
     private:
         TSharedPtr<FStreamableHandle> TownAssets;
     };

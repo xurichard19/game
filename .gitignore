@@ -13,6 +13,31 @@
 *.user
 __pycache__/
 
+# Local Blender models, rigging, mesh exporters and review reels.
+/Tools/Figures/*.py
+!/Tools/Figures/ImportHorse.py
+!/Tools/Figures/ImportRigs.py
+/Tools/Vale*.py
+/Tools/Inn*.py
+/Tools/Supper*.py
+/Tools/Conifers.py
+/Tools/CourtRegalia.py
+/Tools/Finery.py
+/Tools/HeadsmanRig.py
+/Tools/Keep.py
+/Tools/KeepCloth.py
+/Tools/KeepReel.py
+/Tools/KeepUse.py
+/Tools/MoonInn.py
+/Tools/PhysicianSeat.py
+/Tools/Vesper.py
+/Tools/VillainStudies.py
+/Tools/Workshop.py
+/Tools/WyndArch.py
+/Tools/WyndGarden.py
+/Tools/WyndMasonry.py
+/Tools/WyndReel.py
+
 # Local documentation archive. Keep current gallery and build inputs tracked.
 /docs/archive/
 

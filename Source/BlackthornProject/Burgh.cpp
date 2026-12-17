@@ -269,9 +269,154 @@ namespace
         int Form;
         V Scale;
         bool Basin,Sign;
+        V Sill;
+        double Cellar;
     };
 
     constexpr double Jetty[]={0.,.70,.36,0.,.56,.70,0.};
+    constexpr double DoorCentres[]={1.06,-.52,-3.1,1.11,1.04,-.52,1.04};
+
+    void OpenHouse(FVale& Town,Survey::FTownPlot& Plot,V Scale,int Form,double Cellar,FWyndDoor& Door)
+    {
+        Plot.Occupied=true;
+        Door.HouseScale=Scale;
+        Door.Form=Form;
+        Door.Passage=Form==1 || Form==4 || Form==5;
+        const V F=Plot.Face,R=Z^F;
+        const V P=Plot.Origin+F*Plot.HalfDepth;
+        const double Yaw=F.Rotation().Yaw;
+        if(Form<0) Town.Kit.Add(TEXT("ValeHouseOpenInn"),P,Yaw);
+        else
+        {
+            const FString Suffix=FString::Chr(TCHAR('A'+Form));
+            Town.Kit.Add(FName(*(TEXT("ValeHouseOpen")+Suffix)),P,Yaw,Scale);
+            Town.Kit.Add(FName(*(TEXT("ValeFaceOpen")+Suffix)),P,Yaw,Scale);
+        }
+        Town.Kit.Add(Door.Passage?TEXT("ValeOpenPassage"):TEXT("ValeOpenJamb"),Door.Sill,Yaw);
+
+        // Keep the original roof for map probes and a continuous perimeter
+        // for the street even when this room's furnishings are unloaded.
+        const double Height=Scale.Z*13.6;
+        const V U=F*Plot.HalfDepth,W=R*Plot.HalfWidth;
+        Town.Blockers.Block(Plot.Origin+Z*(Height-.25),U,W,.25,Stone);
+        Town.Blockers.Block(Plot.Origin-U+F*.09-Z*Cellar,F*.09,W,Cellar+Height,Stone);
+        for(double S:{-1.,1.})
+        {
+            Town.Blockers.Block(Plot.Origin+S*(W-R*.09)-Z*Cellar,U,R*.09,Cellar+Height,Stone);
+            const V Corner=P+W*S,Jamb=Door.Sill+R*(S*Door.Opening);
+            Town.Blockers.Block((Corner+Jamb)*.5-F*(Door.Reveal*.5)-Z*Cellar,
+                F*(Door.Reveal*.5),R*(V::Dist2D(Corner,Jamb)*.5),Cellar+Height,Stone);
+        }
+        const V Reveal=Door.Sill-F*(Door.Reveal*.5);
+        Town.Blockers.Block(Reveal+Z*2.14,F*(Door.Reveal*.5),R*Door.Opening,Height-2.14,Stone);
+        Town.Floor.Block(Reveal-Z*.24,F*(Door.Reveal*.5),R*Door.Opening,.24,Stone);
+
+        // Follow the worn treads down to the lane without making the
+        // capsule climb the vertical edge of the flagged apron.
+        const V Lip=Door.Sill+F*(Form<0?1.42:1.05);
+        V Toe=Lip+F*1.14;
+        Toe.Z=Understory::FloorAt(Toe.X,Toe.Y)+.104*Survey::Path(Toe.X,Toe.Y);
+        const V Wing=R*.83;
+        Town.Floor.Quad(Lip-Wing,Toe-Wing,Toe+Wing,Lip+Wing,Stone,Ground);
+        if(FMath::Abs(Lip.Z-Toe.Z)>.085)
+        {
+            const int Steps=FMath::CeilToInt(FMath::Abs(Lip.Z-Toe.Z)/.165);
+            for(int I=0;I<Steps;++I)
+            {
+                const V Step=FMath::Lerp(Lip,Toe,(I+.5)/Steps);
+                Town.Kit.Add(I%2?TEXT("ValeTreadB"):TEXT("ValeTreadA"),Step,Yaw+180.,
+                    V(1.14/(Steps*.42),.415,1.));
+                Town.Trim.Block(Step-Z,F*(.57/Steps),Wing,.79,Stone,13);
+            }
+        }
+    }
+
+    bool InVesperClose(V P)
+    {
+        return P.Y>98. && P.Y<214. && P.X> -144. && P.X< -26.;
+    }
+
+    void VesperHomes(FVale& Town,TArray<FTenement>& Houses,TArray<FWyndDoor>& Doors)
+    {
+        // Pick finished plots along the lanes, never plot indices. Their order
+        // can change when the survey rejects a house elsewhere in the burgh.
+        const V Crossing=Survey::TownPin()/Survey::WorldScale;
+        struct FAddress { EWyndHome Home; V Lane; };
+        const FAddress Addresses[]={
+            {EWyndHome::Laundress,Crossing},
+            {EWyndHome::RagLoft,{-92.,135.,0.}},
+            {EWyndHome::Smoker,{-103.,168.,0.}},
+            {EWyndHome::Ripper,{-130.,186.,0.}}
+        };
+        for(const auto& Address:Addresses)
+        {
+            const bool Outer=Address.Home==EWyndHome::Ripper;
+            FTenement* Best=nullptr;
+            int BestForm=-1;
+            V BestSill=V::ZeroVector;
+            double Distance=DBL_MAX;
+            for(auto& House:Houses)
+            {
+                const auto& Plot=Town.Plots[House.Plot];
+                if(Plot.Occupied) continue;
+                const V Face=Plot.Face,Across=Z^Face;
+                int Form=House.Form;
+                const FWyndDoor Plan{House.Sill,Face,Address.Home};
+                // Align the real interior jamb, including a full-width
+                // garret, rather than letting a side wall enter a neighbour.
+                auto Offset=[&](){return (Form==2?-2.54:DoorCentres[Form])*House.Scale.Y;};
+                if(FMath::Abs(Offset()+Plan.Jamb())+Plan.HalfWidth()>Plot.HalfWidth-.34)
+                    Form=Plan.Jamb()<0.?0:1;
+                if(FMath::Abs(Offset()+Plan.Jamb())+Plan.HalfWidth()>Plot.HalfWidth-.34) continue;
+                const V Sill=Plot.Origin+Face*Plot.HalfDepth+Across*Offset();
+                if(!InVesperClose(Sill) || House.Scale.Z<.8) continue;
+                const double Radius=V::DistSquared2D(Sill,Crossing);
+                if(Outer?Radius<42.*42.:Radius>36.*36.) continue;
+                const V Step=Sill+Face*1.76;
+                const double Gap=V::DistSquared2D(Step,Address.Lane);
+                if(Gap>=Distance || Doors.ContainsByPredicate([&](const FWyndDoor& D)
+                    { return V::DistSquared2D(D.Sill,Sill)<9.*9.; })) continue;
+                // Reject buried thresholds and party walls across a narrow
+                // turn. Keep the full approach clear for the walking capsule.
+                const double Bed=Understory::FloorAt(Step.X,Step.Y)+.104*Survey::Path(Step.X,Step.Y);
+                if(FMath::Abs(Bed-Sill.Z)>.42) continue;
+                const Survey::FTownPlot Approach{Sill+Face*1.35,Face,.58,1.1};
+                if(Town.Plots.ContainsByPredicate([&](const Survey::FTownPlot& P)
+                    { return Overlaps(Approach,P); })) continue;
+                Best=&House;
+                BestForm=Form;
+                BestSill=Sill;
+                Distance=Gap;
+            }
+            if(!Best)
+            {
+                UE_LOG(LogTemp,Error,TEXT("VESPER_DOOR missing address %d"),int(Address.Home));
+                continue;
+            }
+            Best->Form=BestForm;
+            Best->Sill=BestSill;
+            const V Sill=Best->Sill,F=Town.Plots[Best->Plot].Face;
+            // Narrow, boarded leaves in ValeHouses.passage_door.
+            const int Form=Best->Form;
+            Doors.Add({Sill,F,Address.Home});
+            OpenHouse(Town,Town.Plots[Best->Plot],Best->Scale,Form,Best->Cellar,Doors.Last());
+            UE_LOG(LogTemp,Display,TEXT("VESPER_DOOR %d sill=%s facing=%.1f distance=%.1f"),
+                   int(Address.Home),*Sill.ToString(),(-F).Rotation().Yaw,V::Dist2D(Sill,Crossing));
+            if(Outer)
+            {
+                // One low copper lantern on a bent iron bracket beside the
+                // right jamb, outside the path of the swinging leaf.
+                const V Hook=Sill-(Z^F)*(.80*Best->Scale.Y)+Z*2.08;
+                const V Eye=Hook+F*.62;
+                Town.Trim.Rod(Hook,Eye+F*.06,.028,.022,Iron,34,8);
+                Town.Trim.Rod(Hook-Z*.3,Eye-F*.13,.022,.016,Iron,34,8);
+                Town.Trim.Rod(Eye,Eye-Z*.094,.014,.014,Iron,34,8);
+                const V Lamp=Eye-Z*.671;
+                Town.Kit.Add(TEXT("WyndLantern"),Lamp,F.Rotation().Yaw-13.);
+                Town.Lights.Add(Lamp+F*.22+Z*.238);
+            }
+        }
+    }
 
     // String a few lines between facing first-floor beams, away from the
     // principal views. Both end plates must have a wall to bear against.
@@ -348,7 +493,7 @@ namespace
             const int Form=House.Form;
             const double Yaw=F.Rotation().Yaw;
             const bool Wharf=P.Z<17. && Survey::RiverDistance(P.X,P.Y)<23.;
-            const bool Close=P.Y>98. && P.Y<214. && P.X> -144. && P.X< -26.;
+            const bool Close=InVesperClose(P);
             const bool Trade=Wharf || Close || (P.Z<52. && Tenant.FRand()<.3f);
             auto Exposed=[&](V Root,V Face,double Depth,double Half)
             {
@@ -463,6 +608,25 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
                           TEXT("ValeHouseE"),TEXT("ValeHouseF"),TEXT("ValeHouseG")};
     const FName Detail[]={TEXT("ValeFaceA"),TEXT("ValeFaceB"),TEXT("ValeFaceC"),TEXT("ValeFaceD"),
                           TEXT("ValeFaceE"),TEXT("ValeFaceF"),TEXT("ValeFaceG")};
+    // The sealed houses keep their short stoops where the verge allows.
+    auto Stoop=[&](V Sill,V Face,double WidthScale)
+    {
+        const V R=Z^Face,Wing=R*(1.09*WidthScale);
+        for(int I=1;I<=3;++I)
+        {
+            const V Step=Sill+Face*(1.05+.34*(I-.5))-Z*(.165*I);
+            const double Level=Understory::FloorAt(Step.X,Step.Y)+.104*Survey::Path(Step.X,Step.Y);
+            if(Step.Z-Level<.07) break;
+            bool Clear=true;
+            for(V Sample:{Step-Wing,Step,Step+Wing})
+                if(Survey::RoadDistance(Sample.X,Sample.Y)<-.38) Clear=false;
+            if(!Clear)break;
+            const double H=FootingDepth(Step,Face*.17,Wing)+.4;
+            Kit.Add(I%2?TEXT("ValeTreadB"):TEXT("ValeTreadA"),Step,Face.Rotation().Yaw+180.,V(.34/.42,.545*WidthScale,1.));
+            Trim.Block(Step-Z*H,Face*.161,Wing-R*.014,H-.21,Stone,13);
+            Floor.Block(Step-Z*H,Face*.17,Wing,H,Stone);
+        }
+    };
     auto House=[&](V P,V Face,double Width,double Height,int Style,bool Fixed=false,
                    TOptional<EWyndHome> Home={})
     {
@@ -493,9 +657,8 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
         const bool Loft=Style==1 && (P.Z<21. || (!Fixed && Roofs.FRand()<.48));
         const int Model=Croft?6:Loft?5:Style;
         const V Scale(1.,Width*.1,Croft?.50+.74*Height:Height);
-        // Door centres match the five porch positions in ValeHouses.py.
-        constexpr double Doors[]={1.06,-.52,-3.1,1.11,1.04};
-        const V Jamb=R*((Inn?2.4:Doors[Style])*Scale.Y);
+        // ValeHouseOpenC brings the jamb inboard to clear the fitted room.
+        const V Jamb=R*((Inn?2.4:Home && Model==2?-2.54:DoorCentres[Model])*Scale.Y);
         if(!Fixed)
         {
             const V Sill=P+Jamb+Face*.47;
@@ -503,12 +666,16 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
             P.Z+=FMath::Clamp(Bed+.1-P.Z,-.22,.36);
             Plot.Origin.Z=P.Z;
         }
-        if(Home) WyndDoors.Add({P+Jamb,Face,*Home});
         Plots.Add(Plot);
         const V U=Face*Plot.HalfDepth,W=R*Plot.HalfWidth;
         const double Drop=FootingDepth(Plot.Origin,U,W);
         const double Cellar=Drop+1.2;
-        Blockers.Block(Plot.Origin-Z*Cellar,U,W,Cellar+Height*13.6,Stone);
+        if(Home)
+        {
+            WyndDoors.Add({P+Jamb,Face,*Home});
+            OpenHouse(*this,Plots.Last(),Scale,Model,Cellar,WyndDoors.Last());
+        }
+        else if(Croft) Blockers.Block(Plot.Origin-Z*Cellar,U,W,Cellar+Height*13.6,Stone);
         if(Drop>.58)
         {
             // A rubble plinth with a dressed weather course runs round all
@@ -523,42 +690,24 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
         const double Skirt=FMath::Max(Cellar,FootingDepth(Walk,Face*(Reach*.5),W)+.65);
         Floor.Block(Walk-Z*Skirt,Face*(Reach*.5),W,Skirt-.005,Stone);
         Trim.Block(Walk-Z*Skirt,Face*(Reach*.5-.02),W-R*.02,Skirt-(Inn?.01:.13),Stone,13);
-        // Step down from a high doorway only where there is verge to spare.
-        // The half-width of even the narrow closes stays clear at the bend.
-        for(int I=1;I<=3;++I)
-        {
-            const V Step=P+Jamb+Face*(Reach-.03+.34*(I-.5))-Z*(.165*I);
-            const double Level=Understory::FloorAt(Step.X,Step.Y)+.104*Survey::Path(Step.X,Step.Y);
-            if(Step.Z-Level<.07) break;
-            const V Wing=R*(1.09*Scale.Y);
-            bool Clear=true;
-            for(V Sample:{Step-Wing,Step,Step+Wing})
-                if(Survey::RoadDistance(Sample.X,Sample.Y)<-.38) Clear=false;
-            if(!Clear)break;
-            const double H=FootingDepth(Step,Face*.17,Wing)+.4;
-            Kit.Add(I%2?TEXT("ValeTreadB"):TEXT("ValeTreadA"),Step,Yaw.Yaw+180.,V(.34/.42,.545*Scale.Y,1.));
-            Trim.Block(Step-Z*H,Face*.161,Wing-R*.014,H-.21,Stone,13);
-            Floor.Block(Step-Z*H,Face*.17,Wing,H,Stone);
-        }
         if(Inn)
         {
-            for(const TCHAR* Name:{TEXT("MoonInn"),TEXT("InnDoor"),TEXT("InnRoof"),TEXT("InnStores"),TEXT("InnWalk")})
+            for(const TCHAR* Name:{TEXT("InnRoof"),TEXT("InnStores"),TEXT("InnWalk")})
                 Kit.Add(Name,P,Yaw.Yaw);
             // Fill the recess beside the jamb with a waist-high wood shelter.
             // Scale around the shelter's centre to keep the pail on the verge.
             Kit.Add(TEXT("InnGarden"),P-R*2.395,Yaw.Yaw,V(1.24,1.57,1.61));
-            // Close the exposed back. The face sits 29 cm inside the stone,
-            // behind the recessed shop glass and shelf in MoonInn::lights.
-            Trim.Block(Plot.Origin-Face*.175-Z*Cellar,Face*3.885,R*4.99,Cellar+7.1,Stone,13);
+            Trim.Block(Plot.Origin-Face*3.94-Z*Cellar,Face*.12,R*4.99,Cellar+7.1,Stone,13);
             Lights.Add(P+Face*.84+R*.9+Z*2.49);
             for(double Y0:{-4.3,4.26})
                 Kit.Add(TEXT("WyndIvy"),P+Face*.068+R*Y0+Z*3.8,Yaw.Yaw,V(1.,1.13,1.3));
-            for(double Y0:{-4.26,-.1,1.43,3.36,4.21})
-                Blockers.Block(P+R*Y0,Face*.83,R*.46,1.48,Stone);
+            for(double Y0:{-4.26,-.1,4.21})
+                Blockers.Block(P+R*Y0+Face*.22,Face*.61,R*.46,1.48,Stone);
             return;
         }
         if(Croft)
         {
+            Stoop(P+Jamb,Face,Scale.Y);
             // Each outfield has a slightly different mix of byres, dairies
             // and wool lofts. Prefer another roofline within sight of a neighbour.
             // Keep the town planner's random stream and original street datum.
@@ -589,8 +738,7 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
             Blockers.Block(P+Face*.42+R*((End-4.01)*.5*Scale.Y)-Z*.03,
                 Face*.36,R*((End+4.01)*.5*Scale.Y),.971*Scale.Z,Bark,Wood);
         }
-        else Kit.Add(Family[Model],P,Yaw.Yaw,Scale);
-        Kit.Add(Detail[Model],P,Yaw.Yaw,Scale);
+        if(Croft) Kit.Add(Detail[Model],P,Yaw.Yaw,Scale);
         // Match the surviving oil lamps on the stone and merchant fronts in ValeHouses.py.
         if(Style==0 || Style==2) Lights.Add(P+Face*.96+R*2.5*Scale.Y+Z*2.43*Height);
         if(Build.FRand()<.41)
@@ -621,7 +769,7 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
             Kit.Add(TEXT("ValeTrough"),Step-Z*.028,Yaw.Yaw,V(.91,Scale.Y,.94));
             Blockers.Block(Step-Z*.1,Face*.275,R*(.68*Scale.Y),.64,Stone);
         }
-        if(!Home && !Croft)Tenements.Add({Plots.Num()-1,Model,Scale,Basin,Tradesman && !Cooper});
+        if(!Home && !Croft)Tenements.Add({Plots.Num()-1,Model,Scale,Basin,Tradesman && !Cooper,P+Jamb,Cellar});
     };
 
     // The first two bays frame the distant keep. An inhabited gallery crosses
@@ -661,7 +809,7 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
     // Leave a break in the uphill row below the keep.
     for(int I:{-1,1})
         House(V(-18.-I*1.66,-188.+I*9.6,47.-I*.36),V(-.9864,-.1644,0.).GetSafeNormal(),
-            9.61,.82+.05*I,I+1,true,I<0?EWyndHome::Brewhouse:EWyndHome::NetLoft);
+            9.61,.82+.05*I,I<0?0:1,true,I<0?EWyndHome::Brewhouse:EWyndHome::NetLoft);
     const V Passage=Street(21.,0.,6.18);
     Kit.Add(TEXT("ValeGallery"),Passage,R.Rotation().Yaw,V(1.12,1.,1.));
     Blockers.Block(Passage,R*3.62,D*1.53,3.66,Stone);
@@ -886,6 +1034,19 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
             House(Front,-Side*Across,Build.FRandRange(8.25,10.83),
                 Croft?Build.FRandRange(.54,.67):Build.FRandRange(.76,1.1),Croft?4:Build.RandRange(0,4));
         }
+    }
+    // Choose the occupied plots before batching the sealed background
+    // facades. Never leave a second static door or solid box in the passage.
+    VesperHomes(*this,Tenements,WyndDoors);
+    for(const auto& T:Tenements)
+    {
+        const auto& Plot=Plots[T.Plot];
+        if(Plot.Occupied) continue;
+        const V F=Plot.Face,U=F*Plot.HalfDepth,W=(Z^F)*Plot.HalfWidth;
+        Stoop(T.Sill,F,T.Scale.Y);
+        Blockers.Block(Plot.Origin-Z*T.Cellar,U,W,T.Cellar+T.Scale.Z*13.6,Stone);
+        Kit.Add(Family[T.Form],Plot.Origin+U,F.Rotation().Yaw,T.Scale);
+        Kit.Add(Detail[T.Form],Plot.Origin+U,F.Rotation().Yaw,T.Scale);
     }
     FitCloses(*this,Tenements);
     PulleyLines(*this,Tenements);

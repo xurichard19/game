@@ -95,7 +95,7 @@ void UBayManeComponent::TickComponent(float Dt,ELevelTick Type,FActorComponentTi
         Lock.Rate-=Delta.GetClampedToMaxSize(4.)*Site.Inertia;
 
         FVector Air=bSheltered?FVector::ZeroVector:BridgeAir(P,Time);
-        if(Walker && Walker!=GetOwner())
+        if(Walker && Walker!=GetOwner() && Walker!=GetOwner()->GetInstigator())
         {
             const FVector Away=P-Walker->GetActorLocation()/Survey::WorldScale;
             const double Near=1.-FMath::SmoothStep(.46,1.52,Away.Size2D());
@@ -120,6 +120,11 @@ void UBayManeComponent::TickComponent(float Dt,ELevelTick Type,FActorComponentTi
         {
             Goal.X-=.27*FMath::Abs(Goal.Y);
             Goal.Z=.29*Force+.10*Goal.Z;
+            // Compress strong wind gradually, leaving spring travel for
+            // head motion and individual impacts even at a gallop.
+            const double Crosswind=FMath::Abs(Goal.Y)/FMath::Max(Force,.001);
+            const double Length=FMath::Lerp(.143,.081,FMath::SmoothStep(.13,.54,Crosswind));
+            Goal/=FMath::Sqrt(1.+Goal.SizeSquared()/FMath::Square(Length));
         }
         const FVector Rest=Orientation.RotateVector(Goal);
         const double W=UE_TWO_PI*Site.Frequency;
@@ -127,10 +132,11 @@ void UBayManeComponent::TickComponent(float Dt,ELevelTick Type,FActorComponentTi
         // teleport or camera cut must never throw a lock across the horse.
         for(int32 J=0;J<N;++J)
         {
-            Lock.Rate+=((Rest-Lock.Offset)*(W*W)-Lock.Rate*(1.24*W))*H;
+            const double Damping=I>0 && I<4?1.62:1.24;
+            Lock.Rate+=((Rest-Lock.Offset)*(W*W)-Lock.Rate*(Damping*W))*H;
             Lock.Offset+=Lock.Rate*H;
         }
-        const double Limit=I==4?.245:I==0?.072:.115;
+        const double Limit=I==4?.245:I==0?.072:.16;
         Lock.Offset=Lock.Offset.GetClampedToMaxSize(Limit);
         const FVector Local=Orientation.UnrotateVector(Lock.Offset);
         const FLinearColor Value(Local.X,Local.Y,Local.Z,1.f);
