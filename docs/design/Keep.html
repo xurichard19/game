@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Black Keep · Greywater Vale</title>
+<style>
+:root{color-scheme:dark;--ink:#efe5d4;--soft:#bfb2a3;--brass:#e1ba7c;--rule:#443931;--paper:#181513}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1960px;background:#100f0f;color:var(--ink);font:15px/1.5 system-ui,sans-serif;padding:0 clamp(14px,3vw,54px) 40px}
+h1,h2,p{margin:0}h1,h2{font:normal clamp(28px,2.5vw,46px)/1.17 Georgia,serif;letter-spacing:-.02em}
+h2{font-size:clamp(24px,2.1vw,40px)}
+button,select,a{font:inherit;color:inherit;cursor:pointer}button,select{background:transparent;border:1px solid var(--rule);padding:.58em .98em;border-radius:3px}
+button:hover,select:hover,a:hover{color:var(--brass);border-color:var(--brass)}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
+button[aria-pressed=true]{background:#42291f;color:#ffe2b1;border-color:#8b654d}
+header,nav,.meta,.buttons,.time,footer,.find{display:flex;align-items:center;gap:9px}
+header,footer,nav,.meta,.find{justify-content:space-between}
+header{padding:27px 0 23px}
+.brand{display:flex;align-items:center;gap:16px}
+.crest{width:49px;color:var(--brass)}
+small,.label,.meta,footer{font-size:11px;font-weight:600;letter-spacing:.145em;text-transform:uppercase;color:var(--soft)}
+.label,.meta{color:var(--brass)}
+.time{gap:0}.time button{min-width:80px}
+nav{gap:24px;border-block:1px solid var(--rule);margin-bottom:22px}
+#floors{display:flex;gap:clamp(20px,2vw,45px);overflow:auto}
+#floors button{white-space:nowrap;color:var(--soft);border:0;border-radius:0;border-bottom:2px solid transparent;padding:14px 0;font-weight:500}
+#floors button span{font:italic 15px Georgia,serif;color:var(--brass);margin-right:7px}
+#floors button[aria-pressed=true]{background:transparent;color:var(--ink);border-bottom-color:var(--brass)}
+#floors button:hover{color:var(--brass)}
+main{display:grid;gap:clamp(18px,2.2vw,38px);grid-template-columns:minmax(0,1fr) clamp(272px,22vw,365px)}
+figure{margin:0;min-width:0}
+#view{width:100%;aspect-ratio:16/9;display:block;object-fit:contain;background:#090808}
+figcaption{display:flex;justify-content:space-between;align-items:start;gap:22px;margin:20px 0 24px}
+.meta{margin-bottom:7px}
+#note{color:var(--soft);max-width:62ch;margin-top:10px;font-size:clamp(14px,1.06vw,18px)}
+.buttons button{font-size:23px;width:49px;height:46px;line-height:1;padding:0}
+aside{display:flex;flex-direction:column;gap:13px;min-height:0}
+#plan{width:100%;max-height:280px;background:var(--paper);border:1px solid var(--rule);border-radius:2px}
+#plan .stone{stroke:#a0855d;stroke-width:.54;fill:#30271e}
+#plan .div{fill:none;stroke:#a0855d;stroke-width:.56}
+#plan .hit{cursor:pointer}
+#plan .hit:hover{fill:#fff;stroke:#a04f39;stroke-width:1}
+#rooms{position:relative;border-block:1px solid var(--rule);overflow:auto;max-height:clamp(240px,32vw,55vh);scrollbar-color:#67513e #191513}
+#rooms button{display:flex;align-items:baseline;text-align:left;gap:15px;width:100%;border:0;border-radius:0;padding:10px 11px 10px 6px;line-height:1.3}
+#rooms button+button{border-top:1px solid #302922}
+#rooms button[aria-current=true]{background:#39241d;color:#ffdfad;border-left:2px solid #d5a36e}
+.num{font:italic 15px Georgia,serif;min-width:22px;text-align:center;color:var(--brass)}
+#rooms button:focus-visible{outline-offset:-3px}
+.film{display:flex;gap:1.5em;align-items:baseline;flex-wrap:wrap;padding:16px 0 0;border-top:1px solid var(--rule);font-size:14px}
+.film a{color:var(--brass);text-underline-offset:5px}
+.film a:hover{color:var(--ink)}
+.film[hidden]{display:none}
+footer{margin-top:26px;border-top:1px solid var(--rule);padding-top:14px;flex-wrap:wrap;letter-spacing:.09em;font-size:10px}
+#shortcuts{white-space:nowrap}
+@media(max-width:990px){main{grid-template-columns:1fr}aside{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.find{grid-column:1/-1}#rooms{max-height:256px}#shortcuts{display:none}.film{gap:12px 20px}}
+@media(max-width:600px){body{font-size:14px}header{padding:19px 0 16px}.brand{gap:0}.crest{display:none}h1{font-size:24px}.time button{min-width:0;padding:.56em .64em}.label,small,.meta{font-size:10px}.buttons{gap:5px}.buttons button{width:33px;height:36px;font-size:17px}figcaption{gap:8px}aside{display:flex}#plan{max-height:195px}#rooms{max-height:240px}#floors button{padding:11px 0}.meta{letter-spacing:.09em}nav{margin-bottom:13px}.film .label{width:100%}}
+@media(max-width:520px){#floors{width:100%;display:grid;grid-template-columns:1fr 1.2fr;gap:0 14px}#floors button{text-align:left;padding:8px 0}}
+</style>
+<header>
+  <div class="brand">
+    <svg class="crest" aria-hidden="true" viewBox="0 0 52 65" fill="none" stroke="currentColor" stroke-width="1.4">
+      <path d="M4 4l12 7L26 2l10 9 12-7-6 15H10zM11 23h30M4 28v8Q4 52 26 63Q48 52 48 36v-8"/>
+      <circle cx="26" cy="40" r="7"/><path d="M26 25v7m0 16v8M10 40h8m16 0h8M16 30l5 5m10 10 5 5M16 50l5-5m10-10 5-5"/>
+    </svg>
+    <div><div class="label">Greywater Vale</div><h1>The Black Keep</h1></div>
+  </div>
+  <div class="time" role="group" aria-label="Time of day"><button id="day">Day</button><button id="night">Night</button></div>
+</header>
+<nav aria-label="Storeys"><div id="floors"></div><small id="shortcuts">← → &nbsp; Move &nbsp; · &nbsp; N &nbsp; Lighting</small></nav>
+<main>
+  <figure>
+    <a id="full" title="Open the full resolution image" target="_blank" rel="noopener"><img id="view" height="1080" width="1920" style="height:auto" alt=""></a>
+    <figcaption>
+      <div aria-live="polite" aria-atomic="true"><div class="meta" id="location"></div><h2 id="title"></h2><p id="note"></p></div>
+      <div class="buttons"><button id="back" aria-label="Previous view">←</button><button id="next" aria-label="Next view">→</button></div>
+    </figcaption>
+    <div id="silk" class="film" hidden><span class="label">In the high court</span><a href="keep/Standards.mp4">Watch the silk standards move</a></div>
+    <div id="film" class="film"><span class="label">On the scaffold</span><a href="characters/CourtWatch.mp4">Watch the turn with sound</a><a href="characters/CourtSprint.mp4">Sprint past him</a><a href="../views/KeepScoring.png">Inspect the scratches</a></div>
+  </figure>
+  <aside>
+    <div class="find"><div class="label" id="level"></div><small id="elevation"></small></div>
+    <a id="sheets" style="color:var(--brass);text-underline-offset:4px" href="KeepPlans.html">Explore full floor plans ↗</a>
+    <svg id="plan" viewBox="-58 -6 106 75" role="group" aria-label="Floor plan. North is up. The red marker shows the current view."></svg>
+    <div id="rooms" role="group" aria-label="Views on this floor"></div>
+  </aside>
+</main>
+<footer><span>Blackthorn &nbsp; / &nbsp; Unreal Engine &nbsp; · &nbsp; 1920 × 1080</span><span>North at top &nbsp; · &nbsp; Heights above the valley datum</span></footer>
+<script>
+'use strict';
+const views = [
+  [
+    ["Opening","The doors of the keep","The throne comes into view between the oak leaves before the gate has finished opening.",-13.82,0,0],
+    ["Gatehouse","The gate vault","From the low passage the runner leads straight to the crowned seat.",-7.45,0,0],
+    ["LowerHall","The audience hall","The banquet floor forms a low ceiling just inside the gate. Walk through the second arch to see the high windows.",2.4,0,0],
+    ["Feast","The high court","Above the crimson aisle the galleries open to the hammerbeam roof. The kitchens lie west of the dais and the council chamber to the east.",13.55,.01,0],
+    ["Wheel","The candle crowns","Two chains descend from the high timber roof. Each carries a double ring of candles.",15.21,.4,-4],
+    ["Retinue","The west aisle","The red standards hang above the braziers. Pass between the piers to approach the dais.",22.1,-8.99,32],
+    ["Canopy","Under the crowned sun","The badge high in the window follows the visitor into the family chambers.",26.8,-1.43,5],
+    ["Embers","The throne","Five marble steps lead to the empty chair. Velvet curtains frame the stained rose behind it.",32.25,-2.45,16],
+    ["Entry","Looking south","The window above the gate lights the banquet. The road is visible through the arch below.",31.3,-1.82,173],
+    ["PorterScreen","The west screen","Walk around the north end of the screen for the stair to the cellars and prison.",4.01,-4.23,-106],
+    ["Kitchen","The great kitchen","Three fires share one stone hood. Bread comes from the smaller ovens in the next bay.",19.5,-24.45,-67],
+    ["Bakehouse","The bakehouse","The red light along the mixing table comes from twin ovens under the window.",11.4,-25.9,-106],
+    ["Brewery","Brewing bay","A paddle rests across a brewing vessel below the row of jugs.",6.2,-24.3,57],
+    ["Buttery","The buttery","The household keeps its drink between the window aisle and the serving passage.",40.4,-24.3,-136],
+    ["Dresser","The serving board","The striped cloth hangs over the battered edge of the table. A ring of wax has gathered at the foot of the candle.",39.2,-24.3,-45],
+    ["Vigil","The watch mess","A single loaf and a cup sit between the candles in the north-west tower.",43.45,-32.11,-74],
+    ["Porter","The porter’s lodge","Someone has left the admission book open. Rings of keys fill the shelves at the side of the room.",1.31,-32.41,-113],
+    ["Constable","The constable’s room","From the bench the watch can see the approach to council through the piers.",11.68,25.66,113],
+    ["Council","The council chamber","The lord has a raised seat at the head of the table. He faces the passage to the hall.",26.46,24.3,123],
+    ["Charter","Greywater in relief","The lord’s survey lies between the cups. Red counters mark the crossings.",22.9,26.28,90],
+    ["Steward","The steward’s accounts","Rolled accounts fill the shelves behind the clerk’s desk. Remember the red wax when you reach the cellar.",33.95,26.32,69],
+    ["Belfry","The bell room","A cast bronze bell hangs from an iron-bound oak frame. A loop of rope hangs beside it.",1.22,32.41,108],
+    ["Mews","The empty mews","The hatch is open. A little grain remains under the empty perch.",44.98,32.52,99],
+    ["PrivyEntry","The household stair","Enter either side arch beside the throne and turn towards the rear wall of the hall. A low doorway opens beside the lamps.",38.39,15.08,14],
+    ["EastWinding","At the foot of the stair","The eastern turnpike leads from the council passage to the lord’s private rooms. The dark rail curves around the newel.",42.36,15.96,-46],
+    ["Turnpike","The winding steps","Each tread is broader by the wall. Foot traffic has worn a shallow hollow in the centre of the climb.",45.62,14.19,90],
+    ["Rise","The eastern stair","From the gate, take the right-hand flight to the upper gallery. The left-hand flight descends to the gaol.",3.4,15.18,0]
+  ],
+  [
+    ["UpperTurn","The upper landing","The public stair opens halfway along the east gallery. Turn south for the banquet or north for the solar.",27,15,-90],
+    ["Court","Above the court","At the south rail the tables are just behind you. The throne below faces the doors of the keep.",10.97,0,0],
+    ["Banquet","The banquet over the gate","A high window lights the aisle between two long tables. On the right the gallery overlooks the throne.",6.01,6.53,-90],
+    ["Supper","An unfinished feast","The benches are empty. The candles still burn beside the last course.",5.01,-2.38,-134],
+    ["Gallery","The west gallery","Follow the lamps along the west wall to the counting room and the service stair.",20.24,-10.24,9],
+    ["Minstrel","The north bridge","The shortest crossing between the two private wings passes behind the throne, nine metres above the hall.",45.87,.59,180],
+    ["Timbers","The hammerbeams","The folded oak braces carry the ridge high above the galleries.",10.97,.54,0],
+    ["Solar","The lord’s solar","A fire and a game of chess await behind the eastern arch. There is room for a second player.",36.82,21.65,53],
+    ["Ivory","The last ivory piece","Only the king remains on the ivory side. Eight pawns stand in a file along the edge of the table.",38.77,24.98,70],
+    ["Robing","The robing room","Heavy cloth hangs inside the oak press, between the solar and the north tower.",35.8,31.22,70],
+    ["Petitions","Private audiences","A pair of harts stand tethered to one tree above the petition table.",29.21,23.72,143],
+    ["Oratory","The oratory","The household has a chapel of its own and a private arch to the state bedchamber.",27.45,31.08,89],
+    ["InnerRoom","The inner chamber","The lord can dine here in sight of the bedchamber, well away from the long benches below.",17.47,23.03,129],
+    ["StateBed","The state bed","Twisted posts carry the crimson tester. The crowned sun hangs immediately above the pillows.",15.75,30.24,78],
+    ["Visitor","The eastern guest room","The same badge keeps watch over visitors. Their bed has a blue coverlet and lighter hangings.",7.36,31.17,88],
+    ["CrownJewels","The votive crown","Two stacks of sealed orders flank a small crown among the candles.",44.12,33.65,83],
+    ["StairCrown","The upper landing","The flight ends under a small ribbed vault. The doorway at the top leads back to the solar.",44.96,17.3,207],
+    ["Orrery","The astronomer’s tower","The tilted brass rings catch the light from three windows above the bell room.",0.93,33.11,109],
+    ["Counting","The counting room","The desk faces the entrance from the west gallery. The charters are kept behind it.",36.42,-22.37,-52],
+    ["BackStair","The western stair","The stair beside the counting room runs down to the buttery passage. It gives the household a route around the throne room.",44.24,-13.9,324],
+    ["Newel","The service turnpike","Follow the wooden handrail down past the iron lanterns. The stairs open on the passage between the great hall and buttery.",43.89,-14.01,265],
+    ["Rolls","The charter closet","Two banks of bound volumes lead to a low coffer under the window.",35.87,-31.13,-88],
+    ["Library","The family library","A candle lights the reader’s table. Through the arch a second desk sits directly under the window.",28.69,-22.86,-102],
+    ["Archive","The chained register","A chain holds the open book to the table. A dark seal sits beside it.",26.63,-31.29,-74],
+    ["Register","Names struck out","Red strokes cross out entries on the right-hand page. Ink has splashed beside the quill.",27.18,-33.31,-77],
+    ["Heir","The heir’s room","The bed looks across a coffer to the family’s private washing room.",16.34,-23.46,-130],
+    ["Bath","The bathing chamber","Rose petals float on the water. A narrow plank holds the jug clear of the tub.",16.24,-31.26,-84],
+    ["BlueRoom","The western lodging","The guest bed sits between a fire and a writing desk in the next chamber.",5.31,-22.47,-49],
+    ["WritingRoom","Private correspondence","Someone has set out a few coins beside the letters.",7.6,-31.36,-95],
+    ["Loom","The weaving tower","Rows of little weights hold the warp taut. The red and green cloth stops halfway down.",1.33,-32.46,-112],
+    ["Physic","The physic room","A pestle sits in the mortar. Glazed pots crowd the shelves beside the windows.",43.47,-32.25,-73]
+  ],
+  [
+    ["Descent","The dungeon stair","Return to the great hall and take the flight on the left as you face in from the gate.",5.59,-14.92,0],
+    ["Gaol","The cell aisle","The castle’s lowest floor opens west onto the cliff. Turn east at the cross aisle for the stores.",9,1.12,-2],
+    ["CrossWard","The ward gates","Two stone crosswalls separate the cells from the route between the stairs and the stores. The gate leaves open into each ward.",29.31,-1.48,160],
+    ["Prisoner","From the open cell","The bars frame the lights on the opposite wall.",15.58,9.43,-97],
+    ["Pallet","The mended blanket","A square of coarse cloth covers a tear in the blanket. Someone has kept count of the days above the bed.",15.6,10.37,-145],
+    ["WineVault","The wine vault","The household’s casks stand in the bays either side of a lane wide enough for deliveries.",23.1,28.22,179],
+    ["Vintner","The vintner’s table","A single cask is raised on wooden feet, with a cup set out for tasting.",16.07,27.74,-116],
+    ["TitheGate","The stores lobby","Wine casks lie beyond one arch and the sealed stores beyond the other. The clerk can see the lobby from the counter.",25.9,26.07,-37],
+    ["Balance","The tithe desk","Coin and sealed papers lie beside an uneven balance. The sealed sacks are stored behind it.",33.27,29.49,101],
+    ["Supplies","The sealed stores","Each bundle carries its own tag, turned out towards the aisle.",37.36,23.66,-53],
+    ["LastWalk","The west undercroft","Turn right at the foot of the stair and left at the next side arch. Follow the registry aisle to the property counter, then turn towards daylight.",32.87,-23.82,-174],
+    ["Forfeitures","The forfeiture office","Here the household keeps the prisoners’ belongings. The desk is set out like the steward’s upstairs.",14.03,-23.19,-70],
+    ["Writ","The last account","A stack of tied documents waits beside an open book. Another order already bears the lord’s seal.",15.12,-24.17,-95],
+    ["Registry","The property shelves","Keys hang below the bundles. Each object has been sorted and labelled for safekeeping.",39.56,-22.34,105],
+    ["Counter","The property counter","At the wicket, the clerk could receive a prisoner’s goods without opening the office to the passage.",20.82,-27.39,-159],
+    ["Procession","The postern passage","Beyond the counter a single vaulted passage leads to the postern. Look for the figure standing outside.",21.46,-24.13,-91]
+  ],
+  [
+    ["Postern","The western postern","This opening sits nine metres below the great hall. The platform projects beyond the castle wall.",21,-33.83,270],
+    ["Cliffside","The executioner","Watch his weight shift before he turns. The scrape comes from the point touching the boards.",24.46,-43.72,225],
+    ["Regalia","The planks","Pale fibres show where the iron has crossed the boards. The cuts stop short at the joints.",21.87,-44.14,280],
+    ["Ledger","The last entry","The same habits follow the clerk outdoors. The wind has yet to turn the page.",23,-41.12,59],
+    ["Effects","What remains","The household has set aside a place for the last personal effects, here beside the wall.",16.43,-43.44,183],
+    ["BoneField","The lower shelf","Look down past the chain. The remains collect on a narrow fan of scree below the ledge.",19.51,-50.4,279],
+    ["Homeward","The way back","Two lamps mark the opening. The passage leads back to the same cell aisle.",20.28,-48.38,87],
+    ["Undercroft","Under the gallery","The lit windows belong to the two floors above the prison. The projecting gallery catches the runoff.",22.82,-49.9,99],
+    ["WestReturn","Across the ravine","From the end of the western cart road the platform sits below the windows of the keep.",18.4,-79,85],
+    ["WestSpur","The west spur","From above the gorge, the two ranges, the scaffold and the lower shelf read as three separate heights.",42.4,-65,139.8],
+    ["WestGorge","Outside the curtain","A broken face of dark rock supports the platform. The narrow doorway on the ledge opens directly into the undercroft.",2.4,-67,42],
+    ["SpurBeyond","Beyond the ledge","From behind the scaffold, look over the cleft to the ground rising beyond it. Slabs of basalt break through the slopes.",21.4,-49,266],
+    ["DownGlen","The hoist","At the edge of the platform, look south past the hoist. The line hangs over the drop.",20.4,-50,-149.26],
+    ["RiftWall","The foot of the cliff","The two rock faces meet below the postern. A narrow shelf catches debris from the scaffold.",34.4,-54,-138.81],
+    ["WestSkyline","The castle on the rock","From above the approach the two corner towers frame the west wall. Beyond the gate the road winds back into the burgh.",-42.6,-101,54.7],
+    ["NorthGallery","The rear gallery","The high gallery crosses the end of the hall. Carved window surrounds and a corbelled parapet tie the two flanking towers together.",90.4,0,180],
+    ["SouthGallery","Above the gates","Look up from the approach. The same masonry closes the other end of the roof behind the gatehouse.",-48.6,0,0]
+  ]
+];
+const byId = id => document.getElementById(id);
+const floors = ['Great hall','Upper chambers','Undercroft','Exterior'];
+const elevations = [130,139,121,121];
+const roman = ['I','II','III','IV'];
+const tour = views.flat();
+const pad = i => String(i).padStart(2,'0');
+let index=0, moon=false, lastFloor=-1;
+const button=(parent,label,click)=>{
+  const b=document.createElement('button');
+  b.innerHTML=label;
+  b.onclick=click;
+  parent.appendChild(b);
+  return b;
+};
+const controls=floors.map((name,i)=>button(byId('floors'),'<span>'+roman[i]+'</span>'+name,()=>show(tour.indexOf(views[i][0]))));
+
+function floorPlan(floor,active) {
+  const cliff=floor===3, lower=floor>1;
+  const frame=byId('plan');
+  const extents={WestSkyline:'-110 -9 162 110',NorthGallery:'-86 -50 133 110',SouthGallery:'-86 -6 133 110'};
+  frame.setAttribute('viewBox',extents[active[0]] || (cliff?'-86 -6 133 74':'-47 -6 94 74'));
+  let ink='<g class="stone"><path d="M-37 1H37V48H-37Z"/>';
+  if (!lower) for(const side of [-1,1]) for(const y of [4,48]) ink+='<circle cx="'+34*side+'" cy="'+y+'" r="4.6"/>';
+  if (floor===0) ink+='<path d="M-4 48v11h8V48"/>';
+  if (lower) ink+='<path d="M-37 25v-5h-14v13h14v-5"/>';
+  ink+='</g><g class="div">';
+  if(floor===0) ink+='<path d="M-9 43v4.3M-5 13V3h10v10z"/>';
+  if(floor===1) ink+='<path d="M-6 3h12v33H-6z" fill="#171616"/><path d="M-6 39h12m-12 6h12" stroke-width="1.25"/>';
+  for (const s of [-1,1]) {
+    ink+='<g transform="scale('+s+' 1)">';
+    if(lower) {
+      ink+=s===1?'<path d="M19 1v18m0 4v25M12 1v18m0 4v25"/>':'<path d="M19 1v12m0 4v31M12 1V13M12 17V19M12 23V48"/>';
+      ink+='<path d="M1.5 24H5.5M1.5 12H5.5"/>';
+      ink+=s===1?'<path d="M19 24H26.5M30.3 24H37M19 18H20.5M24.65 18H37"/>':'<path d="M19 30H20.5M24.65 30H37M19 24H20.5M24.65 24H37M31.2 30V31M31.2 35V47M25.6 1V13M25.6 17V24"/>';
+      for(let p=6;p<48;p+=6) ink+='<path d="M5.5 '+p+'H12"/>';
+      for(let p=3;p<48;p+=6) {
+        const door=p===21 || (s===-1 && p===15);
+        const open=s===1 ? p===33 || p===15 : p===39 || p===9;
+        if(!door) ink+='<path d="M5.5 '+(p-3)+(open?'v1.9m0 2.2v1.9':'v6')+'"/>';
+      }
+      for(let p=6;p<48;p+=6) for (let q of [25.6,31.2]) ink+='<rect x="'+(q-.73)+'" y="'+(47.27-p)+'" width="1.46" height="1.46" fill="#947449"/>';
+    }else{
+      ink+='<path d="M19 1v6m0 4v37"/>';
+      ink+=floor===0?'<path d="M12 1v6m0 4v32m0 4v1"/>':s>0?'<path d="M12 1v6m0 4v8m0 4v25"/>':'<path d="M12 1v6m0 4v37"/>';
+      ink+='<g transform="translate(15.6 3.4)"><circle r="2.67"/><circle r=".55" fill="#9a8056"/>';
+      for(let a=0;a<360;a+=40) ink+='<path transform="rotate('+a+')" d="M.55 0H2.67"/>';
+      ink+='</g>';
+      if(floor===1) ink+='<path d="M31 5v6m0 2v6m0 3v8m0 3v6m0 3v2M19 15h3m2 0h13M19 26h3m2 0'+(s===1?'h9m2 0h2':'h13')+'M19 37h3m2 0h13"/>';
+      else ink+='<path d="M19 16.6h4m3 0h6m2 0h3M19 33.6h4m3 0h6m2 0h3"/>';
+    }
+    if((floor===0)||(lower?s===-1:s===1))for(let j=24;j<=42;j+=1.35)ink+='<path d="M13 '+j+'h5"/>';
+    ink+='</g>';
+  }
+  ink+='</g><g text-anchor="middle" font-family="Georgia,serif" font-size="3" fill="#cebc9a">'+
+       '<text x="0" y="32">'+['Hall','Open','Gaol','Gaol'][floor]+'</text>'+
+       '<text x="42" y="3">N</text><path fill="#d2b275" d="M42 4.8l1.4 6-1.4-1-1.4 1z"/>'+
+       (floor===0?'<text x="0" y="67">Gate</text>':'')+
+       (cliff?'<text x="-64" y="16">Ravine</text><path d="M-82 3l6 10-2 15-5 7" fill="none" stroke="#766246" stroke-width="1"/>':'')+
+       '</g>';
+  for(const v of views[floor]) {
+    if(v===active)continue;
+    ink+='<circle class="hit" data-view="'+tour.indexOf(v)+'" cx="'+v[4]+'" cy="'+(48-v[3])+'" r="1.32" stroke="#181513" stroke-width=".38" fill="#c6ae8b"><title>'+v[1]+'</title></circle>';
+  }
+  ink+='<g pointer-events="none" transform="translate('+active[4]+' '+(48-active[3])+') rotate('+active[5]+')">'+
+       '<path d="M0 0L-5-9Q0-12 5-9Z" fill="#ffd199" opacity=".55"/><circle r="2" fill="#b73525" stroke="#ffe4be" stroke-width=".6"/></g>';
+  frame.innerHTML=ink;
+}
+function show(i,night=moon){
+  index=(i+tour.length)%tour.length;
+  moon=night;
+  const entry=tour[index], [key,title,note]=entry;
+  const f=views.findIndex(group=>group.includes(entry));
+  const src='keep/'+(moon?'Night':'Day')+'/'+key+'.jpg';
+  byId('view').src=byId('full').href=src;
+  byId('view').alt=title+(moon?' at night':' by day');
+  byId('title').textContent=title;
+  byId('note').textContent=note;
+  byId('location').textContent=pad(index+1)+' / '+tour.length+'   ·   '+floors[f];
+  byId('level').textContent=['Hall floor','Upper floor','Lower floor','Exterior'][f];
+  const sheet=f===3 ? (['NorthGallery','SouthGallery','WestSkyline'].includes(key)?'hall':'lower') : ['hall','upper','lower'][f];
+  byId('sheets').href='KeepPlans.html#'+sheet+(moon?'-built-night':'');
+  byId('film').hidden=sheet!=='lower';
+  byId('silk').hidden=!['LowerHall','Feast','Retinue','Wheel','Canopy','Embers','Court','Gallery','Minstrel','Council'].includes(key);
+  byId('elevation').textContent=({WestReturn:128,WestGorge:134,WestSpur:144,WestSkyline:174,NorthGallery:155,SouthGallery:139,SpurBeyond:123,DownGlen:123,RiftWall:130,Turnpike:131.3,Newel:133.6,StairCrown:138,BackStair:138.3}[key]??elevations[f])+' m';
+  byId('day').setAttribute('aria-pressed',String(!moon));
+  byId('night').setAttribute('aria-pressed',String(moon));
+  controls.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===f)));
+  const list=byId('rooms');
+  if(lastFloor!==f){
+    list.replaceChildren();
+    views[f].forEach(v=>{
+      const j=tour.indexOf(v);
+      button(list,'<span class="num">'+pad(j+1)+'</span>'+v[1],()=>show(j));
+    });
+    lastFloor=f;
+    const bar=byId('floors'), tab=controls[f];
+    bar.scrollLeft=tab.offsetLeft-bar.offsetLeft-(bar.clientWidth-tab.offsetWidth)/2;
+  }
+  [...list.children].forEach((b,j)=>{
+    const active=entry===views[f][j];
+    b.setAttribute('aria-current',String(active));
+    if(active){
+      const y=b.offsetTop-list.offsetTop;
+      if(y<list.scrollTop||y+b.offsetHeight>list.scrollTop+list.clientHeight)
+        list.scrollTop=y-(list.clientHeight-b.offsetHeight)/2;
+    }
+  });
+  floorPlan(f,entry);
+  const newHash='#'+key+(moon?'-night':'');
+  if(location.hash!==newHash)history.replaceState(null,'',newHash);
+}
+function readHash(){
+  const [name,when]=location.hash.slice(1).split('-');
+  show(Math.max(0,tour.findIndex(v=>v[0]===name)),when==='night');
+}
+byId('plan').onclick=e=>{const dot=e.target.closest('[data-view]');if(dot)show(Number(dot.dataset.view));};
+byId('back').onclick=()=>show(index-1);
+byId('next').onclick=()=>show(index+1);
+byId('day').onclick=()=>show(index,false);
+byId('night').onclick=()=>show(index,true);
+window.addEventListener('hashchange',readHash);
+window.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowRight')show(index+1);
+  else if(e.key==='ArrowLeft')show(index-1);
+  else if(e.key.toLowerCase()==='n')show(index,!moon);
+  else return;
+  e.preventDefault();
+});
+readHash();
+</script>
+</html>

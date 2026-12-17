@@ -16,6 +16,10 @@ struct Grain {
 int id=(int)round(Finish.x);
 bool guard=Origin.w==1.25;
 float3 p=guard?Sculpt*.01+float3(26.38,20.,.48):Pos*.01-Origin.xyz;
+// The cliff actor faces west. Recover the original postern frame for
+// the floor bakes, moving marks, bone shelf and the cut-stone seams.
+bool cliff=Origin.w==1.125;
+if(cliff) p.xy=-p.xy;
 float3 N=Parameters.TangentToWorld[2];
 float flat=smoothstep(.5,.9,abs(N.z));
 float rim=1.-saturate(abs(dot(Eye,N)));
@@ -29,6 +33,19 @@ bool court=Origin.w>1.5;
 bool prison=Origin.w>.5 && Origin.w<1.5;
 float grade=clamp((p.x-6.)*.5,0.,9.);
 float height=p.z-(stairs?(Origin.w<-1.5?-grade:grade):0.);
+// The two private stairs use the same handedness. Recover the turn under
+// the fragment, including the five level flags at either end (Turnpike.h).
+// This is separate from the straight flights at the front of the house.
+bool winding=Origin.w==.25;
+float2 drum=p.xy-float2(44.6,p.y>0.?15.6:-15.6);
+float radius=0.,stepNo=0.;
+const float rise=9./55.,turn=6.28318531/30.,startAngle=3.66519143;
+[branch] if(winding) {
+    radius=length(drum);
+    float first=frac((atan2(drum.y,drum.x)-startAngle)/6.28318531)*30.;
+    stepNo=first+30.*floor(((p.z+.49)/rise-first)/30.);
+    height=p.z-clamp(stepNo,0.,55.)*rise;
+}
 float wet=prison?1.:(Origin.w<-1.5?smoothstep(.4,5.5,grade):0.);
 float2 wall=lerp(float2(p.x+.91*p.y,p.z),p.xy,flat);
 float2 wx=ddx(wall),wy=ddy(wall);
@@ -50,48 +67,44 @@ Glow=0.;
 // Finish changes at joints, so samples use the unbroken UV gradients.
 // The offsets disguise resets at instanced bays without dragging the grain.
 float2 shift=frac(Paint.rg*float2(29.57,13.19)+Batch*float2(.773,.491));
-// The postern opens onto the cliff in the same lighting space as the gaol.
-// The distant escarpments receive skylight above the mist line.
+// The cut below the postern shares the valley sky, mist and sun.
 float3 yard=p-float3(27.,12.,0.);
-if(id==81) {
-    float3 dir=normalize(-Eye);
-    float h=max(0.,dir.z);
-    float2 plane=dir.xy*1.59/(.232+h)+float2(.0043,-.0022)*TimeSec;
-    float cl=f.n(plane)*.49+f.n(plane*2.07+.4)*.27+f.n(plane*4.08+.63)*.15
-            +f.n(plane*8.6)*.065+f.n(plane*18.71)*.025;
-    cl+=.028*(f.n(plane*37.3)-.5)+.016*(f.n(plane*73.9)-.5);
-    float oc=smoothstep(.24,.75,cl);
-    float sun=saturate(dot(dir,normalize(float3(.385,1.,.183))));
-    float3 blue=lerp(float3(.71,.78,.86),float3(.083,.159,.244),smoothstep(.0,.79,h));
-    float3 silver=lerp(float3(.63,.586,.528),float3(.109,.117,.139),smoothstep(.28,.70,cl));
-    float3 low=lerp(blue,silver,oc)+float3(.95,.568,.278)*pow(sun,24.)*(1.48-oc);
-    float halo=pow(sun,460.)+1.8*smoothstep(.99976,.99998,sun);
-    float3 moon=(low*float3(.027,.049,.106)+halo*float3(.32,.42,.58))*(.76-.32*oc);
-    float slit=exp(-31.*abs(dir.z-.119))*(.29+.71*pow(sun,5.));
-    float3 dawn=lerp(low*float3(.281,.333,.395),low*float3(.92,.63,.389),slit);
-    Glow=lerp(moon*.89,dawn+halo*float3(.83,.45,.212)*(1.-oc),Daylight);
-    Bump=float3(0.,0.,1.);
-    Spec=0.; Rough=1.; Occlusion=1.;
-    return float3(0.,0.,0.);
-} else if(id==79 || id==80 || id==82) {
-    float rangeM=length(yard.xy-float2(0.,6.));
-    float3 mineral=StrataColor.SampleGrad(RockColorSampler,wall*.17,wx*.17,wy*.17).rgb;
-    float coarse=f.n(wall*.216+.44*age);
-    float stripes=f.n(wall*float2(.17,1.05)+.09*coarse);
-    float2 grain=StrataNormal.SampleGrad(RockNormalSampler,wall*.17,wx*.17,wy*.17).rg*2.-1.;
-    float2 seams=wall*float2(.42,1.69)+float2(.113*stripes,wall.x*.217+.41*coarse);
-    float bedding=smoothstep(.025,.22,abs(frac(seams.y+.17*f.n(seams))-.5));
-    float relief=saturate(dot(N,normalize(float3(.46,-.27,.85)))+.68*grain.y-.35*grain.x);
-    float3 rock=tint*(.16+.77*coarse+stripes*.39)*clamp(mineral*5.,.37,1.64)*(.57+.43*bedding);
-    rock=lerp(rock,float3(.051,.062,.037)*(.63+cloud),smoothstep(.35,.94,N.z)*age);
-    if(id==80) rock=tint*(.55+.51*age);
-    if(id==82) rock=float3(.054,.093,.118)*(.81+.65*f.n(yard.xy*float2(.64,4.)+.082*TimeSec));
-    float veil=saturate((rangeM-18.)*.0042+.019*max(0.,3.-yard.z)+.09*coarse);
-    float3 sky=lerp(float3(.012,.019,.032),float3(.118,.168,.204),Daylight);
-    float3 ambient=rock*(.19+1.39*relief)*lerp(float3(.12,.22,.47),float3(.73,.717,.666),Daylight);
-    Glow=lerp(ambient,sky,veil*.71);
-    col=rock*.57;
-    if(id==80 && rangeM<11.) Glow=rock*.052;
+[branch] if(id==79) {
+    // Match the dipped strata of the valley even on the cliff actor,
+    // which faces back towards the west. Blend projections on the rock
+    // normal so the grain wraps around ledges and undersides.
+    const float3 dip=float3(.085,-.038,1.);
+    float3 world=Pos*.01;
+    float3 stepX=cliff?float3(-dx.xy,dx.z):dx;
+    float3 stepY=cliff?float3(-dy.xy,dy.z):dy;
+    float level=dot(world,dip);
+    float3 st=float3(world.xy,-level)*.239;
+    float3 sx=float3(stepX.xy,-dot(stepX,dip))*.239;
+    float3 sy=float3(stepY.xy,-dot(stepY,dip))*.239;
+    float3 w=N*N;
+    w*=w;
+    w/=max(.001,w.x+w.y+w.z);
+    float3 ore=StrataColor.SampleGrad(RockColorSampler,st.yz,sx.yz,sy.yz).rgb*w.x
+              +StrataColor.SampleGrad(RockColorSampler,st.xz,sx.xz,sy.xz).rgb*w.y
+              +StrataColor.SampleGrad(RockColorSampler,st.xy,sx.xy,sy.xy).rgb*w.z;
+    float2 a=StrataNormal.SampleGrad(RockNormalSampler,st.yz,sx.yz,sy.yz).rg*2.-1.;
+    float2 b=StrataNormal.SampleGrad(RockNormalSampler,st.xz,sx.xz,sy.xz).rg*2.-1.;
+    float2 c=StrataNormal.SampleGrad(RockNormalSampler,st.xy,sx.xy,sy.xy).rg*2.-1.;
+    float3 relief=w.x*float3(0.,a.x,-a.y)+w.y*float3(b.x,0.,-b.y)+w.z*float3(c,0.);
+    slope=mul(Parameters.TangentToWorld,relief).xy*.79;
+    float beds=f.n(float2(dot(world.xy,float2(.34,.23)),level*1.63)+.41*age);
+    float run=f.n(world.xy*1.19+.089*world.z+.08*beds);
+    float3 lichen=LichenColor.SampleGrad(RockColorSampler,q*.235,
+        (dx.xy+float2(.83,-.53)*dx.z)*.235,(dy.xy+float2(.83,-.53)*dy.z)*.235).rgb;
+    float moss=smoothstep(.44,.9,.39*N.z+2.91*(lichen.g-lichen.b)+.35*cloud+.19*cavity);
+    float damp=smoothstep(.38,.92,run+.19*cavity+.09*beds)*(1.-moss);
+    float value=clamp(dot(ore,float3(1.38,4.05,.57)),.23,2.1);
+    float3 stone=tint*value*(.54+.83*beds)*(1.-.49*damp);
+    col=lerp(stone,lichen*float3(.59,.65,.48),moss*.83);
+    Rough=.83-.37*damp;
+    Spec=.21+.16*damp;
+} else if(id==80) {
+    col=tint*(.28+.28*age);
     Rough=.83; Spec=.12;
 } else if(id==90) {
     // Overlapping vanes catch the sky along the back and the shoulder.
@@ -345,6 +358,15 @@ if(id==81) {
     slope.x=.085*(wax-.5)*mid;
 } else if(id==33) {
     // Charts align the U axis to each individual timber.
+    [branch] if(winding && radius<.88) {
+        // Unroll the bent oak along its centreline. The grain follows the
+        // rise of the handrail without jumping axes at each quarter turn.
+        float2 radial=drum/max(.01,radius);
+        float3 crossRail=float3(radial+.46*float2(-radial.y,radial.x),-.46*.72*turn/rise);
+        uv=float2(1.36*p.z,radius+.46*.72*turn*(stepNo-(p.z-.98)/rise));
+        ux=float2(1.36*dx.z,dot(crossRail,dx));
+        uy=float2(1.36*dy.z,dot(crossRail,dy));
+    }
     float2 rate=float2(.68,.87);
     float2 st=uv*rate+shift;
     float3 wood=BeamColor.SampleGrad(RockColorSampler,st,ux*rate,uy*rate).rgb;
@@ -359,6 +381,27 @@ if(id==81) {
     Occlusion*=.21+.79*arm.x;
     Rough=clamp(.274+.54*arm.y-.123*wax+.075*grainLine+.11*stain,.32,.84);
     slope=grain*.91+float2(grit*.06,grainLine*.166);
+    if(!cliff && !guard) {
+        // The varnish fails in narrow streaks with the grain. Worn
+        // table lips expose warm oak beneath the old stain.
+        float split=f.n(uv*float2(2.71,81.8)+.17*age);
+        float cuts=f.n(uv*float2(15.,209.)+.12*split);
+        float check=smoothstep(.71,.89,split+.11*fleck)*smoothstep(.44,.72,cuts)*mid;
+        float handling=(1.-smoothstep(.48,1.34,abs(height-.93)))*saturate(.7*ao+.3*flat);
+        float polish=smoothstep(.49,.76,.47*cloud+.35*age+.38*split+.23*grit)*handling;
+        float foot=(1.-smoothstep(.02,.34+.18*age,height))*(.43+.53*cloud+.22*fleck);
+        col*=1.-.48*check;
+        col=lerp(col,col*float3(.57,.48,.43),saturate(foot));
+        col=lerp(col,col*float3(1.19,1.09,.98)+float3(.042,.019,.008),polish*.8);
+        slope+=float2(.01,.21)*check;
+        Rough=lerp(Rough+.075*foot,.376+.09*grainLine,.67*polish);
+        if(winding && radius<.88) {
+            float rubbed=saturate(.53+.54*N.z+.19*split+.21*fleck)*ao;
+            col*=lerp(float3(.46,.398,.327),float3(.966,.856,.768),rubbed);
+            slope*=1.-.62*rubbed;
+            Rough=lerp(.63,.292+.09*grainLine,rubbed);
+        }
+    }
 } else if(id==25 || id==34 || id==38 || id==35 || id==59) {
     bool gilt=id==59;
     float2 st=uv*1.26+shift;
@@ -372,7 +415,7 @@ if(id==81) {
     float3 scale=gilt?float3(.032,.07,.052):float3(.105,.041,.016);
     col=tint*(.7+.46*wash+.16*cloud+.27*grit+.2*score);
     col=lerp(col,scale*(.25+wash+.17*fleck),oxide*(gilt?.76:.89));
-    if(prison && yard.y>4. && yard.y<9. && abs(yard.x)<2.49 && !gilt) {
+    if(cliff && yard.y>4. && yard.y<9. && abs(yard.x)<2.49 && !gilt) {
         col=lerp(tint*float3(.71,.78,.816),col,.236);
         oxide*=.41;
     }
@@ -382,10 +425,39 @@ if(id==81) {
     Spec=.39;
     Occlusion*=.27+.73*arm.r;
     slope=hammer*(.39+.61*oxide)+float2(score,grit)*.13;
+    // Thumbs polish the top of the balustrade and the undersides
+    // of handles. Corrosion collects at the collar and bolt shank.
+    if(!cliff && !guard) {
+        float grasp=1.-smoothstep(.072,.24,abs(height-1.07));
+        float handled=(stairs || winding?grasp:grasp*.43)*smoothstep(.19,.92,ao)*(.59+.41*cloud);
+        float bloom=smoothstep(.54,.85,.56*age+.31*arm.g+.26*fleck+.28*cavity+.21*wet);
+        float3 ox=gilt?float3(.047,.092,.072):float3(.123,.049,.019);
+        col=lerp(col,ox*(.65+.7*wash),bloom*(gilt?.54:.78)*(1.-handled));
+        col+=float3(.085,.066,.043)*handled;
+        Rough=lerp(Rough+.115*bloom,.273+.045*grit,handled);
+        Metal=lerp(Metal,.85,handled);
+        if(gilt) {
+            // Gold leaf is laid over red bole. At the edges the rubbed
+            // leaf breaks into spots, exposing the dull ground beneath.
+            float curl=saturate(2.1*length(hammer)+.74*abs(score)+.41*abs(grit));
+            float loss=smoothstep(.62,.88,.46*cloud+.31*curl+.19*age+.34*fleck+.39*cavity);
+            float old=saturate(.53*oxide+.31*cavity+.38*loss);
+            col*=lerp(float3(.897,.961,.895),float3(.426,.367,.29),old);
+            col=lerp(col,float3(.092,.029,.012)*(.47+.66*wash),loss*.79);
+            Metal=lerp(Metal,.086,loss);
+            Rough=lerp(Rough,.714,loss)+.046*curl;
+            slope+=hammer*(.23+.26*old);
+        }
+    }
 } else if(id==56 || id==36 || id==44 || id==66 || id==67) {
     // Tightly woven damask, a sheared velvet field and individual gilt stitches.
-    float2 st=uv*2.4;
-    float cloth=Twill.SampleGrad(TwillSampler,st,ux*2.4,uy*2.4).r;
+    // Rough Linen covers about 30 cm of real cloth. Preserve the dye
+    // from the tailor's mesh and use the scan for yarn and surface relief.
+    float rate=id==67?4.5:id==66?5.:3.333;
+    float2 st=uv*rate;
+    float yarn=LinenColor.SampleGrad(RockColorSampler,st,ux*rate,uy*rate).g;
+    float2 fibreSlope=LinenNormal.SampleGrad(RockNormalSampler,st,ux*rate,uy*rate).rg*2.-1.;
+    float cloth=saturate(.33+1.08*(yarn-.402));
     float2 d=uv*float2(66.,74.);
     float warp=sin(d.x*6.283)*sin(d.y*6.283)*fine;
     float2 a=uv*float2(11.43,16.1);
@@ -394,15 +466,38 @@ if(id==81) {
     float faded=smoothstep(.57,.84,.52*age+.43*cloud+.26*fleck+.26*cavity);
     col*=.67+.84*cloth+.23*grit+.21*fleck+.155*pile+.086*warp;
     col=lerp(col,float3(.097,.056,.028),.295*faded);
-    col+=sqrt(tint)*pow(rim,3.)*(id==67?.147:.043)*(.32+cloth);
+    col+=sqrt(tint)*pow(rim,3.)*(id==67?.094:.043)*(.32+cloth);
     Spec=id==67?.27:.16;
     Rough=id==67?.708:.846;
     if(id==66) {
-        Metal=.43;
-        Rough=.39+.12*cloth;
-        col*=1.17+.14*warp;
+        Metal=.39;
+        Rough=.46+.12*cloth+.059*warp;
+        col*=.98+.12*warp;
     }
-    slope=float2(2.*cloth-.66+.33*warp,grit-.29*warp)*.21;
+    slope=fibreSlope*(id==66?.61:.88)+float2(.23*warp,grit-.19*warp)*.12;
+    if(id==67) {
+        // Cut velvet changes shade where the pile has been brushed
+        // across the ground weave. The sheen follows the tangent of
+        // each fold, with the most visible change at a grazing angle.
+        float nap=2.*f.n(uv*float2(14.,4.7)+.38*cloud)-1.;
+        float lay=dot(Eye,Parameters.TangentToWorld[1]);
+        float sheen=pow(rim,2.1)*saturate(.52+.46*nap*lay+.22*cloth);
+        col*=.706+.112*nap+.074*warp+.102*pile;
+        col+=sqrt(tint)*float3(.169,.158,.14)*sheen*ao;
+        Rough=.765+.076*nap-.19*sheen;
+        slope*=.716;
+    }
+    if(!guard && !cliff) {
+        float rug=(1.-smoothstep(.046,.128,abs(height)))*flat;
+        float wear=(1.-smoothstep(.26,1.54,abs(p.y)+.37*fleck))*rug;
+        float fibre=smoothstep(.44,.78,.55*cloud+.29*age+.28*cloth+.29*fleck+.12*grit);
+        float loss=saturate((.13+.55*wear+.23*rug)*fibre+.21*cavity);
+        float luma=dot(col,float3(.37,.5,.13));
+        col=lerp(col,luma*float3(1.22,1.01,.79)+float3(.014,.011,.008),loss*.76);
+        col*=1.-.19*rug*(1.-wear);
+        Rough=lerp(Rough,.83,loss);
+        slope*=1.-.39*wear;
+    }
 } else if(id==62 || id==63 || id==64 || id==65 || id==68 || id==69 || id==70 || id==71) {
     // The small objects need their own response to the same candlelight.
     float2 st=uv*2.15+shift;
@@ -410,12 +505,12 @@ if(id==81) {
     float speck=f.n(q*81.+cloud);
     if(id==62) {
         // Thrown stoneware. Fine wheel striations and iron pinholes in the glaze.
-        float slip=sin(p.z*942.+.58*speck)*fine;
+        float slip=sin(p.z*942.+.58*speck+.86*cloud)*fine*(1.-flat);
         float pits=smoothstep(.79,.96,speck+.22*grit)*mid;
-        col*=.74+.39*cloud+.09*slip-.59*pits+.22*fleck;
+        col*=.78+.34*cloud+.045*slip-.59*pits+.17*fleck;
         col+=float3(.034,.022,.01)*rim;
         Rough=.25+.16*speck+.43*pits;
-        slope=micro*.23+float2(.08*grit,.049*slip);
+        slope=micro*.19+float2(.08*grit,.023*slip);
         Spec=.42;
     } else if(id==63 || id==70) {
         float fibre=(f.n(uv*float2(17.,325.))-.5)*fine;
@@ -448,11 +543,14 @@ if(id==81) {
         Rough=lerp(.41,.72,crust)+.12*speck;
         slope=micro*(.17+.52*crust)+float2(grit,fleck)*.12;
     } else if(id==68) {
-        Rough=.148;
-        Spec=.56;
-        Metal=.26;
-        col*=.58+.54*cloud;
-        Glow=col*(.14+.56*rim);
+        // A dark body beneath the cut faces. Keep small, sharp reflections
+        // from the actual light sources, with a lighter transmitted edge.
+        float inclusion=smoothstep(.64,.9,.48*cloud+.52*speck+.28*fleck);
+        Rough=.132+.056*inclusion;
+        Spec=.62;
+        Metal=.06;
+        col*=.18+.19*cloud+.23*rim-.081*inclusion;
+        Glow=col*(.034+.43*rim*rim)*ao;
     } else {
         // Sheltered damp cistern. No animated normal or specular breakup.
         Rough=.218;
@@ -486,9 +584,9 @@ if(id==81) {
     float grain=clamp(dot(stone,float3(8.7,17.1,3.2)),.16,1.82);
     float body=clamp(dot(ore,float3(1.38,4.05,.57)),.21,1.98);
     float tooth=clamp(.17+aggregate*13.6,.24,1.54);
-    float verge=stairs?abs(abs(p.y)-15.):abs(p.y);
+    float verge=winding?abs(radius-1.62):stairs?abs(abs(p.y)-15.):abs(p.y);
     float walkers=1.-smoothstep(stairs?.69:1.4,stairs?2.7:4.1,verge+.31*cloud);
-    float polish=(flag?walkers:0.)*smoothstep(.11,.77,.61*age+.41*cloud)*ao;
+    float polish=(flag && !winding?walkers:0.)*smoothstep(.11,.77,.61*age+.41*cloud)*ao;
     float base=1.-smoothstep(.04,1.18+.61*age,height);
     float soot=smoothstep(.44,.94,.5*age+.44*cloud+.34*fleck+.43*cavity+.11*base);
     float scars=smoothstep(.47,.86,.42*abs(bed.x)+.42*abs(chips.y)+.29*cloud+.35*cavity+.3*fleck);
@@ -522,6 +620,99 @@ if(id==81) {
     float dirt=smoothstep(.53,.96,bedDirt);
     col*=lerp(1.,float3(.46,.39,.31),dirt);
     Rough+=.13*dirt;
+    [branch] if(!cliff && !guard) {
+        // Boot polish follows the circuit around the gallery and the
+        // crossing between the trestles, then the runner below.
+        float side=abs(p.y);
+        float route=stairs?abs(side-15.):abs(p.y);
+        if(winding) {
+            route=abs(radius-(1.62+.13*sin(.32*stepNo)));
+            if(radius>1.8 && drum.x<0. && abs(height)<.1 && (p.z<.05 || p.z>8.95))
+                route=min(route,abs(drum.y));
+        } else if(!stairs && side>12.) {
+            float cross=abs(p.x-(prison?(p.y>0.?27.:33.):39.));
+            if(court && side>24.5) cross=min(cross,min(min(abs(p.x-7.5),abs(p.x-16.5)),min(abs(p.x-27.5),abs(p.x-36.))));
+            if(prison && p.y<0.) cross=min(cross,abs(p.x-21.));
+            route=min(abs(side-(court?23.:prison?28.4:24.3)),cross);
+        } else if(!stairs) {
+            route=min(route,min(abs(side-9.63),abs(p.x-(prison?27.:39.))));
+            if(court) route=min(abs(side-9.63),min(abs(p.x-6.),abs(p.x-46.45)));
+            if(!prison && !court) route=min(route,min(abs(side-2.11),abs(p.x-33.)));
+        }
+        float wander=winding?.19*(cloud-.5)+.064*fleck:.46*(cloud-.5)+.19*fleck;
+        float pressure=(1.-smoothstep(.21,winding?.714:1.52,route+wander))*(winding?saturate(N.z):flat);
+        float floorBand=1.-smoothstep(.08,.21,abs(height));
+        float contact=pressure*floorBand*saturate(.38+.55*age+.48*cloud+.28*fleck);
+        float lip=stairs?(1.-smoothstep(.035,.29,abs(frac(3.*p.x+.5)-.5))):0.;
+        bool tread=winding && stepNo>0. && stepNo<55. && flag;
+        if(tread) lip=1.-smoothstep(.054,.5,frac(stepNo));
+        float grind=contact*(.41+.49*lip+.24*age);
+        Rough=lerp(Rough,prison?.356:.304,grind);
+        slope*=1.-.32*grind;
+        col*=1.+.29*grind;
+        // Each ashlar samples a different portion of a branching stone
+        // fracture. A narrow chalky lip follows a darker, recessed core.
+        float2 cr=wall*.112+shift;
+        float fissure=Residence.SampleGrad(RockNormalSampler,cr,wx*.112,wy*.112).a;
+        float damage=fissure*saturate(.52+1.3*age+.43*fleck-.64*contact)*mid;
+        float chalk=smoothstep(.035,.22,damage)*(1.-smoothstep(.19,.41,damage));
+        float split=smoothstep(.16,.72,damage);
+        col=col*(1.-.67*split)+float3(.035,.029,.021)*chalk*ao;
+        slope+=float2(.19,-.24)*(split-.37*chalk);
+        Rough+=.14*split;
+        // High water marks follow the bottom courses. Only a small
+        // amount of damp reaches the maintained upper lodgings.
+        float tideLine=(prison?.86:court?.15:.42)*(.37+.49*tide+.49*age+.52*drip+.12*fleck);
+        float splash=(1.-smoothstep(tideLine-.11,tideLine+.21,height))*(1.-flat);
+        float edge=(1.-smoothstep(.008,.053,abs(tideLine-height)))*splash;
+        float salt=smoothstep(.48,.87,.42*cloud+.38*tide+.31*leak+.28*grit);
+        float rust=vertical*smoothstep(.65,.94,drip+.17*cloud+.18*fleck)*smoothstep(.3,.76,tide);
+        float grime=saturate((.44*splash+.23*rust+.16*floorBand*flat*(1.-pressure))*(.49+.74*cloud+.51*fleck));
+        // The sheltered drum is dry. Leave its kick marks separate from
+        // the moisture band at floor level in the halls and undercroft.
+        if(winding) grime*=.27;
+        col*=lerp(1.,float3(.29,.244,.162),grime);
+        col+=float3(.073,.066,.046)*edge*salt;
+        Rough+=.083*grime-.16*rust*wet;
+        [branch] if(winding) {
+            // Dry grit in the corners, ochre dust in the toe of the joint
+            // and a much finer stone finish under the turning foot.
+            float facing=saturate(N.z);
+            float toe=tread?smoothstep(.73,.987,frac(stepNo)+.057*fleck):0.;
+            float scuff=saturate((1.-pressure)*.48+.3*toe+.67*cavity+.21*fleck+.11*grit);
+            float dirtLine=(1.-smoothstep(.04,.351,height+.09*fleck+.04*leak))*scuff;
+            col*=lerp(float3(.818,.841,.87),float3(.509,.461,.392),dirtLine);
+            col*=1.-.144*toe*facing;
+            // Broad, soft wear across the stone, with a brighter line
+            // along the nose. Leave the sides coarse and the risers dry.
+            float rub=pressure*floorBand*saturate(.58+.34*age+.17*lip+.16*fleck);
+            Rough=lerp(Rough+.09*dirtLine,.322+.061*fleck,rub);
+            slope*=1.-.46*rub;
+
+            // Deposits spread above each of the five lantern backplates.
+            float lamp=stepNo<11.?5.:stepNo<22.5?17.:stepNo<34.?28.:stepNo<45.5?40.:51.;
+            float above=p.z-(lamp*rise+2.05);
+            float across=abs(.536*(stepNo-lamp)+.074*(drip-.5)+.029*fleck);
+            float plume=(1.-smoothstep(.025,.155+.22*saturate(above),across))
+                       *smoothstep(.08,.48,above)*(1.-smoothstep(.49,1.93,above));
+            float plate=1.-smoothstep(.12,.24,max(across,abs(above+.04)-.514));
+            float smoke=saturate((.65*plate+plume)*(.41+.49*tide+.31*cloud+.32*fleck))
+                        *smoothstep(2.41,2.515,radius);
+            col*=1.-.773*smoke;
+            Rough+=.1*smoke;
+        }
+        // Soot rises from the kitchen cauldrons and
+        // bake ovens, thinning and widening above the lintel.
+        if(!prison && !court && !stairs && !winding) {
+            float flue=min(
+                max(abs(p.x-22.9)-2.36,p.y+33.25),
+                max(abs(p.x-9.1)-1.48,p.y+33.38));
+            float smoke=(1.-smoothstep(-.51,1.18+.17*height,flue+.64*cloud+.34*fleck))
+                       *(1.-smoothstep(3.7,7.9,height))*(.44+.61*tide+.15*drip);
+            col*=1.-.59*saturate(smoke);
+            Rough+=.14*smoke;
+        }
+    }
     [branch] if(wet>0.) {
         float2 axis=wall*.383+float2(.117,.25);
         float3 moss=LichenColor.SampleGrad(RockColorSampler,axis,wx*.383,wy*.383).rgb;
@@ -545,7 +736,7 @@ if(id==81) {
     }
 }
 
-if(prison && yard.y>.015 && id<72) {
+if((cliff || guard) && yard.y>.015 && id<72) {
     // Rain-darkened planking and windward stone. The centre dries first.
     float darken=smoothstep(.22,.75,.43*age+.59*cloud+.14*fleck);
     if(id==33) {
@@ -587,46 +778,57 @@ if(prison && yard.y>.015 && id<72) {
 // Match the baked masks to the receiver, never to the object on top.
 // Compute derivatives before branching so the mask stays stable in motion.
 float shade=0.;
-[branch] if(prison && !guard && yard.y>.005 && flat>.3) {
+[branch] if(cliff && yard.y>.005 && flat>.3) {
     bool deck=abs(height-.48)<.036 && abs(yard.x)<2.52 && yard.y>4.8 && yard.y<9.3;
     float2 stepUV=deck?float2(.25/5.12,.5/5.76):float2(.25/12.8,.5/12.8);
     float2 at=deck?(yard.xy-float2(-2.56,4.))*stepUV+float2(.75,.5)
                   :(yard.xy-float2(-6.4,-.2))*stepUV+float2(.75,0.);
     if(deck || (abs(height)<.075 && abs(yard.x)<6.25 && yard.y<12.48))
         shade=Contact.SampleGrad(RockNormalSampler,at,dx.xy*stepUV,dy.xy*stepUV).a*flat;
-} else if(!stairs && height<.12) {
+} else if(!stairs && height<.12 && abs(p.y)<12.) {
     float2 plan=clamp(p.xy/float2(48,24)+float2(0,.5),.002,.998);
     float3 shadow=Contact.SampleGrad(RockNormalSampler,plan,dx.xy/float2(48,24),dy.xy/float2(48,24)).rgb;
     shade=(court?shadow.g:(prison?shadow.b:shadow.r))*(1.-smoothstep(.043,.12,height))*(.39+.61*flat);
 } else if(!stairs && flat>.35) {
     float2 at=float2(.9,.2), k=0.;
+    float2 gradX=dx.xy, gradY=dy.xy;
     float receive=0.;
-    [branch] if(Origin.w==0. && abs(height-.845)<.022 && abs(abs(p.y)-3.87)<.736) {
-        float s=sign(p.y);
-        bool reverse=p.x>22.;
-        float x=reverse?p.x-27.:p.x-11.;
-        bool late=x>3.;
-        bool other=late==(s<0.);
-        float2 local=float2(x-(late?6.:0.),p.y-s*3.87)*(reverse?-1.:1.);
+    [branch] if(court && abs(height-.845)<.022 && abs(abs(p.x-6.)-3.)<.736) {
+        float s=p.y>0.?1.:-1.;
+        bool other=(p.x<6.)==(s>0.);
+        float2 local=float2(abs(p.y)-3.,s*((p.x<6.?3.:9.)-p.x));
         k=float2(.5/6.144,.25/1.536);
         at=local*k+float2(.25,other?.375:.125);
+        gradX=s*float2(dx.y,-dx.x);
+        gradY=s*float2(dy.y,-dy.x);
         if(abs(local.x)<3.) receive=1.-smoothstep(.011,.021,abs(height-.847));
     } else if(prison && abs(height-.987)<.029 && abs(p.x-3.3)<.645 && abs(p.y+.85)<1.74) {
         k=float2(.125,.25);
         at=(p.xy-float2(2.3,-2.85))*k+float2(.5,0.);
         receive=1.-smoothstep(.008,.029,abs(height-.987));
-    } else if(court && abs(height-.85)<.065 && p.x>38.9 && abs(p.y)<2.9) {
+    } else if(Origin.w==0. && abs(height-.85)<.065 && p.x>36.9 && p.x<46.98 && abs(p.y)<2.9) {
         k=float2(.5/12.,.5/6.);
-        at=(p.xy-float2(37.,-3.))*k+float2(0.,.5);
+        at=(p.xy-float2(35.,-3.))*k+float2(0.,.5);
         receive=1.-smoothstep(.024,.065,abs(height-.85));
     }
     [branch] if(receive>0.)
-        shade=Contact.SampleGrad(RockNormalSampler,at,dx.xy*k,dy.xy*k).a*receive*flat;
+        shade=Contact.SampleGrad(RockNormalSampler,at,gradX*k,gradY*k).a*receive*flat;
+}
+// Occlusion from the same furniture and piers as the running level.
+// Accumulated grit feathers outwards from the contact footprint.
+[branch] if(!stairs && !cliff && !guard && abs(p.y)>17.95 && height<.167 && flat>.07) {
+    float2 sheet=(p.xy+float2(6.,40.))/float2(60.,80.);
+    float3 shadows=Residence.SampleGrad(RockNormalSampler,saturate(sheet),dx.xy/float2(60.,80.),dy.xy/float2(60.,80.)).rgb;
+    float amount=(court?shadows.g:prison?shadows.b:shadows.r)*(1.-smoothstep(.041,.167,height));
+    shade=max(shade,amount*(.37+.63*flat));
+    float soil=smoothstep(.03,.44,amount)*saturate(.22+.67*cloud+.33*fleck+.16*grit);
+    col*=lerp(1.,float3(.63,.49,.37),soil);
+    Rough+=.132*soil;
 }
 // Add near-field shadow to direct light, including the broad, unshadowed
 // bounce emitters. Do not let their highlights wash out contact points.
 // Both heels describe arcs about the same pivot as the live rig.
-if(prison && !guard && abs(height-.48)<.016 && flat>.68) {
+if(cliff && abs(height-.48)<.016 && flat>.68) {
     float2 a=yard.xy-float2(-.62,8.);
     float2 sn=sin(Soles.xy),cs=cos(Soles.xy);
     // Bind-space sole centres, right then left. The right foot is set back.
@@ -636,6 +838,27 @@ if(prison && !guard && abs(height-.48)<.016 && flat>.68) {
     float2 d=lateral*lateral*109.+along*along*34.;
     float2 foot=exp2(-d)*(.69-.41*lift);
     shade=max(shade,max(foot.x,foot.y)+.105*exp2(-8.1*dot(a,a)));
+    // Follow the animated point of contact. A narrow umbra sits under
+    // the corner, with a softer falloff beneath the raised metal.
+    float2 delta=a-DragPoint.xy;
+    float2 axis=DragPoint.zw;
+    float2 local=float2(dot(delta,axis),dot(delta,float2(-axis.y,axis.x)));
+    float2 seat=local/float2(.041,.018);
+    float2 broad=(local-float2(.032,0.))/float2(.153,.065);
+    float pressed=.56*exp2(-dot(seat,seat))+.31*exp2(-dot(broad,broad));
+    shade=max(shade,pressed*dot(axis,axis));
+    // This small mask is centred on the watchman's feet in deck space.
+    // Break the pale line at checks in the wood and leave the joints dark.
+    [branch] if(id==33 && abs(height-.48)<.003 && all(abs(a)<1.27) && px<.018) {
+        float score=DragWear.SampleLevel(RockNormalSampler,a/2.56+.5,0.).r;
+        float fibres=f.n(a*float2(287.,72.)+.4*cloud);
+        float tear=f.n(a*float2(27.,16.)+.34*fibres);
+        float exposed=score*smoothstep(.19,.71,.61*tear+.39*fibres);
+        exposed*=1.-smoothstep(.005,.018,px);
+        col+=float3(.144,.081,.036)*exposed*(.61+.59*fibres);
+        Rough=lerp(Rough,.79,exposed);
+        Spec*=1.-.31*exposed;
+    }
 }
 float occluded=1.-.91*saturate(pow(saturate(shade-.004),.72)*1.43);
 Occlusion*=occluded;
@@ -666,7 +889,7 @@ if(stairs && id==55) {
     col*=1.-.41*smoothstep(1.8,2.94,verge);
     Glow+=col*float3(.055,.073,.083)*(.48+lip+.39*saturate(N.z))*ao;
 }
-if(prison && yard.y>0. && id<79)
+if((cliff || guard) && yard.y>0. && id<79)
     Glow+=col*float3(.064,.091,.138)*(.29+.71*flat)*smoothstep(.0,4.,yard.y)*ao;
 Glow+=col*float3(.029,.034,.044)*ao*(prison?.68:1.+.37*Daylight);
 return saturate(col);

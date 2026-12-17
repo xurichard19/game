@@ -3,10 +3,12 @@
 The dais uses hall coordinates, the chair has its own foot origin. The two
 faces of the standard share a shape so each side can use a half-turn copy.
 """
+from bisect import bisect_right
 from math import cos, sin, pi, tau, sqrt, exp
 from random import Random
 
 from Keep import Carving, circle, pointed
+from KeepCloth import sampler, settle
 from ValeCathedral import place, relief, hood
 from ValeProcession import strip
 
@@ -57,7 +59,7 @@ def scroll(m,path,mat,width,sides=7,axis=(1.,0.,0.),steps=3):
     m.tube(rail+[path[-1]],sizes+[width[-1]],mat,sides,axis=axis)
 
 
-def sun(m, cloth=False):
+def sun(m, cloth=False, pleated=False):
     """A five-point crown above a dark disc. Local face normal is -X."""
     gold, old = (THREAD, WEFT) if cloth else (GILT, GOLD)
     field = '56_36_23_29' if cloth else JET
@@ -68,6 +70,18 @@ def sun(m, cloth=False):
         tip *= 1.-.28*max(0., sin(a))**3
         # Chased facets fold to a raised ridge along each ray.
         for s in [-1, 1]:
+            if pleated and abs(cos(a))*tip>.61:
+                # Sew narrow sections across the side pleats. One long
+                # triangle can pass behind the velvet at the outer ray.
+                stem=[]
+                for step in range(10):
+                    t=step/9
+                    r=.28+(tip-.28)*t
+                    w=s*(.002+.054*max(0.,min((r-.28)/.1,(tip-r)/(tip-.38))))
+                    stem.append([(x,*polar(r,d)) for x,d in
+                                 ((0.,0.),(-.044+.019*t,0.),(-.021,w),(0.,w))])
+                m.loft(stem,gold if s==1 else old)
+                continue
             poly = [polar(.278, 0), polar(.38, s*.055), polar(tip, s*.003)]
             m.loft([[(0., y, z) for y,z in poly],
                     [(x, y, z) for x,(y,z) in zip((-.048,-.022,-.024),poly)]],
@@ -226,9 +240,9 @@ def screen(m):
         thorn(m,.161,.791*side,.31,3.004,.968*side)
         m.rosette(.379,side*1.177,3.043,.183,4,GOLD,.143,16)
     # Continuous tapering hood and a suspended sun, clear of the roof glass.
-    hood(m,.428,.982,4.021,3.227,.132,ROOT,18,2.71)
-    hood(m,.321,.928,3.961,3.219,.043,GOLD,18,3.2)
-    hood(m,.423,.819,3.985,2.655,.054,BRONZE,17,2.83)
+    hood(m,.428,.982,3.227,4.021,.132,ROOT,18,2.71)
+    hood(m,.321,.928,3.219,3.961,.043,GOLD,18,3.2)
+    hood(m,.423,.819,2.655,3.985,.054,BRONZE,17,2.83)
     m.tube([(.624,0.,3.38),(.624,0.,7.313)],[.133,.075],EBONY,9)
     finial(m,.526,0.,7.148,1.262)
     for s in (-1,1):
@@ -274,20 +288,30 @@ def braid(m):
         for i,(y,z,r) in enumerate(((.536,2.43,.373),(.382,2.766,.509),
                                      (.056,2.961,.478),(.38,3.357,.282))):
             foliage(m,.257,s*y,z,s*(-1 if i==3 else 1),r)
-        # The raised brass fillet swells at each hand-cut stud.
+        # Drive the clench nails through the raised fillet. The same arc
+        # is used for the timber and metal mouldings below.
         for i in range(12):
-            y,z=pointed(.578,.911,(i+.5)/12)
-            stud(m,-.022,s*y,2.033+z,.015,GOLD if i%3 else GILT)
+            y,z=pointed(.576,.911,(i+.5)/12)
+            stud(m,-.031,s*y,2.033+z,.015,GOLD if i%3 else GILT)
         for i in range(10):
-            stud(m,-.025,.574*s,1.085+.099*i,.016,GOLD)
+            stud(m,-.031,.576*s,1.085+.099*i,.016,GOLD)
         for i in range(6):
             y,z=pointed(.99,3.227,(i+.5)/6)
             foliage(m,.337,s*(y+.014),4.021+z,s,.218 if i<4 else .137)
     cable(m,.029,0.,2.297,.173,17,BRONZE)
     m.tube([(.084,0.,2.297),(.001,0.,2.297),(-.018,0.,2.297)],
            [.086,.096,.08],BRONZE,14,axis=(0,1,0))
-    stud(m,-.014,0.,2.297,.073,GARNET)
-    m.rosette(-.012,0.,2.297,.081,0,GOLD,.127,22)
+    # A low, uneven rose cut under six turned-over claws. An oxidised
+    # seat separates the lip of the mount from the edge of the garnet.
+    m.loft([[(x,r*cos(t+off),2.297+r*sin(t+off)) for t in circle(12)]
+            for x,r,off in ((.002,.063,0.),(-.02,.077,0.),(-.033,.071,.068),
+                            (-.051,.048,.274),(-.061,.026,.39))],GARNET)
+    m.rosette(-.015,0.,2.297,.081,0,IRON,.136,32)
+    m.rosette(-.021,0.,2.297,.086,0,GOLD,.076,32)
+    for i,t in enumerate(circle(6)):
+        m.tube([(x,r*cos(t),2.297+r*sin(t)) for x,r in
+                ((-.008,.086),(-.029,.081),(-.043,.067),(-.044,.059))],
+               [.008,.009,.007,.004],GILT if i%2 else GOLD,7,axis=(0,-sin(t),cos(t)))
     m.tablet(-.538,0.,.169,.041,.854,.203,ROOT,.024)
     for z in (.167,.369):
         m.tablet(-.56,0.,z-.012,.033,.926,.029,BRONZE,.005)
@@ -307,6 +331,9 @@ def upholstery(m):
     m.tube([(.023,-.476,2.01),(.023,.476,2.01)],.015,CORD,8)
     def quilt(y,z):
         u,v=y/.231,(z-.653)/.262
+        # Allow a little slack between tacks while keeping their centres fixed.
+        u+=.038*sin(pi*v)*sin(12.*y+3.1*z)
+        v+=.036*sin(pi*u)*cos(8.*z-3.*y)
         a=sin(pi*(u+v)/2.)
         b=sin(pi*(u-v)/2.)
         e=1.-min(1.,(.51-abs(y))/.054,(1.991-z)/.06,(z-.582)/.07)
@@ -317,7 +344,7 @@ def upholstery(m):
         seam=exp(-32.*a*a)+exp(-38.*b*b)
         return .042+.077*tension+.008*gather+.013*seam-.031*abs(a*b)**.67+.041*e
 
-    nu,nv=44,65
+    nu,nv=72,99
     first=len(m.p)
     for j in range(nv+1):
         z=.582+1.409*j/nv
@@ -333,6 +360,7 @@ def upholstery(m):
             y,z=.231*i,.653+.262*j
             x=quilt(y,z)
             m.tube([(.141,y,z),(.052,y,z)],[.022,.016],BRONZE,7,axis=(0,1,0))
+            m.rosette(.057,y,z,.024,6,BRONZE,.185,18)
             stud(m,min(.058,x-.021),y,z,.023,GOLD)
     for s in (-1,1):
         m.tube([(.038,s*.509,.588),(.049,s*.509,1.988)],.021,SILK,9)
@@ -420,11 +448,11 @@ def throne(m):
     # supports the bronze nail heads, visible from both arms of the chair.
     for s in [-1,1]:
         m.tablet(.136,.576*s,.541,.256,.154,1.497,EBONY,.024)
-    hood(m,.078,.577,2.017,.945,.086,OAK,18,.587)
+    hood(m,.078,.577,.945,2.017,.086,OAK,18,.587)
     upholstery(m)
-    hood(m,.128,.574,2.027,.892,.091,EBONY,16,.578)
-    hood(m,-.012,.576,2.033,.911,.019,GOLD,20,.578)
-    hood(m,.016,.489,2.018,.757,.019,BRONZE,16,1.51)
+    hood(m,.128,.574,.892,2.027,.091,EBONY,16,.578)
+    hood(m,-.012,.576,.911,2.033,.019,GOLD,24,.578)
+    hood(m,.016,.489,.757,2.018,.019,BRONZE,16,1.51)
     m.tube([(.053,0.,2.297),(.672,0.,2.297)],.216,EBONY,24,axis=(0.,1.,0.))
     for r,depth,mat,n in ((.218,.063,EBONY,0),(.195,.038,GOLD,0),
                           (.149,.04,GOLD,6),(.097,.042,GARNET,0)):
@@ -437,7 +465,7 @@ def throne(m):
 TREAD = ('58_124_118_112','58_119_117_118','58_142_138_132','58_137_129_117')
 
 
-def tapestry(m, path):
+def tapestry(m, path,steps=0):
     """Weave a continuous border around the folds of each stair nose."""
     bands = [(-1.80,PURPLE),(-1.758,THREAD),(-1.733,PURPLE),(-1.713,WEFT),
              (-1.681,PURPLE),(-1.451,THREAD),(-1.404,PURPLE),(-1.37,WEFT),
@@ -458,6 +486,17 @@ def tapestry(m, path):
             for j,(_,dye) in enumerate(bands[:-1]):
                 k = start + (i-1)*n + j
                 m.face((k,k+n,k+n+1,k+1),dye)
+    if steps:
+        # The laid damask stays flat above the top riser. At each brass
+        # rod it is trapped against the corner of the tread. Let the face
+        # settle between the fixings, over the turned nose of the marble.
+        end=steps*7+1
+        grid=[m.p[start+i*n:start+(i+1)*n] for i in range(end)]
+        pins=[[i%7==0 for _ in bands] for i in range(end)]
+        floor=[[path[i][1]-(.004 if i%7 in (3,4) else .01) for _ in bands]
+               for i in range(end)]
+        folds=settle(grid,pins,floor=floor,slack=.012,drop=.011)
+        m.p[start:start+end*n]=[point for row in folds for point in row]
     for j in (0,n-1):
         pts=[m.p[start+i*n+j] for i in range(len(path))]
         m.tube([(x,y,z-.005) for x,y,z in pts],.009,CORD,7,axis=(0.,1.,0.))
@@ -551,7 +590,7 @@ def dais(m):
                  (x+.013,h+.184),(x+.068,h+.186),(x+.25,h+.181),
                  (x+.386,h+.181)]
     path += [(39.1+.12*i,.864) for i in range(37)]
-    tapestry(m,path)
+    tapestry(m,path,steps=5)
     for s in (-1,1):
         for j in range(11):
             v = 39.303+.39*j
@@ -561,6 +600,8 @@ def dais(m):
 
 def runner(m):
     """Six metres of faded damask with goldwork at the edges."""
+    import KeepUse
+    KeepUse.runner(m)
     tapestry(m,[(.125*i,.015) for i in range(49)])
     for s in [-1,1]:
         for j in range(15):
@@ -767,15 +808,25 @@ def standard(m):
         with place(m,.047,y,-.22,pi):
             stud(m,0.,0.,0.,.028,GOLD)
 
-    def sag(y,z):
+    def strength(y,z):
+        # The heavy interlining spreads the weight of the gold thread.
+        span=max((abs(y)-.604)*2.28,(abs(z+2.3)-1.02)*1.32)
+        blend=min(1.,max(0.,span))
+        return blend*blend*(3.-2.*blend)
+
+    def cut(y,t):
+        z=-.163-4.765*t+(hem(y)+4.928)*t**6
+        z-=.037*(1.-t)**7*sin(y*pi/.276)**2
         f=min(1.,-z/4.8)
         # The panel has a stiffer interlining under its badge. Deeper
         # troughs gather towards the pier and beneath the keepers.
-        bell=.093*sin(11.384*y+.42*f)*(.97-.38*f)
-        crease=.014*sin(22.768*y-.66*f)+.038*sin(5.3*y+.6*z)
+        bell=.104*sin(pi*y/.276+.79*f)*(.97-.38*f)
+        crease=.018*sin(22.768*y-.66*f)+.047*sin(5.3*y+.6*z)
         body=.181*sin(.83*z-.7*y)*f
-        stiffness=min(1.,max(.047,(abs(y)-.633)*2.73,(abs(z+2.356)-1.087)*1.66))
-        return body+stiffness*(bell+crease)+.053*f**3*sin(y*12.+3.*z)
+        bend=strength(y,z)
+        x=(-.091+.014*y-.031*(z+2.3))*(1.-bend)
+        x+=bend*(body+bell+crease+.065*f**3*sin(y*12.+3.*z))
+        return (0. if not t and abs(sin(pi*y/.276))<1.e-6 else x,yc+y,z)
 
     def hem(y):
         # The damaged lining is pulled to a point where the braid survives.
@@ -785,21 +836,45 @@ def standard(m):
 
     # Both faces are exported. The shaped lower selvage and sewn side seams
     # turn over the folds, without the need for a two-sided material.
-    side=[(-1.214,PURPLE),(-1.168,THREAD),(-1.13,PURPLE),(-1.06,WEFT),
+    side=[(-1.214,PURPLE),(-1.168,THREAD),(-1.104,PURPLE),(-1.06,WEFT),
           (-1.028,SILK)]
-    side+= [(i/27.,SILK) for i in range(-27,28)]
-    side+= [(1.028,WEFT),(1.06,PURPLE),(1.13,THREAD),(1.168,PURPLE),(1.214,PURPLE)]
-    rows=32
+    side+= [(i*.276/7,SILK) for i in range(-25,26)]
+    side+= [(1.028,WEFT),(1.06,PURPLE),(1.104,THREAD),(1.168,PURPLE),(1.214,PURPLE)]
+    rows=36
     cols=len(side)
+    ys=[y for y,_ in side]
+    cloth=[[cut(y,i/rows) for y in ys] for i in range(rows+1)]
+    pins=[[i==0 and abs(sin(pi*y/.276))<1.e-6 for y in ys] for i in range(rows+1)]
+    drape=settle(cloth,pins,slack=.013,drop=.094,wind=(-1.57,.34,0.))
+    # The embroidered sun has a stiff backing. Fit a plane to its centre
+    # and let the deeper, softer folds take over outside the gold rays.
+    centre=cols//2
+    top,bottom=10,21
+    a,b=drape[top][centre],drape[bottom][centre]
+    c,d=drape[15][centre-9],drape[15][centre+9]
+    for i,row in enumerate(drape):
+        for j,(x,y,z) in enumerate(row):
+            bend=strength(ys[j],cloth[i][j][2])
+            flat=a[0]+(b[0]-a[0])*(z-a[2])/(b[2]-a[2])+(d[0]-c[0])*(y-yc)/(d[1]-c[1])
+            row[j]=(flat+(x-flat)*bend,y,z)
+    panel=sampler(drape)
+    # Locate every applied stitch in the original cut. The lower seam
+    # follows a pointed, torn hem so the row spacing varies by column.
+    def sewn(y,z):
+        j=max(0,min(cols-2,bisect_right(ys,y)-1))
+        u=max(0.,min(1.,(y-ys[j])/(ys[j+1]-ys[j])))
+        heights=[-((1.-u)*r[j][2]+u*r[j+1][2]) for r in cloth]
+        i=max(0,min(rows-1,bisect_right(heights,-z)-1))
+        v=max(0.,min(1.,(-z-heights[i])/(heights[i+1]-heights[i])))
+        return panel((j+u)/(cols-1),(i+v)/rows)
+
     start=len(m.p)
     face=cols*(rows+1)
     for sign in (-1,1):
         for i in range(rows+1):
-            t=i/rows
             for j,(y,dye) in enumerate(side):
-                z=-.163-4.765*t+(hem(y)+4.928)*t**6
-                z-= .055*(1.-t)**7*sin(y*pi/.276)**2
-                m.p.append((sag(y,z)+sign*.008,yc+y,z))
+                x,v,z=drape[i][j]
+                m.p.append((x+sign*.008,v,z))
                 if i>0 and j>0:
                     k=len(m.p)-1
                     c=(k,k-1,k-1-cols,k-cols)
@@ -816,20 +891,19 @@ def standard(m):
     for sign in [-1.,1.]:
         base=len(m.p)
         with place(m,0.,0.,-2.46,scale=1.04):
-            sun(m,True)
+            sun(m,True,pleated=True)
         hem_start=len(m.p)
         embroidery(m)
         for k in range(base,len(m.p)):
             x,y,z=m.p[k]
             sewing=.011 if k<hem_start else .009
-            m.p[k]=(sag(y,z)+sign*(sewing-.51*x),yc+y,z)
+            px,py,pz=sewn(y,z)
+            m.p[k]=(px+sign*(sewing-.51*x),py,pz)
 
     rng=Random(213)
-    for y,_ in side:
-        z=hem(y)
+    for x,y,z in drape[-1]:
         end=z-rng.uniform(.057,.194)
-        x=sag(y,z)
-        m.tube([(x,y+yc,z+.013),(x-.022,y+yc-.018,.5*(z+end)),(x-.035,y+yc-.014,end)],
+        m.tube([(x,y,z+.013),(x-.022,y-.018,.5*(z+end)),(x-.035,y-.014,end)],
                [.019,.012,.003],rng.choice((WEFT,PURPLE,VELVET)),5)
 
 

@@ -7,6 +7,7 @@
 #include "Orra.h"
 #include "WyndRooms.h"
 #include "WyndInventory.h"
+#include "KeepDraft.h"
 #include "GroundsMode.generated.h"
 
 class UMaterialInstanceDynamic;
@@ -20,6 +21,7 @@ public:
     virtual void StartPlay() override;
     void SetSky(Roam::ESky Sky);
     void SetRain(int32 Rain);
+    void ApproachGrille(FVector Point,double Dt);
     void Footfall(FVector Foot,bool Right);
     void SetBoundaryMist(float Amount);
     void SetRoom(EOrraRoom Room);
@@ -42,12 +44,26 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> ChurchMaterial;
     void LightChurch();
     void BuildPortal(AActor* Estate,bool Keep);
+    void BuildWestCliff();
+    UPROPERTY() TObjectPtr<class UBoxComponent> GateStop;
+    UPROPERTY() TObjectPtr<class UGroundsMesh> WardGrille;
+    double GrilleRise=0.;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> YardFinish;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GuardSkin;
+    UPROPERTY() TObjectPtr<AActor> CliffWatch;
+    UPROPERTY() TObjectPtr<AActor> PosternView;
+    TSharedPtr<struct FStreamableHandle> WatchAssets;
+    TSharedPtr<struct FStreamableHandle> FordAssets;
+    UPROPERTY() TObjectPtr<AActor> FordMage;
+    void PostExecutioner();
     void BuildKeep();
     void LightKeep();
     UPROPERTY() TArray<TObjectPtr<AActor>> KeepBays;
     void PrepareWynd(FVector Where);
     TSharedPtr<struct FStreamableHandle> KeepAssets, ChurchAssets, CryptAssets;
     UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> KeepMaterials;
+    UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> KeepStandards;
+    FKeepDraft CourtDraft;
     UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> GateLeaves;
     UPROPERTY() TObjectPtr<class UPointLightComponent> GateLight;
     UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> WestDoor;

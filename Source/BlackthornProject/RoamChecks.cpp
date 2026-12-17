@@ -2,9 +2,69 @@
 #include "Survey.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
+
+namespace
+{
+    // Probe the collision actually registered in Chaos. A sweep through
+    // the local bounds must strike that rock, even where the terrain or
+    // another instance would mask the failure of a single visibility ray.
+    bool CheckRocks(AWalker* Walker)
+    {
+        UWorld* World=Walker->GetWorld();
+        TSet<FString> Found;
+        const FCollisionObjectQueryParams Objects(ECC_WorldStatic);
+        const FCollisionQueryParams Query(SCENE_QUERY_STAT(RockProbe),false,Walker);
+        const auto Capsule=Walker->GetCapsuleComponent()->GetCollisionShape();
+        for(TActorIterator<AActor> It(World);It;++It)
+        {
+            TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups(*It);
+            for(auto* Parts:Groups)
+            {
+                const UStaticMesh* Mesh=Parts->GetStaticMesh();
+                if(!Mesh || !Parts->IsQueryCollisionEnabled() || !Parts->GetInstanceCount()) continue;
+                const FString Name=Mesh->GetName();
+                if(!Name.StartsWith(TEXT("MossRock")) && !Name.StartsWith(TEXT("ValeCrag")) &&
+                   !Name.StartsWith(TEXT("ValeShelf")) && Name!=TEXT("ValeYardRidge")) continue;
+                if(Parts->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block) return false;
+                const auto Bounds=Mesh->GetBounds();
+                int Passed=0;
+                const int Count=FMath::Min(Parts->GetInstanceCount(),8);
+                for(int I=0;I<Count;++I)
+                {
+                    const int Instance=I*Parts->GetInstanceCount()/Count;
+                    FTransform Model;
+                    if(!Parts->GetInstanceTransform(Instance,Model,true)) continue;
+                    const FVector Mid=Model.TransformPosition(Bounds.Origin);
+                    constexpr EAxis::Type Axes[]={EAxis::X,EAxis::Y,EAxis::Z};
+                    for(int Axis:{0,1,2})
+                    {
+                        const FVector Half=Model.GetUnitAxis(Axes[Axis])*
+                            (Bounds.BoxExtent[Axis]*FMath::Abs(Model.GetScale3D()[Axis])+140.);
+                        TArray<FHitResult> Hits;
+                        World->SweepMultiByObjectType(Hits,Mid-Half,Mid+Half,FQuat::Identity,Objects,Capsule,Query);
+                        if(Hits.ContainsByPredicate([Parts,Instance](const FHitResult& H)
+                            {return H.GetComponent()==Parts && H.Item==Instance && H.Distance>0.;}))
+                        {
+                            ++Passed;
+                            break;
+                        }
+                    }
+                }
+                UE_LOG(LogTemp,Display,TEXT("ROCK_PROBE %s %d/%d instances=%d"),*Name,Passed,Count,Parts->GetInstanceCount());
+                if(Passed==Count) Found.Add(Name);
+            }
+        }
+        const bool All=Found.Num()==18; // Twelve surface assets plus six formations under West Brae.
+        UE_LOG(LogTemp,Display,TEXT("ROCK_PROBE %s shapes=%d"),All?TEXT("PASS"):TEXT("FAIL"),Found.Num());
+        return All;
+    }
+}
 
 // Real control input, fixed 60 Hz simulation. Start from a normal resting
 // state and cross solid parapets. The actor is never moved during a jump.
@@ -17,6 +77,7 @@ void ARoamController::CheckRoaming(int32 Frame)
     static double Peak=0.,Origin=0.,StartVelocity=0.,FallVelocity=0.;
     const FVector P=Walker->GetActorLocation()*.01;
     if(Frame<30) return;
+    if(Frame==30) OK &= CheckRocks(Walker);
     struct FJump { double North,East,Heading,Crest; int32 Delay; const TCHAR* Name; };
     static constexpr FJump Jumps[]={
         {-178.,15.,0.,-174.,29,TEXT("Market")},

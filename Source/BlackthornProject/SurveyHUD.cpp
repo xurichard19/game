@@ -1,4 +1,5 @@
 #include "Explorer.h"
+#include "Hollows.h"
 #include "Async/ParallelFor.h"
 #include "WyndSidearm.h"
 #include "Camera/PlayerCameraManager.h"
@@ -72,6 +73,9 @@ void ASurveyHUD::CreateRelief()
                     Rim=FMath::Min(29.-A,39.-B);
                     Rim=FMath::Max(Rim,6.-FMath::Sqrt(FMath::Square(A-26.)+FMath::Square(B-37.)));
                     if(A<17. && B<18.) Rim=FMath::Min(17.-A,18.-B)-2.;
+                    // The open scaffold projects from the west curtain.
+                    const FVector Lip=Survey::Postern();
+                    Rim=FMath::Max(Rim,FMath::Min(6.2-FMath::Abs(X-Lip.X),6.25-FMath::Abs(Y-Lip.Y+6.)));
                 }
                 else
                 {
@@ -345,7 +349,41 @@ void ASurveyHUD::DrawHUD()
     double V=FMath::Clamp(UV.Y-.5*Span,0.,1.-Span);
     DrawRect(Dark,L-5*S,T-5*S,Size+10*S,Size+10*S);
     DrawRect(Gold,L-S,T-S,Size+2*S,Size+2*S);
-    DrawTexture(Relief,L,T,Size,Size,U,V,Span,Span);
+    if(!Full && Hollows::UnderHill(PC->GetPawn()->GetActorLocation()*.01))
+    {
+        // Keep both loops visible and orient the underground chart to the
+        // same north as the surface. The large chart keeps its travel pins.
+        U=.023; V=.141; Span=.211;
+        auto Mark=[&](const FVector& Pos)
+        {
+            const auto Pin=Survey::ToUV(Pos.X,Pos.Y);
+            return FVector2D(L+(Pin.X-U)*Size/Span,T+(Pin.Y-V)*Size/Span);
+        };
+        DrawRect(FLinearColor(.014f,.020f,.021f),L,T,Size,Size);
+        for(auto Pool:Hollows::Pools)
+        {
+            const auto Mid=Mark(FVector(Pool.N,Pool.E,Pool.Level));
+            const float Radius=Pool.Radius*Size/(Span*1000.);
+            DrawLine(Mid.X,Mid.Y-.4*Radius,Mid.X,Mid.Y+.4*Radius,FLinearColor(.07f,.26f,.32f),Radius*1.85f);
+        }
+        const auto& Paths=Survey::Hollows();
+        for(int I=0;I<Paths.Num();++I)
+        {
+            const auto& Path=Paths[I];
+            const FLinearColor Track=I>=6 && I<=8?FLinearColor(.31f,.72f,.75f):Gold;
+            for(int J=1;J<Path.Num();++J)
+            {
+                const auto A=Mark(Path[J-1]),B=Mark(Path[J]);
+                DrawLine(A.X,A.Y,B.X,B.Y,Track,2.35f*S);
+            }
+        }
+        for(auto Mouth:{Paths[0][0],Paths[3].Last(),Paths[5].Last()})
+        {
+            const auto Pin=Mark(Mouth);
+            DrawRect(Ivory,Pin.X-3*S,Pin.Y-3*S,6*S,6*S);
+        }
+    }
+    else DrawTexture(Relief,L,T,Size,Size,U,V,Span,Span);
     if (Full)
     {
         Label(TEXT("G R E Y W A T E R    V A L E"),W*.5,T-55*S,1.59f,Ivory);
@@ -381,6 +419,7 @@ void ASurveyHUD::DrawHUD()
         };
         Destination(TEXT("Crown"),Survey::CrownSpawn(),{.262,.089},CrownLabel);
         Destination(TEXT("The Keep"),BlackKeep::Pin()*Survey::WorldScale,{.143,.252},KeepLabel);
+        Destination(TEXT("Bell Hollows"),Survey::HollowSpawn(),{.138,.363},HollowLabel);
         Destination(TEXT("St Orra's"),Orra::Pin()*Survey::WorldScale,{.867,.378},OrraLabel);
         Destination(TEXT("Fir Wood"),Survey::ForestPin(),{.778,.089},ForestLabel);
         Destination(TEXT("The Ledge"),Survey::OverlookSpawn(),{.52,.089},OverlookLabel);

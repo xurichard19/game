@@ -2,6 +2,8 @@
 #include "Survey.h"
 #include "Algo/Reverse.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Misc/CommandLine.h"
@@ -169,8 +171,9 @@ struct FValeWalk
             if(Walker->GetWorld()->SweepSingleByChannel(Hit,Start,Start+Forward*135.,
                 FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(32.f),Query))
             {
-                UE_LOG(LogTemp,Warning,TEXT("VALE_OBSTACLE component=%s face=%d at=%s normal=%s"),
-                    *GetNameSafe(Hit.GetComponent()),Hit.FaceIndex,
+                const auto* Part=Cast<UStaticMeshComponent>(Hit.GetComponent());
+                UE_LOG(LogTemp,Warning,TEXT("VALE_OBSTACLE component=%s mesh=%s instance=%d face=%d at=%s normal=%s"),
+                    *GetNameSafe(Hit.GetComponent()),*GetNameSafe(Part?Part->GetStaticMesh():nullptr),Hit.Item,Hit.FaceIndex,
                     *(Hit.ImpactPoint/Survey::WorldScale).ToString(),*Hit.ImpactNormal.ToString());
             }
         }

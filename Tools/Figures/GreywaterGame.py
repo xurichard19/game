@@ -196,14 +196,16 @@ def locks(name,count,steps,width,per_guide,loose=False):
         else:
             sign = np.sign(centre[:,-1,1]-centre[:,0,1])
             out = np.stack([np.zeros(count),sign,np.zeros(count)],axis=1)[:,None,:]
-        rise = .63 if 'Forelock' in name else .85 if 'Neck' in name else 1.
+        # Let a few strands lift clear of the crest without opening a row
+        # of identical arches over the neck and forehead.
+        rise = .42 if 'Forelock' in name else .56 if 'Neck' in name else 1.
         strand += out*rng.uniform(.011,.041,(count,1,1))*ramp(t/.35)*rise
         strand[:,:,2:3] += np.sin(np.pi*t)*rng.uniform(.014,.052,(count,1,1))*rise
     if 'Neck' in name:
         # Comb a short underlayer over the poll. The topmost guides grow on
         # the ear ridge and otherwise leave daylight under the arch in profile.
         at_poll = ramp((-strand[:,0,0]-.88)/.16)
-        depth = (.013 if loose else .032+.017*np.sin(guide*2.19))*at_poll
+        depth = (.022 if loose else .032+.017*np.sin(guide*2.19))*at_poll
         t = np.linspace(0,1,strand.shape[1])[None,:]
         strand[:,:,2] -= depth[:,None]*ramp(t/.20)*(1-ramp((t-.27)/.44))
     # Follow arc length through the dense bend over the crest. Smooth the
@@ -223,6 +225,11 @@ def locks(name,count,steps,width,per_guide,loose=False):
     for i,line in enumerate(strand):
         for axis in range(3):
             path[i,:,axis] = np.interp(u.ravel()*distance[i,-1],distance[i],line[:,axis])
+    if not name.startswith('Tail'):
+        # Fair the resampled line as well as the original guide. Keep the
+        # roots and tips pinned and spread the sharpest turn over a few edges.
+        for _ in range(2 if loose else 1):
+            path[:,1:-1] = .18*(path[:,:-2]+path[:,2:])+.64*path[:,1:-1]
     # Parallel transport the width of each curved ribbon up from its tip.
     # This keeps the edges from swapping places as the hair rolls over the poll.
     def unit(p):
@@ -315,8 +322,10 @@ def bristles(name,count,width):
     print('Guard hairs',name,count,flush=True)
 
 
-locks('Mane | Neck fall',174,17,.021,43)
-locks('Mane | Neck fall',58,18,.031,43,True)
+# Three covered strips give up two segments each for six more on an
+# exposed strip. The triangle and skinning budgets stay the same.
+locks('Mane | Neck fall',174,15,.021,43)
+locks('Mane | Neck fall',58,24,.026,43,True)
 locks('Mane | Forelock',56,13,.011,31)
 locks('Mane | Forelock',26,14,.017,31,True)
 locks('Tail | Switch',118,14,.026,64)
@@ -454,9 +463,10 @@ nodes = mat.node_tree.nodes
 link = mat.node_tree.links.new
 
 
-def node(kind,x,y):
+def node(kind,x,y,label=''):
     new = nodes.new('ShaderNode'+kind)
     new.location = x,y
+    new.label = label
     return new
 
 
@@ -500,30 +510,57 @@ pigment = node('MixRGB',-410,360)
 link(is_hide.outputs[0],pigment.inputs[0])
 link(colour.outputs['Color'],pigment.inputs[1])
 link(coat.outputs['Color'],pigment.inputs[2])
-roughness = node('MixRGB',-420,60)
+roughness = node('MixRGB',-240,70)
 link(is_hide.outputs[0],roughness.inputs[0])
 roughness.inputs[1].default_value = (.59,.59,.59,1)
-link(coat.outputs['Alpha'],roughness.inputs[2])
-normal = node('NormalMap',-430,-194)
+# Use the same transition as M_Bay on the dry winter coat. The low
+# roughness tail in the baked mask belongs to damp mud and fetlocks.
+dry = node('MapRange',-698,93,'Dry coat mask')
+dry.interpolation_type = 'SMOOTHSTEP'
+dry.inputs['From Min'].default_value = .38
+dry.inputs['From Max'].default_value = .54
+link(coat.outputs['Alpha'],dry.inputs['Value'])
+matte = node('Math',-692,-259,'Fur roughness')
+matte.operation = 'MULTIPLY_ADD'
+matte.inputs[1].default_value = .66
+matte.inputs[2].default_value = .292
+link(coat.outputs['Alpha'],matte.inputs[0])
+coat_finish = node('MixRGB',-470,70,'Damp to dry')
+link(dry.outputs[0],coat_finish.inputs[0])
+link(coat.outputs['Alpha'],coat_finish.inputs[1])
+link(matte.outputs[0],coat_finish.inputs[2])
+link(coat_finish.outputs[0],roughness.inputs[2])
+normal = node('NormalMap',-430,-460)
 normal.uv_map = 'Surface'
-nap_scale = node('Math',-683,-366)
+nap_scale = node('Math',-683,-492)
 nap_scale.operation = 'MULTIPLY'
-nap_scale.inputs[1].default_value = 1.34
+nap_scale.inputs[1].default_value = 1.16
 link(is_hide.outputs[0],nap_scale.inputs[0])
 link(nap_scale.outputs[0],normal.inputs['Strength'])
 link(nap.outputs['Color'],normal.inputs['Color'])
 surface = nodes.get('Principled BSDF')
+surface.location = 220,390
+nodes.get('Material Output').location = 550,390
 link(pigment.outputs[0],surface.inputs['Base Color'])
 eye = node('Math',-704,670)
 eye.operation = 'COMPARE'
 eye.inputs[1].default_value = 2.
 eye.inputs[2].default_value = .1
 link(split.outputs[0],eye.inputs[0])
-film = node('MixRGB',-172,295)
+film = node('MixRGB',-30,216,'Eye gloss')
 link(eye.outputs[0],film.inputs[0])
 link(roughness.outputs[0],film.inputs[1])
 film.inputs[2].default_value = (.135,.135,.135,1.)
 link(film.outputs[0],surface.inputs['Roughness'])
+dry_hide = node('Math',-241,-211)
+dry_hide.operation = 'MULTIPLY'
+link(is_hide.outputs[0],dry_hide.inputs[0])
+link(dry.outputs[0],dry_hide.inputs[1])
+spec = node('MixRGB',-30,-211,'Fur reflection')
+link(dry_hide.outputs[0],spec.inputs[0])
+spec.inputs[1].default_value = (.5,.5,.5,1.)
+spec.inputs[2].default_value = (.225,.225,.225,1.)
+link(spec.outputs[0],surface.inputs['Specular IOR Level'])
 link(normal.outputs[0],surface.inputs['Normal'])
 mesh.materials.append(mat)
 
@@ -538,29 +575,58 @@ bands = node('SeparateXYZ',-685,15)
 link(strands.outputs['Color'],bands.inputs[0])
 colour = node('VertexColor',-645,325)
 colour.layer_name = 'Bay'
-streak = node('MapRange',-480,65)
-streak.inputs['To Min'].default_value = .4
-streak.inputs['To Max'].default_value = 2.02
+streak = node('MapRange',-480,65,'Fibre pigment')
+streak.inputs['To Min'].default_value = .29
+streak.inputs['To Max'].default_value = 2.12
 link(bands.outputs['X'],streak.inputs['Value'])
-tint = node('MixRGB',-235,362)
+# Take the edge off the much lighter raised fibres in lanes five and six.
+stripe = node('SeparateXYZ',-974,524)
+link(flip.outputs[0],stripe.inputs[0])
+veil = node('Math',-689,584,'Flyaway lanes')
+veil.operation = 'COMPARE'
+veil.inputs[1].default_value = .75
+veil.inputs[2].default_value = .125
+link(stripe.outputs[0],veil.inputs[0])
+depth = node('Math',-454,593)
+depth.operation = 'MULTIPLY_ADD'
+depth.inputs[1].default_value = -.37
+depth.inputs[2].default_value = 1.
+link(veil.outputs[0],depth.inputs[0])
+value = node('Math',-251,577)
+value.operation = 'MULTIPLY'
+link(streak.outputs[0],value.inputs[0])
+link(depth.outputs[0],value.inputs[1])
+tint = node('MixRGB',-210,294)
 tint.blend_type = 'MULTIPLY'
 tint.inputs[0].default_value = 1
 link(colour.outputs[0],tint.inputs[1])
-link(streak.outputs[0],tint.inputs[2])
-coverage = node('Math',-459,-245)
-coverage.operation = 'GREATER_THAN'
-coverage.inputs[1].default_value = .32
-link(strands.outputs['Alpha'],coverage.inputs[0])
+link(value.outputs[0],tint.inputs[2])
+coverage = node('MapRange',-459,-285,'Individual hairs')
+coverage.interpolation_type = 'SMOOTHSTEP'
+coverage.inputs['From Min'].default_value = .21
+coverage.inputs['From Max'].default_value = .55
+# Cycles integrates the separate fibres directly. Alpha is the coarser
+# coverage used by Unreal for subpixel hairs and distant shadows.
+link(bands.outputs['Z'],coverage.inputs[0])
 bump = node('Bump',-222,-121)
-bump.inputs['Distance'].default_value = .00038
-bump.inputs['Strength'].default_value = .42
+bump.inputs['Distance'].default_value = .00011
+bump.inputs['Strength'].default_value = .25
 link(bands.outputs['Z'],bump.inputs['Height'])
 surface = nodes.get('Principled BSDF')
+surface.location = 40,321
+nodes.get('Material Output').location = 376,321
+# Turn the UV tangent a quarter turn so the sheen follows the length of a lock.
+tangent = node('Tangent',-220,-405)
+tangent.direction_type = 'UV_MAP'
+tangent.uv_map = 'Surface'
+link(tangent.outputs[0],surface.inputs['Tangent'])
+surface.inputs['Anisotropic'].default_value = .46
+surface.inputs['Anisotropic Rotation'].default_value = .25
 link(coverage.outputs[0],surface.inputs['Alpha'])
 link(tint.outputs[0],surface.inputs['Base Color'])
 link(bump.outputs['Normal'],surface.inputs['Normal'])
-surface.inputs['Roughness'].default_value = .64
-surface.inputs['Specular IOR Level'].default_value = .145
+surface.inputs['Roughness'].default_value = .655
+surface.inputs['Specular IOR Level'].default_value = .14
 mesh.materials.append(mat)
 mesh.polygons.foreach_set('material_index',(channels>=4).astype('i'))
 target.animation_data_create()

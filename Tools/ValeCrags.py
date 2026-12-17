@@ -72,11 +72,11 @@ def bedrock(rng, courses):
     return m
 
 
-def shell(obj):
+def shell(obj, voxel=.092):
     # Unite the individual pieces so neither seams nor orphaned fragments
     # can show when looking up from directly under a ledge.
     bpy.context.view_layer.objects.active = obj
-    obj.data.remesh_voxel_size = .092
+    obj.data.remesh_voxel_size = voxel
     bpy.ops.object.voxel_remesh()
     bm = bmesh.new()
     bm.from_mesh(obj.data)
@@ -117,9 +117,9 @@ def weather(mesh, dip, lean, phase):
                 z+.5*w+dip*y-.123*x+.12*flake+.046*grain)
 
 
-def dress(obj, count):
+def dress(obj, count, voxel=.092, keep=False):
     # Resample after displacement to fuse crossing lips of the deepest joints.
-    shell(obj)
+    shell(obj, voxel)
     # Quadric error keeps the crests and thins out the quieter planes.
     mod = obj.modifiers.new('Preserve ledges', 'DECIMATE')
     mod.ratio = count / (2*len(obj.data.polygons))
@@ -143,11 +143,14 @@ def dress(obj, count):
                               use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bm.to_mesh(mesh)
     bm.free()
-    lo = [min(v.co[i] for v in mesh.vertices) for i in range(3)]
-    hi = [max(v.co[i] for v in mesh.vertices) for i in range(3)]
-    scale = [size/(b-a) for a,b,size in zip(lo,hi,(8.,14.,20.))]
-    for v in mesh.vertices:
-        v.co = tuple((p-(a+b)*.5)*s for p,a,b,s in zip(v.co,lo,hi,scale))
+    # The keep's foundation shares its datum with the lowered postern.
+    # Only freestanding, instanced valley crags use normalised dimensions.
+    if not keep:
+        lo = [min(v.co[i] for v in mesh.vertices) for i in range(3)]
+        hi = [max(v.co[i] for v in mesh.vertices) for i in range(3)]
+        scale = [size/(b-a) for a,b,size in zip(lo,hi,(8.,14.,20.))]
+        for v in mesh.vertices:
+            v.co = tuple((p-(a+b)*.5)*s for p,a,b,s in zip(v.co,lo,hi,scale))
     mesh.update()
     # Finish 48 projects wet rock across adjacent pieces in world space.
     # Bake only the local strata here. Moss follows the final slope in game.
@@ -158,7 +161,7 @@ def dress(obj, count):
         x,y,z = f.center
         stratum = noise((x*.155, y*.21, z*.26))
         value = 82+round(7.*stratum)
-        tint = f"48_{value}_{value+2}_{value+4}"
+        tint = f"{79 if keep else 48}_{value}_{value+2}_{value+4}"
         if tint not in palette:
             palette[tint] = len(palette)
             mesh.materials.append(bpy.data.materials.get(tint) or bpy.data.materials.new(tint))

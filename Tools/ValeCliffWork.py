@@ -13,7 +13,7 @@ from ValeGaol import IRON, RUST, EDGE, SCALE, OAK, RIB, SLATE, WALL, WAX
 from ValeGaol import BRASS, LEATHER, crock, keys, quill, docket, register, warrant, wet_patch, INK, SEAL
 from ValeRites import candle
 from ValeRavens import roost
-from ValeYardCourt import ROCK, FERN
+from ValeYardCourt import FERN
 
 HEMP = "56_125_101_70"
 CABLE = "56_80_66_50"
@@ -87,11 +87,21 @@ def cloth(m, rng, x, y, z, w, drop, pull):
               +rng.uniform(-.096,.088) for u in (i/count for i in range(count+1))]
     for j in (2,10,11,23,28):
         depths[j]*=.68
-    def point(u,v,t):
+    from KeepCloth import settle, sampler
+    def pattern(u,v):
         billow=(.038*sin(24*u+3*v)+.025*cos(49*u-v*5+.26)+
                 v*.102*sin(9*v+7*u))
-        return (x+w*u+pull*v**1.74, y+t-billow-.03-.145*v*v,
+        return (x+w*u+pull*v**1.74, y-billow-.03-.145*v*v,
                 z-drop*v-.09*sin(pi*u)-.031*cos(17*u+8*v)*v)
+    # One support per pewter loop. Give the source patch enough length
+    # for even the longest torn threads before cutting the tails.
+    grid=[[pattern(i/count,j/20) for i in range(count+1)] for j in range(27)]
+    hooks={round(i*count/5) for i in range(6)}
+    pins=[[j==0 and i in hooks for i in range(count+1)] for j in range(len(grid))]
+    cloth_at=sampler(settle(grid,pins,slack=.012,drop=.058,wind=(.4,-2.7,0)))
+    def point(u,v,t):
+        a,b,c=cloth_at(u,v*20/26)
+        return a,b+t,c
     for i in range(count):
         dye=BRAID if i in (1,2,29,30) else rng.choice(DYE)
         rings=[]
@@ -329,59 +339,6 @@ def remnants(m,rng):
             votive(m,rng,s*5.933,y)
     for x in (-5.514,-5.156,-4.674,4.442,3.479,3.852,4.134):
         votive(m,rng,x,12.069)
-
-
-def broken_face(m,rng):
-    """Shelves of dipping fractured basalt with a second, finer spall scale."""
-    def flake(x,y,z,width,depth,rise,n=7):
-        # Seven or eight close angular changes along the lip, followed
-        # by a long fracture down into the underlying mass.
-        shear=rng.uniform(-.45,.45)
-        dip=rng.uniform(-.611,.211)
-        turn=rng.uniform(-.67,.67)
-        a,b=cos(turn),sin(turn)
-        outline=[]
-        for t in circle(n):
-            u=cos(t)*rng.uniform(.69,1.19)*width
-            v=sin(t)*rng.uniform(.72,1.21)*depth
-            outline.append((u*a-v*b,u*b+v*a,u*dip+rng.uniform(-.14,.14)*width))
-        rings=[]
-        for level,k in ((-1.,1.35),(-.325,.91),(-.183,1.03),(-.091,.97),(-.04,.98),(0,.68)):
-            rings.append([(x+u*k+shear*level*width,y+v*k-.13*level*depth,
-                           z+level*rise+h) for u,v,h in outline])
-        m.loft(rings,rng.choice(ROCK))
-    # Dark ledges right under the parapet. Leave an uninterrupted cut
-    # down the centre, between the two projecting wings of the outcrop.
-    for side in (-1,1):
-        for _ in range(42):
-            x=side*rng.uniform(2.95,7.16)
-            y=rng.uniform(12.08,13.16)
-            flake(x,y,rng.uniform(-3.09,-.73),rng.uniform(.15,.59),
-                  rng.uniform(.47,.91),rng.uniform(4.,9.))
-        for i in range(37):
-            x=side*rng.uniform(5.94,6.97)
-            y=.298*i+rng.uniform(.5,1.01)
-            flake(x,y,rng.uniform(-1.876,-.288),rng.uniform(.76,1.26),
-                  rng.uniform(.35,1.01),rng.uniform(5.,13.))
-        for j in range(18):
-            x=side*rng.uniform(.11,4.75)
-            flake(x,rng.uniform(11.97,12.295),rng.uniform(-1.18,-.702),
-                  rng.uniform(.27,.712),.379,rng.uniform(2.5,5.78))
-    # Follow the same ridges as ValeYardCourt.ridge. Let the joints
-    # meander instead of laying another ring of columns in front.
-    for row,rad in enumerate((39.,68.,113.)):
-        for j in range(6,55):
-            t=(j/60-.5)*4.78+.007*row
-            if abs(t)<.273 or abs(t+.652)<.122:continue
-            r=rad*(1+.13*sin(t*6.+row)+.048*sin(t*23.))
-            h=(-6,1.2,9.)[row]+(6,10,20)[row]*(.62*sin(t*4.8-1.5+row)
-                    +.28*cos(14*t-row)+.27*sin(22*t+row))
-            for i in range(5 if row<2 else 3):
-                u=t+rng.uniform(-.046,.046)
-                d=r-rad*(.064+.016*i)
-                z=h+rad*(rng.uniform(-.015,.042)-.039*i)
-                flake(d*sin(u),6.+d*cos(u),z,rng.uniform(.011,.044)*rad,
-                      rng.uniform(.02,.046)*rad,.23*rad+10.,6)
 
 
 def blackthorn(m,rng):
@@ -920,7 +877,6 @@ def build():
     m=Carving()
     derrick(m,Random(2671))
     remnants(m,Random(1093))
-    broken_face(m,Random(7251))
     blackthorn(m,Random(3982))
     offerings(m,Random(4304))
     roost(m)

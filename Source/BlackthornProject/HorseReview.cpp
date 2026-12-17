@@ -74,10 +74,10 @@ void ARoamController::VisitHorse()
     if(bInspect) bMinimap=false;
 }
 
-// A review-only pass on the level deck of Market Bridge. Never place a
-// permanent actor or alter collision in the normal, deserted Vale.
+// Keep the controlled bridge shots separate from the free-roaming horse.
 void ARoamController::InspectHorse()
 {
+    if(FParse::Param(FCommandLine::Get(),TEXT("HorseWynd"))) return InspectWyndHorse();
     struct FTake { const TCHAR* Name; int32 Frames,Strides; double Metres,Angle,Range; };
     static constexpr FTake Takes[]={
         {TEXT("Idle"),120,1,0.,52.,3.83},
@@ -148,15 +148,15 @@ void ARoamController::InspectHorse()
         UE_LOG(LogTemp,Display,TEXT("HORSE_REVIEW body joints=%d lods=%d materials=%d"),
                Horse->GetNumBones(),Body->GetLODNum(),Horse->GetNumMaterials());
     }
-    // Hold every bone still to isolate the wind, first at the head and then
-    // in profile. After each burst let the springs settle in still air.
+    // Hold every bone still to isolate wind at the head, in profile and
+    // up close. Let the springs settle between each burst.
     if(FParse::Param(FCommandLine::Get(),TEXT("HorseWind")))
     {
-        constexpr int32 Warm=38, Frames=174;
+        constexpr int32 Warm=38, Frames=174, Views=3;
         const int32 Cut=Local/(Warm+Frames), I=Local%(Warm+Frames)-Warm;
         auto* Hair=GetPawn()->FindComponentByClass<UBayManeComponent>();
         if(!Hair) return Fail(TEXT("missing wind component"));
-        if(Cut==2)
+        if(Cut==Views)
         {
             // In still air, translate the frozen skin and turn it on the
             // spot. Each manoeuvre must cause drag and then settle.
@@ -174,7 +174,7 @@ void ARoamController::InspectHorse()
                 else if(Extent>.003) return Fail(TEXT("movement settling"));
             }
             if(I<112) return;
-            UE_LOG(LogTemp,Display,TEXT("HORSE_REVIEW PASS gust frames=%d"),2*Frames);
+            UE_LOG(LogTemp,Display,TEXT("HORSE_REVIEW PASS gust frames=%d"),Views*Frames);
             FPlatformMisc::RequestExit(false);
             return;
         }
@@ -188,8 +188,10 @@ void ARoamController::InspectHorse()
             const FVector Origin(-177.25,25.56,10.018);
             Horse->SetWorldLocationAndRotation(Origin*Survey::WorldScale,FRotator(0.,90.,0.));
             Hair->SetSheltered(true);
-            const FVector Aim=Origin+(Cut?FVector(0.,.07,1.17):FVector(.09,.91,1.80));
-            const FVector Eye=Aim+(Cut?FVector(3.27,.97,.29):FVector(1.20,.64,.09));
+            const FVector Targets[Views]={{.09,.91,1.80},{0.,.07,1.17},{.13,.70,1.82}};
+            const FVector Offsets[Views]={{1.20,.64,.09},{3.27,.97,.29},{.39,.045,.046}};
+            const FVector Aim=Origin+Targets[Cut];
+            const FVector Eye=Aim+Offsets[Cut];
             GetPawn()->SetActorLocation((Eye-FVector::UpVector*.77)*Survey::WorldScale,false,nullptr,ETeleportType::TeleportPhysics);
             SetControlRotation((Aim-Eye).Rotation());
             PlayerCameraManager->SetGameCameraCutThisFrame();
@@ -356,12 +358,15 @@ void ARoamController::InspectHorse()
         }
         return;
     }
-    // Keep the portrait outside the moving sequence. Inspect the actual
-    // eyelids, whiskers and hair edges at LOD0 in both lighting passes.
+    // Keep both portraits outside the moving sequence. The near view puts
+    // individual fibres and the short coat in the same shot in both lights.
     Local-=2*Hold;
-    if(Local<40)
+    constexpr int32 PortraitFrames=40;
+    if(Local<2*PortraitFrames)
     {
-        if(Local==0)
+        const bool bMane=Local>=PortraitFrames;
+        const int32 Frame=Local%PortraitFrames;
+        if(Frame==0)
         {
             auto* Idle=LoadObject<UAnimSequence>(nullptr,TEXT("/Game/Figures/ValeHorse_Idle.ValeHorse_Idle"));
             if(!Idle) return Fail(TEXT("portrait idle"));
@@ -371,16 +376,16 @@ void ARoamController::InspectHorse()
             Horse->SetPosition(1.f,false);
             const FVector Origin(-177.25,25.56,10.018);
             Horse->SetWorldLocationAndRotation(Origin*Survey::WorldScale,FRotator(0.,90.,0.));
-            const FVector Aim=Origin+FVector(.09,1.02,1.84);
-            const FVector Eye=Aim+FVector(1.05,.56,.05);
+            const FVector Aim=Origin+(bMane?FVector(.13,.70,1.82):FVector(.09,1.02,1.84));
+            const FVector Eye=Aim+(bMane?FVector(.39,.045,.046):FVector(1.05,.56,.05));
             GetPawn()->SetActorLocation((Eye-FVector::UpVector*.77)*Survey::WorldScale,false,nullptr,ETeleportType::TeleportPhysics);
             SetControlRotation((Aim-Eye).Rotation());
             PlayerCameraManager->SetGameCameraCutThisFrame();
         }
-        if(Local==39)
+        if(Frame==PortraitFrames-1)
         {
             if(Horse->GetPredictedLODLevel()!=0) return Fail(TEXT("portrait LOD"));
-            FScreenshotRequest::RequestScreenshot(TEXT("BayHead.png"),false,false);
+            FScreenshotRequest::RequestScreenshot(bMane?TEXT("BayMane.png"):TEXT("BayHead.png"),false,false);
         }
         return;
     }

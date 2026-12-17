@@ -1,17 +1,28 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Survey.h"
 
-// Room meshes use local survey metres. Keep their collision above the
-// 500 m map trace and outside every outdoor walk, rather than carving a
-// hole through the terrain or relying on the exterior facade for shelter.
+// The keep occupies its surveyed footprint in the valley. Church and
+// tenement interiors still have independent origins above the chart.
 enum class EOrraRoom : uint8 { Outside, Nave, Tomb, Wynd, Keep };
 
 namespace BlackKeep
 {
-    inline FVector Gate() { return {226.,-167.,130.}; }
+    inline FVector Gate() { return Survey::KeepGate(); }
     inline FVector Pin() { return Gate()+FVector(-10.,0.,1.15); }
-    inline FVector Landing() { return Gate()+FVector(-2.85,0.,1.15); }
-    inline FVector Hall() { return {226.,-167.,715.}; }
+    inline FVector Hall() { return Survey::KeepHall(); }
+    // The stage was carved in the old postern's coordinates. Turn its
+    // whole frame around the new sill, including lights and hand contact.
+    inline FVector StageOrigin(){return Survey::Postern()+FVector(27.,12.,0.);}
+    inline FVector FromStage(FVector P)
+    {
+        const FVector D=StageOrigin()-Hall();
+        return {D.X-P.X,D.Y-P.Y,P.Z};
+    }
+    inline bool OpenAir(FVector P)
+    {
+        return (P.Z< -4. && P.Y< -38.6) || (P.X< -Survey::GateDepth && FMath::Abs(P.Z)<2.);
+    }
     inline double Rise(double X) { return FMath::Clamp(.5*(X-6.),0.,9.); }
 }
 

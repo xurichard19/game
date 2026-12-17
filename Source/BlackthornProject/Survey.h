@@ -7,6 +7,13 @@ namespace Survey
     constexpr double Edge=500., WorldScale=100.;
     constexpr double StartNorth=-178., StartEast=15., CrownHeight=179.;
     constexpr double FordNorth=-328.;
+    // All elevations measured from the same datum as the west road.
+    inline FVector KeepGate(){return {226.,-167.,130.};}
+    constexpr double GateDepth=10.60, KeepRise=9.;
+    inline FVector KeepHall(){return KeepGate()+FVector(GateDepth,0.,0.);}
+    // The postern is on the left as seen from the south gate. The stage
+    // faces west. Its masonry and the bone shelf share this datum.
+    inline FVector Postern(){return KeepHall()+FVector(21.,-38.6,-KeepRise);}
     struct FTownPlot
     {
         FVector Origin, Face;
@@ -20,6 +27,19 @@ namespace Survey
         double Half;
     };
     const TArray<FStreet>& Streets();
+    // The passages have independent grades under the roads. Stations are
+    // shared by the rock surface, the lamps and the bidirectional walk.
+    const TArray<TArray<FVector>>& Hollows();
+    inline FVector HollowSpawn(){return FVector(196.,-403.,100.)*WorldScale;}
+    inline FRotator HollowView(){return FRotator(3.,-91.,0.);}
+    inline double PortalMargin(double N,double E)
+    {
+        if(E> -276. || E< -466. || N<158. || N>332.) return -100.;
+        // Edges coincide with the two-metre ground triangles.
+        return FMath::Max3(FMath::Min(22.-FMath::Abs(N-196.),22.-FMath::Abs(E+428.)),
+            FMath::Min(10.-FMath::Abs(N-306.),10.-FMath::Abs(E+370.)),
+            FMath::Min(10.-FMath::Abs(N-184.),12.-FMath::Abs(E+304.)));
+    }
     // The western loop passes above the castle. Only the upper section
     // of the older path approaching from Fir Wood is paved.
     inline bool UpperWalk(const FStreet& S) { return S.Type==Ledge && S.A.Y<50.; }
@@ -51,7 +71,10 @@ namespace Survey
     inline FVector2D FromUV(FVector2D UV){return {(.5-UV.Y)*1000.,(UV.X-.5)*1000.};}
     inline bool InCastle(double X,double Y,double Margin=0.)
     {
-        return (FMath::Abs(X-258.)<=32.+Margin && FMath::Abs(Y+167.)<=44.+Margin)
+        // The ground grid continues below the rock outcrop and the
+        // scree shelf. Neither is a valid chart landing or building plot.
+        return (FMath::Abs(X-Postern().X)<=12.+Margin && FMath::Abs(Y-Postern().Y+15.)<=16.+Margin)
+            || (FMath::Abs(X-258.)<=32.+Margin && FMath::Abs(Y+167.)<=44.+Margin)
             || (FMath::Abs(X-123.)<=31.+Margin && FMath::Abs(Y-186.)<=47.+Margin);
     }
     inline bool OnBridge(double X,double Y)
@@ -61,7 +84,8 @@ namespace Survey
     }
     inline bool Court(double X,double Y)
     {
-        return (FMath::Abs(X-248.)<39 && FMath::Abs(Y+167.)<53) ||
+        return (FMath::Abs(X-Postern().X)<16 && FMath::Abs(Y-Postern().Y+10.)<18)
+            || (FMath::Abs(X-248.)<39 && FMath::Abs(Y+167.)<53) ||
             (FMath::Abs(X-123.)<37 && FMath::Abs(Y-181.)<63);
     }
     inline double Path(double X,double Y){return 1.-Fade(-.9,1.,RoadDistance(X,Y));}

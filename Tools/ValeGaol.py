@@ -8,6 +8,7 @@ from math import cos, sin, pi, sqrt, tau, exp
 from random import Random
 
 from Keep import Carving, circle, pointed
+from KeepCloth import settle
 from ValeCathedral import place, relief
 
 
@@ -40,6 +41,10 @@ WATER = "69_34_58_51"
 SEAL = "64_148_34_15"
 SIDES = (-1, 1)
 SPRING = 3.24
+SOOT = "54_43_40_37"
+OXIDE = "54_89_52_32"
+SILT = "54_78_68_49"
+ROAN = "56_105_48_34"
 
 
 def wall(m, width, bottom, top, seed, depth=.24):
@@ -129,6 +134,73 @@ def arch(m, x, width, rise, spring, depth, thickness, n=10):
                 (pointed(width, rise, k/n) for k in range(n+1))], .061, RIB, 7)
 
 
+def masonry(m, y, span, bottom, top, seed):
+    """Freestanding rubble core faced in dressed stone on both sides."""
+    for side in SIDES:
+        with place(m,.256*side,y,angle=pi if side<0 else 0):
+            wall(m,span,bottom,top,seed+side,.265)
+
+
+def portal(m, span, radius, spring, rise, height, seed):
+    """Paired jambs and stone haunches, with horizontal beds up to the vault."""
+    rng=Random(seed)
+    arch(m,0,radius,rise,spring,.397,.337,12)
+    side_start=radius+.181
+    for s in SIDES:
+        masonry(m,s*(span*.5+side_start)*.5,span*.5-side_start,-.036,spring,seed+s*10)
+        for j in range(7):
+            z=j*spring/7
+            m.tablet(0,(radius+.191)*s,z,.772+rng.uniform(-.032,.025),
+                     .387,spring/7-.008,rng.choice(BLOCK),.027)
+        for z,h in ((-.035,.181),(spring-.148,.157)):
+            m.tablet(0,(radius+.209)*s,z,.894,.472,h,SLATE,.032)
+        for x in (-.371,.371):
+            m.turn(x,s*(radius+.132),.114,
+                   [(0,.093),(.144,.107),(.167,.072),(spring-.364,.068),
+                    (spring-.322,.095),(spring-.231,.099)],TRIM,8)
+        # The backing follows the curve, recessed inside the ring stones.
+        m.tablet(0,s*(span*.5+side_start)*.5,spring-.04,
+                 .493,span*.5-side_start+.022,rise+.4,BED,.008)
+        for j in range(12):
+            ends=[]
+            for k in (j,j+1):
+                y,z=pointed(side_start,rise+.181,k/12)
+                ends.append([(x,y*s,v) for x,v in ((-.248,spring+z),(.248,spring+z),
+                                                    (.248,spring+rise+.367),(-.248,spring+rise+.367))])
+            m.loft(ends,BED)
+        # Clip each course against the extrados, allowing a narrow overlap
+        # behind the moulding. The two faces of each quoin dress the same core.
+        r=radius+.221
+        h=rise+.221
+        curve=(r*r+h*h)/(2*r)
+        def start(v):
+            return max(.007,r-curve+sqrt(max(0.,curve*curve-v*v)))
+        count=round(h/.394)
+        for j in range(count):
+            low=j*h/count
+            high=(j+1)*h/count
+            a,b=start(low),start(high)
+            end=span*.5
+            while end>a+.01:
+                base=end-rng.uniform(.627,1.14)
+                lo,hi=(a,b) if base-a<.36 else (base,base)
+                profile=[(s*(lo+.006),spring+low+.006),(s*(end-.006),spring+low+.006),
+                         (s*(end-.006),spring+high-.006),(s*(hi+.006),spring+high-.006)]
+                inner=[(u+s*dy,v+dz) for (u,v),dy,dz in
+                       zip(profile,(.024,-.023,-.029,.023),(.024,.018,-.019,-.023))]
+                depth=rng.uniform(.283,.324)
+                m.loft([[(x,u,v) for u,v in face] for x,face in
+                        ((-depth,inner),(.022-depth,profile),(depth-.022,profile),(depth,inner))],
+                       rng.choice(BLOCK))
+                end=lo
+    masonry(m,0,span,spring+rise+.221,height,seed*2)
+    for x in (-.397,.397):
+        m.bow(x,0,spring,radius+.242,rise+.242,.054,SLATE,16)
+    for i in range(7):
+        m.tablet(0,(i-3)*radius*2/7,-.056,.85,radius*2/7-.011,.063,
+                 rng.choice((WALL,RIB,SLATE)),.013)
+
+
 def vertical_chain(m, x, y, top, n, step=.138):
     """Oblong forge-welded links with alternating planes."""
     for j in range(n):
@@ -138,6 +210,33 @@ def vertical_chain(m, x, y, top, n, step=.138):
                  z+.695*step*sin(t)) for t in circle(10)]
         m.tube(path, step*.098, RUST if j % 5 == 0 else IRON, 5, True,
                axis=(-sin(a), cos(a), 0))
+
+
+def weep(m,x,y,z,distance,mat,rng,count=5):
+    """A crust under an iron fitting on a face looking in +X."""
+    for j in range(count):
+        u=y+rng.uniform(-.103,.103)
+        h=distance*rng.uniform(.26,1.)
+        path=[(x+.002*sin(t*8),u+.008*sin(t*6+j)+.011*t,z-h*t)
+              for t in (0.,.19,.48,.72,.91,1.)]
+        width=rng.uniform(.007,.021)
+        m.tube(path,[width*k for k in (.76,1.,.48,.63,.22,.055)],mat,5)
+
+
+def sherds(m,x,y,seed,mat):
+    """A broken glazed bowl. Pieces still show the fired clay at the rim."""
+    rng=Random(seed)
+    for i in range(9):
+        with place(m,x+rng.uniform(-.235,.224),y+rng.uniform(-.193,.2),angle=rng.uniform(0,tau)):
+            size=rng.uniform(.041,.088)
+            span=rng.uniform(.42,1.28)
+            m.loft([[(r*cos(a),r*sin(a),h) for r,h in
+                     ((.021,.001),(.053,.007),(size+.031,.028+.004*sin(a*4)),
+                      (size+.028,.038+.004*sin(a*4)),(.047,.016),(.02,.01))]
+                    for a in (0.,span*.47,span)],mat)
+            m.tube([(r,0.,h) for r,h in ((.022,.01),(.046,.015),(size+.028,.038))],
+                   .0037,CLAY,4,axis=(0,1,0))
+    wet_patch(m,x,y,.003,.322,.147,rng)
 
 
 def vault(m):
@@ -212,6 +311,16 @@ def pier(m):
                 for r,d,z in ((.103,.802,3.144),(.108,.768,3.043),(.046,.588,2.902))],RIB)
     fall(m,-.412,-.83,.61,.196,13,rng)
     fall(m,.732,-.264,.24,.561,11,rng)
+    # A split at the lower bed caught with an iron dog. This face is
+    # sheltered from the lamps, so its joints have kept their chalk.
+    for side in SIDES:
+        with place(m,0,0,angle=pi/8 if side<0 else 9*pi/8):
+            m.tablet(.555,0,1.234,.037,.244,.044,RUST,.006)
+            for s in SIDES:
+                m.tablet(.548,s*.113,1.203,.065,.046,.105,SCALE,.007)
+                cutout(m,.578,s*.113,1.251,.014,EDGE)
+            m.tube([(.557,.047,.986),(.558,.058,1.111),(.558,.019,1.177),
+                    (.556,.043,1.286),(.557,.029,1.339)], [.004,.008,.009,.006,.002],SOOT,4)
 
 
 def candle(m, x, y, z, h, r=.044):
@@ -255,6 +364,21 @@ def lamp(m):
                [.014,.013,.007,.004],WAX,6)
     for x,y,h in ((.077,-1.091,.164),(-.068,-1.123,.266),(-.042,-.999,.113)):
         candle(m,x,y,1.884,h,.056)
+    # The oldest overflow has gone grey. New drops sit over it, following
+    # the underside of the dish to a few suspended, tapering fingers.
+    for j in range(8):
+        a=1.151+.204*j
+        path=[(r*cos(a),-1.077-r*sin(a),h) for r,h in
+              ((.159,1.909),(.229,1.912),(.241,1.894),(.237,1.866),
+               (.216,1.827),(.199,1.796-.069*sin(j*2)**2))]
+        m.tube(path,[.016,.024,.023,.018,.009,.005],WAX if j%3 else "53_153_131_91",6,
+               axis=(sin(a),cos(a),0))
+    rng=Random(484)
+    for i in range(23):
+        x,y=rng.uniform(-.233,.186),rng.uniform(-1.432,-1.123)
+        r=.005+.034*rng.random()**3
+        m.turn(x,y,-.008,[(0.,r),(.014,r*1.24),(.017+r*.16,r*.611)],
+               "53_146_123_88",7)
 
 
 def cutout(m, x, y, z, radius, material):
@@ -285,35 +409,48 @@ def ferrule(m, x, y, z, r, mat):
 
 
 def ironwork(m, opened):
-    # The grille descends into the stone jambs. Keep a true walk-through
-    # opening at the centre for the two cells with unlatched doors.
+    # Public holding pens are visible from the watch. The deep cells are
+    # enclosed, with a smaller grilled light above an iron-bound oak door.
     rng = Random(554 if opened else 223)
-    r = (2.37**2+2.76**2)/4.74
     with place(m,0,0,angle=-pi/2):
-        for s in SIDES:
-            for k in range(6):
-                y = s*(1.012+.242*k)
-                h = SPRING+sqrt(max(0.,r*r-(abs(y)+r-2.37)**2))+.124
-                stave(m,0,y,-.046,h,.031,rng)
-                ferrule(m,0,y,.176,.053,RUST)
-            for z in (.093,.893,2.372):
-                m.tablet(0,1.711*s,z,.123,1.525,.102,SCALE,.009)
-                for j in range(5):
-                    cutout(m,.057,s*(1.017+j*.249),z+.049,.025,EDGE)
-            m.tablet(0,1.003*s,-.08,.147,.137,2.88,IRON,.008)
-            m.tablet(0,1.021*s,-.03,.198,.185,.214,RUST)
-            for d in (.886,2.376):
-                m.tablet(0,1.026*s,d,.182,.191,.116,EDGE,.008)
-                cutout(m,.089,1.026*s,d+.054,.031,RUST)
-                cutout(m,-.112,1.026*s,d+.054,.031,RUST)
+        if opened:
+            half,spring,rise=2.37,SPRING,2.76
+            r=(half*half+rise*rise)/(2*half)
+            for s in SIDES:
+                masonry(m,s*1.731,1.464,-.032,.851,31+s)
+                m.tablet(0,s*1.731,.821,.709,1.468,.128,SLATE,.022)
+                for k in range(6):
+                    y = s*(1.012+.242*k)
+                    h = spring+sqrt(max(0.,r*r-(abs(y)+r-half)**2))+.124
+                    stave(m,0,y,.874,h,.031,rng)
+                    ferrule(m,0,y,.921,.053,RUST)
+                for z in (1.016,2.372):
+                    m.tablet(0,1.711*s,z,.123,1.525,.102,SCALE,.009)
+                    for j in range(5):
+                        cutout(m,.057,s*(1.017+j*.249),z+.049,.025,EDGE)
+                m.tablet(0,1.003*s,-.08,.147,.137,2.88,IRON,.008)
+                m.tablet(0,1.021*s,-.03,.198,.185,.214,RUST)
+                for d in (.931,2.376):
+                    m.tablet(0,1.026*s,d,.182,.191,.116,EDGE,.008)
+                    cutout(m,.089,1.026*s,d+.054,.031,RUST)
+                    cutout(m,-.112,1.026*s,d+.054,.031,RUST)
+            for z in (2.569,2.767,3.921):
+                m.tablet(0,0,z,.116,4.824,.083,IRON,.008)
+            for i in range(-7,8):
+                m.rosette(.005,i*.289,2.699,.077,0,RUST,.178,10)
+        else:
+            half,spring,rise=.966,2.501,1.251
+            r=(half*half+rise*rise)/(2*half)
+            portal(m,4.941,half,spring,rise,6.231,178)
+            m.tablet(0,0,2.453,.177,2.048,.189,OAK[0],.013)
+            m.tablet(0,0,3.018,.099,1.877,.084,IRON,.009)
+            for i in range(11):
+                m.tablet(-.091,.171*(i-5),.116,.067,.166,1.12,rng.choice(OAK),.005)
+            m.tablet(.054,-.954,1.099,.14,.165,.192,RUST,.017)
         for k in range(-4,5):
             y = k*.225
-            h = SPRING+sqrt(max(0.,r*r-(abs(y)+r-2.37)**2))+.154
-            stave(m,0,y,2.631,h,.034,rng)
-        for z in (2.569,2.767,3.921):
-            m.tablet(0,0,z,.116,4.824,.083,IRON,.008)
-        for i in range(-7,8):
-            m.rosette(.005,i*.289,2.699,.077,0,RUST,.178,10)
+            h = spring+sqrt(max(0.,r*r-(abs(y)+r-half)**2))+.154
+            stave(m,0,y,2.574,h,.034,rng)
         # Door pivot on the right-hand jamb, folded back into the cell.
         for z in (.395,1.888):
             m.turn(-.053,.909,z-.048,[(0,.051),(.043,.079),(.106,.079),(.111,.068),
@@ -349,14 +486,90 @@ def ironwork(m, opened):
                 cutout(m,.184,-1.802,1.096,.021,BRASS)
 
 
+def ward(m):
+    """Crosswall separating the locked wards from the service cross-passage.
+
+    The leaves swing out of the thoroughfare into the two secure ends.
+    Slot windows let a porter see the next landing without opening the gate.
+    """
+    rng=Random(92315)
+    portal(m,5.,1.554,2.473,2.006,8.13,859)
+    radius=(1.554**2+2.006**2)/(2*1.554)
+    for i in range(-7,8):
+        y=i*.197
+        top=2.473+sqrt(radius*radius-(abs(y)+radius-1.554)**2)
+        stave(m,0,y,2.398,top+.064,.026,rng)
+        ferrule(m,0,y,2.518,.047,RUST)
+    m.tablet(0,0,2.332,.202,3.293,.181,OAK[0],.02)
+    for side in SIDES:
+        m.tablet(.106*side,0,2.351,.033,3.294,.095,IRON,.01)
+        for y in range(-6,7):
+            with place(m,.111*side,.241*y,2.402,angle=pi if side<0 else 0):
+                cutout(m,0,0,0,.021,EDGE)
+    for z,d in ((2.708,3.066),(3.518,2.586)):
+        m.tablet(0,0,z,.105,d,.083,SCALE,.007)
+    # Lookouts are deeply recessed through the load-bearing shoulders.
+    for s in SIDES:
+        centre=3.494*s
+        masonry(m,4*s,3.,-.045,1.159,356+s)
+        masonry(m,4*s,3.,2.147,8.13,285+s)
+        masonry(m,2.793*s,.586,1.159,2.147,223+s)
+        masonry(m,4.697*s,1.606,1.159,2.147,323+s)
+        for j in SIDES:
+            m.tablet(0,centre+.461*j,1.138,.724,.181,1.068,SLATE,.023)
+        for z in (1.037,2.119):
+            m.tablet(0,centre,z,.829,1.408,.192,RIB,.027)
+        for j in range(-2,3):
+            stave(m,.025,centre+.146*j,1.176,2.171,.026,rng)
+        m.tablet(.023,centre,1.649,.093,.769,.067,IRON,.007)
+        # The foot courses turn against the door jambs, stopping at the piers.
+        m.tablet(0,s*3.526,-.029,.711,3.4,.298,SLATE,.034)
+        m.tablet(0,s*3.517,.253,.783,3.411,.095,RIB,.022)
+        for d in SIDES:
+            with place(m,0,0,angle=pi if d<0 else 0):
+                weep(m,.311,centre-.24,1.043,.67,OXIDE,rng,4)
+                weep(m,.319,centre+.134,1.044,.384,SILT,rng,3)
+                fall(m,.465,s*3.641,.144,.707,22,rng)
+        # Hinges are built into the outer stone and line up with the straps.
+        with place(m,.414,1.546*s):
+            for i in range(8):
+                m.tablet(.115+i*.191,0,.064+rng.uniform(-.019,.009),
+                         .186,.108,2.247,rng.choice(OAK),.011)
+            for z in (.259,1.211,2.004):
+                m.tablet(.782,.085*s,z,1.556,.085,.188,OAK[1],.016)
+                m.tablet(-.036,.113*s,z,.219,.247,.14,IRON)
+                m.turn(.015,0,z-.061,[(0,.077),(.074,.09),(.279,.09),(.335,.065)],SCALE,9)
+                for side in SIDES:
+                    offset=.129 if side==s else .061
+                    m.tablet(.703,side*offset,z+.054,1.446,.033,.086,IRON,.006)
+                    for j in range(7):
+                        x=.13+.194*j
+                        m.tube([(x,side*(offset+d),z+.093) for d in (.006,.026,.038)],
+                               [.022,.026,.012],EDGE,7)
+                    with place(m,1.394,side*offset,z+.096,angle=side*pi/2):
+                        m.rosette(0,0,0,.102,4,SCALE,.335,16)
+            m.tablet(1.4,-.076*s,.913,.238,.071,.261,IRON,.017)
+            with place(m,1.39,-.115*s,1.033,angle=-s*pi/2):
+                cutout(m,0,0,0,.042,EDGE)
+                m.rosette(.036,0,-.085,.09,0,RUST,.147,19)
+        rushes(m,.537,s*1.934,.533,.144,21,rng)
+    # Broad scuffed path below the leaves. Thin silty lines settle in the arcs.
+    for s in SIDES:
+        for r in (1.271,1.324,1.445):
+            a=rng.uniform(.033,.435)
+            path=[(.414+r*sin(a+k*.054),s*(1.546-r*cos(a+k*.054)),.007)
+                  for k in range(18)]
+            m.tube(path,.0038,SILT,4,axis=(0,0,1))
+
+
 def blanket(m, mat, full):
     """A wool cover wrapping over the ticking and bunching at the foot."""
-    rings, seam, border = [],[],[]
+    cloth, lining, contact, pins = [],[],[],[]
     along,across,bend,hang = (38,23,7,6) if full else (15,10,4,3)
     for k in range(along+1):
         t = k/along
         v = -1.018+1.506*t
-        top,back = [],[]
+        top,back,floor,held = [],[],[],[]
 
         def vertex(u, side=0, a=0., f=0.):
             # The centre rests above the 0.52 m high sack. Folds add
@@ -376,7 +589,11 @@ def blanket(m, mat, full):
             y += f*(.021*sin(5*v)+.039*u)
             z = surface-.141*(1.-cos(a))-drop*f
             top.append((x,y,z))
-            back.append((x-side*.011*sin(a),y,z-.011*cos(a)))
+            back.append((-side*.011*sin(a),-.011*cos(a)))
+            # The lofted wool bears on the ticking, then falls freely
+            # below its rounded edge. Pin the wrap at the timber rail.
+            floor.append(.528-.141*(1.-cos(a)) if f==0 else .072)
+            held.append(not side and abs(u)>.462)
 
         for i in range(hang,0,-1):
             vertex(-.463,-1,pi/2,i/hang)
@@ -388,14 +605,40 @@ def blanket(m, mat, full):
             vertex(.463,1,pi*.5*i/bend)
         for i in range(1,hang+1):
             vertex(.463,1,pi/2,i/hang)
-        seam.append(top[-1])
-        border.append(top[-2])
-        rings.append(top+back[::-1])
+        cloth.append(top)
+        lining.append(back)
+        contact.append(floor)
+        pins.append(held)
+    wool=settle(cloth,pins,floor=contact,slack=.022,drop=.034)
+    rings=[]
+    for row,offsets in zip(wool,lining):
+        back=[(x+dx,y,z+dz) for (x,y,z),(dx,dz) in zip(row,offsets)]
+        rings.append(row+back[::-1])
     m.loft(rings,mat)
     if full:
+        seam=[row[-1] for row in wool]
+        border=[row[-2] for row in wool]
         m.tube(seam,.007,"56_93_62_44",5)
         m.tube(border,.004,"56_145_125_96",5)
-        m.tube(top,.006,"56_99_66_44",5,axis=(0,1,0))
+        m.tube(wool[-1],.006,"56_99_66_44",5,axis=(0,1,0))
+        # A different bolt of wool was used to darn the split. Follow each
+        # existing fold and bring the stitches over the perimeter.
+        def stitch(i,j,h):
+            x,y,z=rings[i][j+hang+bend]
+            return x,y,z+h
+        for i in range(9,16):
+            m.loft([[stitch(row,j,0.) for j in range(12,20)]+[stitch(row,j,.005) for j in range(19,11,-1)]
+                    for row in (i,i+1)],"56_107_81_49")
+        for i in (9,16):
+            for j in range(12,19):
+                m.tube([stitch(i,j,.007),stitch(i,j+1,.008)],.0026,SACK,4,axis=(0,0,1))
+        for j in (12,19):
+            for i in range(9,16,2):
+                m.tube([stitch(i,j,.009),stitch(i+1,j,.009)],.0026,SACK,4)
+        for i,(x,y,z) in enumerate(seam):
+            if i%4==1 or z<.107:continue
+            m.tube([(x,y,z),(x+.009,y-.007,z-.026),(x+.013,y+.014*sin(i),z-.048-.027*cos(i))],
+                   [.0038,.003,.0012],RAG,4)
 
 
 def ticking(m,x,y,z,w,d,h,mat,seed,full):
@@ -449,8 +692,10 @@ def scraps(m):
             b = 5.71+u*(.04+.528*t**.61)+.039*sin(t*pi)
             c = 1.917-t*(1.173+.046*cos(16*u)-.344*u)
             row.append((a,b,c))
-        folds.append(row+[(a-.013,b,c) for a,b,c in reversed(row)])
-    m.loft(folds,"56_96_81_64")
+        folds.append(row)
+    rag=settle(folds,[[i==0]*len(row) for i,row in enumerate(folds)],
+               slack=.024,drop=.057,wind=(.19,.25,0))
+    m.loft([row+[(a-.013,b,c) for a,b,c in reversed(row)] for row in rag],"56_96_81_64")
     with place(m,-1.833,2.184,-.009,angle=.64):
         m.turn(0,0,.003,[(0,.077),(.033,.097),(.082,.135),(.091,.123),(.038,.07)],GLAZE[2],18)
         m.turn(0,0,.034,[(0,.072),(.004,.073)],"65_114_68_29",13)
@@ -461,6 +706,45 @@ def scraps(m):
     crock(m,-2.392,2.871,-.006,.544,GLAZE[0])
     wet_patch(m,-1.923,2.115,.001,.143,.059,rng)
     wet_patch(m,-1.839,2.019,.001,.047,.023,rng)
+    # A single soft shoe left under the pallet. Its open heel and missing
+    # lace make it read differently from one of the guard's high boots.
+    with place(m,-1.207,3.498,.002,-.67):
+        outline=[(.121*cos(a),.048*(1+.29*cos(a))*sin(a)) for a in circle(18)]
+        m.loft([[(x*f,y*f,h+.009*cos(a)) for a,(x,y) in zip(circle(18),outline)]
+               for f,h in ((.932,.002),(1.,.014),(.981,.027))],LEATHER[3])
+        m.loft([[(x*k+d,y*k,z+high*x) for x,y in outline]
+               for k,d,z,high in ((.962,0,.022,0),(.966,0,.056,-.134),(.57,-.046,.104,-.27),
+                                  (.492,-.046,.102,-.27),(.572,-.043,.039,0))],LEATHER[2])
+        m.tube([(-.009,.026,.089),(.037,.06,.025),(.023,.139,.01),(-.059,.163,.007),
+                (-.102,.124,.008)],.0046,RAG,5,axis=(1,0,0))
+    fall(m,-1.331,3.22,.204,.162,15,rng,(SILT,SOOT))
+
+
+def token(m,opened):
+    # A strip tied around an iron bar. The two ends have torn at different
+    # heights. Warp threads continue below the last intact row.
+    x=-1.496 if opened else 1.738
+    z=.966 if opened else 2.411
+    dye=ROAN if opened else "56_122_109_83"
+    for d in (-.033,.002,.033):
+        m.tube([(x+.079*cos(t),.089*sin(t),z+d+.013*sin(2*t)) for t in circle(13)],
+               .018,dye,5,True,axis=(0,0,1))
+    for sign in SIDES:
+        strips=[]
+        for i in range(11):
+            t=i/10
+            face=[]
+            for j in range(7):
+                u=j/6-.5
+                v=x+sign*(.101*t+.061*sin(6*t))+.101*u
+                y=-.094-.041*t+.021*sin(t*9+7*u)
+                h=z-.004-t*(.508+.131*sign+.024*cos(11*u)+.06*u)
+                face.append((v,y,h))
+            strips.append(face+[(a,b+.008,c) for a,b,c in face[::-1]])
+        m.loft(strips,dye)
+        for i,(a,b,c) in enumerate(face):
+            m.tube([(a,b,c),(a+.009,b,c-.016),(a-.003,b+.013,c-.045+.023*sin(i))],
+                   [.004,.003,.001],SACK,4)
 
 
 def pallet(m, opened):
@@ -555,6 +839,13 @@ def cell(m, opened=False, entrance=False):
             fall(m,2.405*s,4.962,.226,.916,27,rng)
             wet_patch(m,2.238*s,3.533,.002,.353,.768,rng)
             fall(m,2.373*s,1.071,.268,.761,18,rng)
+            rushes(m,s*2.322,2.5,.26,1.87,21,rng)
+            with place(m,s*2.707,2.713,angle=pi if s>0 else 0):
+                m.tablet(.005,0,1.36,.088,.506,.073,RUST,.007)
+                for v in (-.209,.209):
+                    m.tablet(.013,v,1.286,.092,.074,.234,IRON,.012)
+                    cutout(m,.058,v,1.393,.017,EDGE)
+                weep(m,.008,-.164,1.287,.417,OXIDE,rng)
     with place(m,0,6.417,angle=-pi/2):
         if entrance:
             # Unbarred egress to the ascending flight.
@@ -579,10 +870,19 @@ def cell(m, opened=False, entrance=False):
                          SLATE if j%3 else BED,.038)
             for i in range(-3,4):
                 m.turn(.305,i*.176,2.973,[(0,.034),(1.165,.033)],IRON,7)
+                if i%2==0:weep(m,.429,i*.176,3.057,.23,OXIDE,Random(277+i),3)
             m.tablet(.334,0,3.453,.047,1.31,.075,SCALE)
     if not entrance:
         ironwork(m,opened)
         pallet(m,opened)
+        token(m,opened)
+        rng=Random(861+int(opened))
+        for s in SIDES:
+            fall(m,1.793*s,.19,.631,.207,11,rng,(SILT,OXIDE,SOOT))
+            rushes(m,1.756*s,-.048,.511,.174,16,rng)
+        if opened:
+            sherds(m,1.714,3.51,148,GLAZE[1])
+            wet_patch(m,1.084,3.714,.002,.451,.188,rng)
 
 
 def books(m, x, y, z, length, height, rng):
@@ -818,6 +1118,21 @@ def desk(m):
         m.turn(x,y,.985,[(0,r),(.004,r*.87)],INK,9)
     m.turn(.372,.46,.987,[(0,.051),(.014,.052),(.018,.035),(.026,.019),(.048,.014)],
            BRASS,14)
+    # Strokes left by the clerk testing his nib on the front rail. A little
+    # ink has pooled in the joint and followed the undercut of the edge.
+    for j in range(11):
+        y=.328+j*.014
+        w=rng.uniform(.024,.067)
+        m.tube([(.471,y,.989),(.478+w*.53,y+.006,.99),(.478+w,y+.014,.989)],
+               [.001,.003,.0016],INK,4,axis=(0,0,1))
+    for y,h in ((.313,.064),(.335,.033),(.349,.044)):
+        m.tube([(.514,y,.988),(.582,y,.987),(.603,y,.973),(.606,y,.976-h)],
+               [.004,.011,.008,.002],INK,5,axis=(0,1,0))
+    for j in range(24):
+        x=.386+rng.uniform(-.111,.11)
+        y=-.873+rng.uniform(-.094,.036)
+        r=rng.uniform(.003,.011)
+        m.turn(x,y,.983,[(0.,r),(.009,r*.77)],WAX if j%5 else SEAL,6)
     # Three-legged stool with a hand-smoothed seat.
     m.turn(-1.01,.179,.517,[(0,.286),(.058,.301),(.073,.277)],OAK[1],16)
     for a in circle(3):
@@ -907,6 +1222,18 @@ def watch(m):
                     for d in (0.,.002)],PAPER)
     fall(m,3.72,-1.968,.27,.422,16,rng)
     rushes(m,1.289,-3.87,.422,.421,38,rng)
+    sherds(m,1.525,2.712,938,GLAZE[2])
+    # The missing key on the lower rail lies among loose straw by the
+    # stool. The ring and wards rest flat on the paving.
+    with place(m,2.79,.924,.01,.52):
+        m.tube([(.072*cos(t),.072*sin(t),0.) for t in circle(15)],.007,BRASS,6,True,axis=(0,0,1))
+        for j in range(3):
+            with place(m,0,0,.004*j,1.37*j):
+                m.tube([(.086+.028*cos(t),.028*sin(t),.001) for t in circle(10)],
+                       .006,EDGE,5,True,axis=(0,0,1))
+                m.tube([(.113,0,0),(.262,0,0)],.008,EDGE,7,axis=(0,0,1))
+                m.tablet(.233,.017,-.005,.034,.037,.01,RUST,.002)
+    rushes(m,2.748,.917,.299,.211,18,rng)
     # Silt caught under the grilles beside the guard station.
     for x,s in ((5,-1),(7,1),(4,1)):
         wet_patch(m,x,s*4.491,.002,rng.uniform(.392,.807),rng.uniform(.188,.417),rng)
@@ -1080,6 +1407,18 @@ def sluice(m):
             rushes(m,2.939,s*2.531,.229,.491,37,rng)
             wet_patch(m,3.54,s*2.361,.001,.846,.361,rng)
             wet_patch(m,3.031,s*.932,.002,.322,.617,rng)
+            # Water has sorted the chaff against the iron. Two lengths of
+            # cord and a splintered stave lie across the bars.
+            rushes(m,2.427,s*1.973,.235,.49,48,rng)
+            fall(m,2.764,1.96*s,.171,.642,28,rng,(SILT,SOOT,OXIDE))
+            m.tube([(2.319+.122*cos(i*.43),s*(1.22+.075*i),.067+.012*sin(i*.96))
+                    for i in range(18)],.012,RAG,5,axis=(0,0,1))
+            with place(m,2.611,s*1.856,.061,s*.481):
+                m.tablet(0,0,0,.073,.69,.029,OAK[0],.005)
+                for i in range(5):
+                    x=(i-2)*.014
+                    m.tube([(x,.341,.015),(x+.011,rng.uniform(.372,.531),.013)],
+                           [.008,.001],OAK[i%4],4)
         rope(m,1.418,-4.239,84)
         with place(m,1.117,3.954,-.007,angle=.16):
             slop_pail(m)
@@ -1094,7 +1433,7 @@ def build():
     for part, author in (("Vault",vault),("Pier",pier),("Lamp",lamp),
                          ("Cell",cell),("Open",lambda m: cell(m,opened=True)),
                          ("Entry",lambda m: cell(m,entrance=True)),
-                         ("Watch",watch),("Sluice",sluice)):
+                         ("Watch",watch),("Sluice",sluice),("Ward",ward)):
         mesh = Carving()
         author(mesh)
         name = "ValeGaol"+part

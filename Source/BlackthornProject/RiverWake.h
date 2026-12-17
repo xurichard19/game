@@ -21,6 +21,7 @@ private:
         double Born, Radius;
     };
     TWeakObjectPtr<UMaterialInstanceDynamic> Surface;
+    TWeakObjectPtr<UMaterialInstanceDynamic> Pools;
     TWeakObjectPtr<UProceduralMeshComponent> Spray;
     TArray<FDrop> Drops;
     TArray<FVector> Vertices;

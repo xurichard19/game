@@ -29,9 +29,13 @@ if(id==0)
     // islands together. TextureSample supplies an unpacked tangent normal.
     float detail=1.-smoothstep(.006,.024,length(fwidth(Coord)));
     dye=lerp(dye*float3(.82,.94,1.),Coat,.98*detail);
-    Rough=lerp(.62,SurfaceRoughness,detail);
-    Spec=lerp(.41,.24,smoothstep(.54,.78,Rough));
-    grad=Nap.xy*(1.34*detail);
+    // The baked mask separates the wet fetlocks from the dry winter coat.
+    // Broaden the highlight on short fur without flattening the mud or nap.
+    float base=lerp(.62,SurfaceRoughness,detail);
+    float dry=smoothstep(.38,.54,base);
+    Rough=base+dry*max(0.,.292-.34*base);
+    Spec=lerp(.41,.225,dry);
+    grad=Nap.xy*((1.34-.18*dry)*detail);
 }
 else if(id==2)
 {

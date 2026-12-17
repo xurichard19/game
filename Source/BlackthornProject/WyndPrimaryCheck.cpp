@@ -184,7 +184,7 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
         if(F!=Before && (F<Start || F>EndFrame)) return;
         static FVector Rest,Last;
         static FQuat RestTurn,LastTurn;
-        static double MaxStep,MaxTurn;
+        static double MaxStep,MaxTurn,LowAngle,HighAngle,LastAngle,MaxSwing;
         UStaticMeshComponent *Body=nullptr,*Hand=nullptr,*Cuff=nullptr;
         TInlineComponentArray<UStaticMeshComponent*> Parts(Walker);
         for(auto* Part:Parts)
@@ -199,23 +199,42 @@ void ARoamController::InspectPrimary(const FWyndDoor& Door,int Tick)
         const auto Rig=Body->GetRelativeTransform();
         const FVector Wrist=Rig.InverseTransformPosition(Cuff->GetRelativeLocation());
         const FQuat Turn=Rig.InverseTransformRotation(Hand->GetRelativeTransform().GetRotation());
+        // Project the cuff centreline in camera space. Roll around the
+        // forearm alone must not count as a change in elbow direction.
+        const FVector Joint=Cuff->GetRelativeLocation();
+        const FVector Sleeve=Cuff->GetRelativeTransform().GetUnitAxis(EAxis::Y);
+        const FVector Line=Sleeve*Joint.X-Joint*Sleeve.X;
+        const double Angle=FMath::RadiansToDegrees(FMath::Atan2(Line.Z,Line.Y));
         if(F==Before)
         {
             Rest=Wrist; RestTurn=Turn;
-            MaxStep=MaxTurn=0.;
+            MaxStep=MaxTurn=MaxSwing=0.;
+            LowAngle=HighAngle=Angle;
+            const double Depth=FMath::Max(Joint.X,1.);
+            const FVector2D Screen(Joint.Y/Depth,-Joint.Z/Depth);
+            UE_LOG(LogTemp,Display,TEXT("WYND_FRAME %s wrist=(%.3f,%.3f) sleeve=%.1fdeg"),
+                   *Glove.ToString(),Screen.X,Screen.Y,Angle);
+            Check(Joint.X>1. && Screen.X>.10 && Screen.X<.25 && Screen.Y>.24 && Screen.Y<.41,
+                  TEXT("glove framed below and right of centre"));
             return;
         }
+        LowAngle=FMath::Min(LowAngle,Angle);
+        HighAngle=FMath::Max(HighAngle,Angle);
         if(F>Start)
         {
+            MaxSwing=FMath::Max(MaxSwing,FMath::Abs(FMath::FindDeltaAngleDegrees(LastAngle,Angle)));
             MaxStep=FMath::Max(MaxStep,FVector::Distance(Last,Wrist));
             MaxTurn=FMath::Max(MaxTurn,FMath::RadiansToDegrees(Turn.AngularDistance(LastTurn)));
         }
-        Last=Wrist; LastTurn=Turn;
+        Last=Wrist; LastTurn=Turn; LastAngle=Angle;
         if(F==EndFrame)
         {
             const double Error=FVector::Distance(Rest,Wrist);
             UE_LOG(LogTemp,Display,TEXT("WYND_GRIP %s step=%.2fcm turn=%.2fdeg settled=%.3fcm"),
                    *Glove.ToString(),MaxStep,MaxTurn,Error);
+            UE_LOG(LogTemp,Display,TEXT("WYND_ELBOW %s sleeve=%.1f..%.1fdeg step=%.1fdeg"),
+                   *Glove.ToString(),LowAngle,HighAngle,MaxSwing);
+            Check(HighAngle-LowAngle>20. && MaxSwing<22.,TEXT("elbow sweeps smoothly on return"));
             Check(MaxStep>.5 && MaxStep<9. && MaxTurn>1. && MaxTurn<28. &&
                   Error<.05 && Turn.AngularDistance(RestTurn)<.005,TEXT("smooth return to grip"));
         }

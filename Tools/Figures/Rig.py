@@ -121,7 +121,8 @@ class Puppet:
             rear=ease(y,.015,.245) if self.mage else 0.
             if self.mage:put('Train',rear*(1-flex))
             sides('Hem',(1-flex)*(1-rear),ease(x,-.195,.195))
-            put('Pelvis',flex)
+            if self.mage:torso(flex)
+            else:put('Pelvis',flex)
         def shoe():
             toe=self.joints['Toe'+side].y
             if n.startswith('Sabaton'):
@@ -129,12 +130,12 @@ class Puppet:
             else:
                 amt=ease(toe-y,-.044,.048)
             pair('Foot'+side,'Toe'+side,amt)
-        def torso():
+        def torso(weight=1.):
             low=1.-ease(z,self.hip+.054,self.hip+.207)
             high=ease(z,self.hip+.209,self.hip+.368)
-            put('Pelvis',low)
-            put('Spine',1.-high-low)
-            put('Chest',high)
+            put('Pelvis',weight*low)
+            put('Spine',weight*(1.-high-low))
+            put('Chest',weight*high)
         if ob.parent and ob.parent.name.startswith('Gaze'):
             put('Head')
         elif self.knight and ob.parent and ob.parent.name.startswith('Visored sallet'):
@@ -208,6 +209,8 @@ class Puppet:
             else:put('Pelvis')
         elif self.mage:
             if ispart(('Undergown','Outer robe','Orphrey','Twisted','Worn couching','Plaited')) or (n=='Worn threads' and m[2]<.2):
+                # Above the hips the unbelted panels follow the same spine
+                # as the doublet and mantle. Keep the train free below.
                 cloth(.973,.18)
             elif ispart(('Pointed bell','Turned cuff','Cuff piping')) or (n=='Worn threads' and abs(m[0])>.15):
                 pair('Elbow'+side,'Arm'+side,ease(z,1.114,1.376))
@@ -215,7 +218,6 @@ class Puppet:
                 put('Hand'+side)
             elif ispart(('Hood','Velvet','Darkness','Veil','Piping','Braid','Needlework','Turn of','Felled','Shroud','Bias','Worn welt','Remnant')):
                 put('Head')
-            elif ispart(('Chain of','Cabochon','Hollow','Boss','Fluted star')):put('Pelvis')
             else:torso()
         elif n=='Foot':put('Foot'+side)
         elif ispart('Mantle cascade') and not self.reach:

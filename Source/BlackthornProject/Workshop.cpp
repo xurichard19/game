@@ -13,6 +13,12 @@ namespace
     {
         return FString::Printf(TEXT("/Game/Workshop/%s.%s"),*Name,*Name);
     }
+
+    bool IsOutcrop(const FString& Name)
+    {
+        return Name.StartsWith(TEXT("ValeCrag")) || Name.StartsWith(TEXT("ValeShelf")) ||
+               Name==TEXT("ValeYardRidge") || Name==TEXT("ValeYardOssuary");
+    }
 }
 
 void Masonry::FWorkshop::Prepare()
@@ -39,17 +45,26 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
             Missing++;
             continue;
         }
-        auto* Parts=NewObject<UHierarchicalInstancedStaticMeshComponent>(Owner);
-        Parts->SetupAttachment(Owner->GetRootComponent());
-        Parts->SetMobility(EComponentMobility::Static);
-        Parts->SetCanEverAffectNavigation(false);
-        Parts->SetGenerateOverlapEvents(false);
-        Parts->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Parts->SetStaticMesh(Mesh);
-        // One instance shares the weather state across the whole town.
-        for(int32 Slot=0; Slot<Mesh->GetStaticMaterials().Num(); ++Slot)
-            if(Mesh->GetMaterial(Slot)==StoneMaterial->Parent)
-                Parts->SetMaterial(Slot,StoneMaterial);
+        auto MakeGroup=[&](bool Solid)
+        {
+            auto* Component=NewObject<UHierarchicalInstancedStaticMeshComponent>(Owner);
+            Component->SetupAttachment(Owner->GetRootComponent());
+            Component->SetMobility(EComponentMobility::Static);
+            Component->SetCanEverAffectNavigation(false);
+            Component->SetGenerateOverlapEvents(false);
+            Component->SetStaticMesh(Mesh);
+            Component->SetCollisionEnabled(Solid?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
+            if(Solid)
+            {
+                Component->SetCollisionObjectType(ECC_WorldStatic);
+                Component->SetCollisionResponseToAllChannels(ECR_Block);
+            }
+            // One instance shares the weather state across the whole town.
+            for(int32 Slot=0; Slot<Mesh->GetStaticMaterials().Num(); ++Slot)
+                if(Mesh->GetMaterial(Slot)==StoneMaterial->Parent)
+                    Component->SetMaterial(Slot,StoneMaterial);
+            return Component;
+        };
         const auto* Surface=Mesh->GetMaterial(0);
         const FName Material=Surface ? Surface->GetFName() : NAME_None;
         const auto Is=[&Name](std::initializer_list<const TCHAR*> Names)
@@ -60,6 +75,7 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         const bool IsPine=Name.StartsWith(TEXT("Pine"));
         const bool Fern=Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge"));
         const bool Rock=Name.StartsWith(TEXT("MossRock"));
+        auto* Parts=MakeGroup(Rock || IsOutcrop(Name));
         const bool Gutter=Name.StartsWith(TEXT("ValeGutter"));
         const bool Tuft=Is({TEXT("WyndTuft"),TEXT("WyndLeaves")});
         const bool Underwood=Is({TEXT("ValeBent"),TEXT("ValeBracken"),TEXT("ValeHeather"),
@@ -98,6 +114,8 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         else if(Rock) Parts->SetCullDistances(19100,31000);
         else if(Shelf) Parts->SetCullDistances(15000,22000);
         else if(Spall) Parts->SetCullDistances(6500,9500);
+        else if((Name.StartsWith(TEXT("ValeCrag")) && Name.Len()>9) || Name.StartsWith(TEXT("ValeHollow")))
+            Parts->SetCullDistances(6200,8800);
         else if(Tuft) Parts->SetCullDistances(3300,5200);
         else if(Gutter || Is({TEXT("ValeShingle"),TEXT("ValeGravel")})) Parts->SetCullDistances(2700,4500);
         else if(Name.StartsWith(TEXT("ValeFace"))) Parts->SetCullDistances(8100,10800);
@@ -120,7 +138,7 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         // The outer ring stands beyond the mist boundary. Keep the entire
         // treeline visible without wind, shadow pages or distance fields for
         // trees the player can never approach. Partition only at world build.
-        TArray<FTransform> LocalTrees;
+        TArray<FTransform> Local;
         if(IsPine)
         {
             TArray<FTransform> Ridge;
@@ -128,7 +146,7 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
             {
                 const FVector P=Tree.GetLocation();
                 const bool Distant=FMath::Max(FMath::Abs(P.X),FMath::Abs(P.Y))>=57500.;
-                (Distant?Ridge:LocalTrees).Add(Tree);
+                (Distant?Ridge:Local).Add(Tree);
             }
             if(!Ridge.IsEmpty())
             {
@@ -145,10 +163,30 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
                 Skyline->SetAffectDistanceFieldLighting(false);
                 Skyline->AddInstances(Ridge,false,false,false);
                 Skyline->RegisterComponent();
-                Count+=Ridge.Num();
             }
         }
-        Parts->AddInstances(IsPine?LocalTrees:Group.Value,false,false,false);
+        else if(Rock)
+        {
+            // One scan can be a boulder at a bend or gravel in the ford.
+            // Keep loose shingle out of the physics scene. Partition by
+            // actual scan size, not a shared radius for all six shapes.
+            TArray<FTransform> Gravel;
+            const FVector Span=Mesh->GetBounds().BoxExtent*2.;
+            for(const FTransform& Stone:Group.Value)
+            {
+                const FVector Size=Span*Stone.GetScale3D().GetAbs();
+                (Size.Z>=34. && FMath::Max(Size.X,Size.Y)>=58. ? Local:Gravel).Add(Stone);
+            }
+            if(!Gravel.IsEmpty())
+            {
+                auto* Loose=MakeGroup(false);
+                Loose->SetLODDistanceScale(.55f);
+                Loose->SetCullDistances(19100,31000);
+                Loose->AddInstances(Gravel,false,false,false);
+                Loose->RegisterComponent();
+            }
+        }
+        Parts->AddInstances(IsPine || Rock ? Local:Group.Value,false,false,false);
         Parts->RegisterComponent();
         Count+=Group.Value.Num();
     }
@@ -157,6 +195,7 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
 }
 
 #if WITH_EDITOR
+#include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshResources.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "MeshDescription.h"
@@ -421,6 +460,8 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
             // Keep the pierced silhouettes and turned lips of the close
             // fittings until they are actually small on screen.
             if(FinishName==TEXT("M_Keep") && (Name.StartsWith(TEXT("ValeSeat")) ||
+               Name==TEXT("ValeGrandCorona") || Name==TEXT("ValeGrandRail") ||
+               Name==TEXT("ValeRoyalScreen") || Name==TEXT("ValePorterScreen") ||
                Name==TEXT("ValeStairSconce") || Name==TEXT("ValeFeastWheel") ||
                Name==TEXT("ValeFeastBoard") || Name==TEXT("ValeFeastSupper") ||
                Name==TEXT("ValeGaolWatch") || Name==TEXT("ValeGaolLamp") ||
@@ -439,8 +480,26 @@ bool UBlackthornForge::BakeModel(const FString& Filename)
     }
     Mesh->CreateMeshDescription(0,MoveTemp(Desc));
     Mesh->CommitMeshDescription(0);
+    // Cook a single static triangle surface per rock, shared by all
+    // orientations and scales. Keep the eroded headwalls at full detail.
+    // For the rounded scans the first reduction preserves the silhouette.
+    const bool Boulder=Name.StartsWith(TEXT("MossRock"));
+    const bool Solid=Boulder || IsOutcrop(Name);
+    if(Solid)
+    {
+        Mesh->CreateBodySetup();
+        Mesh->GetBodySetup()->CollisionTraceFlag=CTF_UseComplexAsSimple;
+        // The streamed shelf extends beyond the rock footing. Its last
+        // LOD keeps the soil and boulders without every splinter in the silt.
+        Mesh->LODForCollision=Name==TEXT("ValeYardOssuary") ? Lods-1 : (Boulder && Lods>1 ? 1 : 0);
+    }
     Mesh->Build(true);
     FStaticMeshCompilingManager::Get().FinishCompilation({Mesh});
+    if(Solid && !Mesh->ContainsPhysicsTriMeshData(false))
+    {
+        UE_LOG(LogTemp,Error,TEXT("Missing rock collision surface for %s"),*Name);
+        return false;
+    }
     // Reduction can remove an entire section of twigs. A missing mask on
     // the remaining cards paints rectangular bark sheets across the valley.
     if(Pine)

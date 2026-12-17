@@ -49,6 +49,7 @@ void UCourtWatch::Station(AActor* Wing,FVector Feet,UMaterialInterface* Finish,U
     Watch->Body=Mesh;
     Mesh->SetupAttachment(Wing->GetRootComponent());
     Mesh->SetRelativeLocation(Feet*Survey::WorldScale);
+    Mesh->SetRelativeScale3D(FVector(Stature));
     Mesh->SetMobility(EComponentMobility::Movable);
     Mesh->SetCanEverAffectNavigation(false);
     Mesh->SetGenerateOverlapEvents(false);
@@ -257,18 +258,94 @@ void UCourtWatch::SwayArms(double ChestDelta,double Dt)
             Time,Shoulder,Elbow,Hand,Bounce);
 }
 
+void UCourtWatch::DragProp(double Dt,const FVector& Listener)
+{
+    // Lowest corner of ValeHeadsmanRegalia in HandR bind space (cm).
+    // The board tops and the soles share the component's Z=0 plane.
+    const FVector Corner(-87.2396,-14.4532,-72.6599);
+    constexpr double Deck=.035;
+    const double Reach2=Corner.SizeSquared();
+    auto OnDeck=[&](const FVector& Hand,const FVector& Direction)
+    {
+        const double Height=Hand.Z-Deck;
+        const double Radius=FMath::Sqrt(FMath::Max(0.,Reach2-Height*Height));
+        return Direction.GetSafeNormal2D()*Radius-FVector::UpVector*Height;
+    };
+
+    // Anchor in stage space. Static friction holds through a breath. When
+    // the chest turns far enough, the contact slides after it, in either
+    // direction, even if the player crosses the rear seam mid-step.
+    const FArm& Arm=Arms[0];
+    const FTransform Shoulder=Joint(Arm.Shoulder);
+    const FTransform Grip=Joint(Arm.Hand);
+    const FVector Hand=Grip.GetLocation();
+    const FVector Natural=Hand+OnDeck(Hand,Grip.TransformVector(Corner));
+    const double Goal=FMath::Atan2(Natural.Y,Natural.X)/Rad;
+    const double Gap=Grounded?FMath::UnwindDegrees(Goal-TrailYaw):0.;
+    const double Lag=Approach(Gap,FMath::Clamp(Gap,-2.4,2.4),8.5,Dt);
+    TrailYaw=Goal-FMath::Clamp(Lag,-12.,12.);
+    Grounded=true;
+    const FVector Contact=YawQ(TrailYaw).RotateVector({101.6,0.,Deck});
+
+    // A small shoulder rotation lets the wrist rise and fall around the
+    // fixed contact. Solve the shoulder/wrist/contact triangle without
+    // stretching either arm bone or losing the authored bend at the elbow.
+    const FVector A=Hand-Shoulder.GetLocation();
+    const FVector B=Contact-Shoulder.GetLocation();
+    const double Denom=A.Size()*B.Size();
+    const double Angle=FMath::Acos(FVector::DotProduct(A,B)/Denom);
+    const double Limit=FMath::Acos((A.SizeSquared()+B.SizeSquared()-Reach2)/(2.*Denom));
+    const FVector Axis=FVector::CrossProduct(A,B).GetSafeNormal();
+    const FQuat Pull(Axis,FMath::Clamp(Angle-Limit,-.75*Rad,6.85*Rad));
+    auto& Pose=Body->BoneSpaceTransforms;
+    auto Rotate=[&Pose](int32 Bone,const FQuat& Frame,const FQuat& Change)
+    {
+        const FQuat Rot=Pose[Bone].GetRotation()*Frame.Inverse()*Change*Frame;
+        Pose[Bone].SetRotation(Rot.GetNormalized());
+    };
+    Rotate(Arm.Shoulder,Shoulder.GetRotation(),Pull);
+
+    // If a long stride exhausts the shoulder's travel, slide radially
+    // along the boards. The glove and prop still share a single transform.
+    const FVector Wrist=Shoulder.GetLocation()+Pull.RotateVector(A);
+    const FQuat Frame=Pull*Grip.GetRotation();
+    const FVector Target=OnDeck(Wrist,Contact-Wrist);
+    Rotate(Arm.Hand,Frame,FQuat::FindBetweenVectors(Frame.RotateVector(Corner),Target));
+    const FVector ContactLocal=Joint(Arm.Hand).TransformPosition(Corner);
+    const FVector Along=(Wrist-ContactLocal).GetSafeNormal2D();
+    const FVector Point=ContactLocal*Stature;
+    Floor->SetVectorParameterValue(TEXT("DragPoint"),
+        FLinearColor(Point.X/Survey::WorldScale,Point.Y/Survey::WorldScale,Along.X,Along.Y));
+    ContactEffects(Point,Listener*Stature,Dt);
+    if(Review)
+    {
+        if(Point.ContainsNaN() || FMath::Abs(ContactLocal.Z-Deck)>.01)
+            UE_LOG(LogTemp,Error,TEXT("KEEP_DRAG FAIL time=%.2f height=%.4f"),Time,Point.Z);
+        if(int(Time*10.)!=int((Time-Dt)*10.))
+            UE_LOG(LogTemp,Display,TEXT("KEEP_DRAG time=%.2f x=%.2f y=%.2f height=%.4f lag=%.2f"),
+                Time,Point.X,Point.Y,Point.Z,FMath::UnwindDegrees(Goal-TrailYaw));
+    }
+}
+
 void UCourtWatch::TickComponent(float DeltaTime,ELevelTick Type,FActorComponentTickFunction* Tick)
 {
     Super::TickComponent(DeltaTime,Type,Tick);
-    if(GetOwner()->IsHidden()) return;
     auto* Player=GetWorld()->GetFirstPlayerController();
-    if(!Player) return;
+    if(GetOwner()->IsHidden() || !Player)
+    {
+        StopScrape();
+        HasPoint=false;
+        return;
+    }
     FVector Eye;
     FRotator View;
     Player->GetPlayerViewPoint(Eye,View);
     const FVector Target=Body->GetComponentTransform().InverseTransformPosition(Eye);
     const double Dt=FMath::Min(.075,double(DeltaTime));
-    const bool Sees=Target.Y> -785. || (Target.Y> -1640. && FMath::Abs(Target.X-62.)<165.);
+    // The road across the ravine lies above and beyond the deck.
+    const FVector Court=Target*Stature;
+    const bool Sees=FMath::Abs(Court.Z)<450. && Court.SizeSquared2D()<FMath::Square(1800.) &&
+        (Court.Y> -785. || (Court.Y> -1640. && FMath::Abs(Court.X-62.)<165.));
     const double Bearing=Sees?FMath::Atan2(Target.X,-Target.Y)/Rad:4.;
     const double PreviousChest=Facing+Torso;
     Turn(Bearing,Dt);
@@ -303,6 +380,7 @@ void UCourtWatch::TickComponent(float DeltaTime,ELevelTick Type,FActorComponentT
     Add(Spine,YawQ(.44*Torso)*FQuat(FVector::RightVector,Lean));
     Add(Chest,YawQ(.56*Torso));
     SwayArms(Facing+Torso-PreviousChest,Dt);
+    DragProp(Dt,Target);
     Add(Neck,FQuat(FVector::RightVector,-.82*Lean));
     for(int L=0;L<2;++L) Plant(Legs[L],L==Lead);
     // A small swing keeps the rear hem clear of the forward boot cuff.

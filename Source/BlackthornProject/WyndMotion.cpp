@@ -87,14 +87,14 @@ namespace Wynd::Motion
     // carries the heel farther back than the free and pistol poses.
     const FVector RightJoint(-.032,-.239,-.053);
     const FVector LeftJoint(.083,-.221,-.078);
-    const FVector SupportJoint(.090,-.213,-.093);
+    const FVector SupportJoint(.090,-.195,-.107);
     const FVector SupportAxis=FVector(.50,-.61,-.62).GetSafeNormal();
 
     // Preserve the length of the lower arm. Solve the elbow on the circle
     // shared by the shoulder and wrist spheres, with an outward bend.
     void Forearm(UStaticMeshComponent* Part,FVector Wrist,FQuat Hand,double Side,double Lift,double Gait,
                  double Reaching=0.,double Sweep=0.,double FollowCuff=0.,FVector ShoulderShift=FVector::ZeroVector,
-                 double Brace=0.,double CuffWidth=1.)
+                 double Brace=0.,double CuffWidth=1.,double Swivel=0.)
     {
         constexpr double Upper=.325,Lower=.285;
         const FVector Shoulder=FVector(-.068+.04*Lift,Side*.194,-.213+.035*Lift)+ShoulderShift;
@@ -116,7 +116,11 @@ namespace Wynd::Motion
         // Keep the supporting elbow outside the palm. At full extension
         // the sleeve otherwise points straight through the base of the thumb.
         Pole+=FVector(0.,Side*.28,.07)*Brace;
-        const FVector Bend=FVector::VectorPlaneProject(Pole,Axis).GetSafeNormal();
+        // Swivel on the shoulder-to-wrist circle. This moves the elbow
+        // independently of the glove without stretching either arm segment.
+        FVector Bend=FVector::VectorPlaneProject(Pole,Axis).GetSafeNormal();
+        if(Swivel!=0.)
+            Bend=FQuat(Axis,FMath::DegreesToRadians(Swivel)).RotateVector(Bend);
         const FVector Solved=Shoulder+Along*Axis+Bend*FMath::Sqrt(FMath::Max(0.,Upper*Upper-Along*Along));
         const FVector Elbow=FMath::Lerp(Solved,FVector(.13,.239,-.253),Reaching);
         // Share the turn of the palm with the forearm, leaving the remaining
@@ -359,7 +363,7 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
         }
     };
     auto BalanceHand=[&](FVector Wrist,FQuat Rotation,double Open,double Carry,double Load,double Stagger,
-                         double Braced=0.,double Compression=0.)
+                         double Braced=0.,double Compression=0.,double Swivel=0.)
     {
         // The shader stores both deltas from the same base. A cupped pose
         // takes precedence when the fingers are still closing.
@@ -375,14 +379,14 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
         // square straightens the elbow and hides the wrist inside the sleeve.
         // The shoulder gives after the heel rolls. The plate rides a
         // little way over the mail while the elbow takes the weight.
-        const FVector Shift=FVector(bRifle?.141:.102,.045,.008)*Braced+
+        const FVector Shift=FVector(bRifle?.151:.112,.077,.008)*Braced+
                             FVector(-.009,.003,-.006)*Compression;
         const double Follow=bKnife?0.:FMath::Lerp(Load*(.21+.58*Carry),.72,Braced);
         // Overlap the padded mail at the heel. Keep the sleeve width
         // constant as the support hand opens and returns.
         const FVector Cuff=Wrist+Rotation.RotateVector(SupportAxis)*(.002*Braced-.003*Compression);
         Forearm(LeftArm,Cuff,Rotation,-1.,Load,-Sway,0.,bKnife?Raised:0.,Follow,Shift,
-                Braced-.24*Compression,Supporting?1.12:1.);
+                Braced-.24*Compression,Supporting?1.12:1.,Swivel);
         return Centre;
     };
 
@@ -505,11 +509,11 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
         const auto LiftPose=Lift(Clock);
         const auto Twist=Lift(Clock-Load*(Heavy?.009:.006));
         const double Bounce=FMath::Sin(Phase-.55);
-        // Bring the rear of the rig in toward the centre of the frame.
-        // Pair the yaw with a lateral shift to keep the tip near its old
-        // screen position, fading both out for the authored reload and run.
-        const double Aligned=Raised*(1.-Load)*(1.-Run);
-        const FRotator Ready=Heavy?FRotator(4.8,-9.9+3.4*Aligned,1.):FRotator(5.35,-12.1+4.3*Aligned,.7);
+        // Frame the glove just right of centre. Let the rig cross back
+        // towards the middle for the reload, ahead of the returning hand.
+        const double Framing=Raised*(1.-Run)*(1.-Ease(.018,.20)+Ease(.65,.965));
+        const FRotator Ready=Heavy?FRotator(4.8-.25*Framing,-9.9+8.1*Framing,1.):
+                                   FRotator(5.35-.60*Framing,-12.1+9.*Framing,.7);
         const double Inertia=Drag*(1.-.62*Load);
         const FRotator Angles=Ready+DrawPose.Angles+Twist.Angles+FloatAngles*Inertia+
             Kick+FRotator(.26*Breath-.81*Lag.X*Drag,.36*Drift-.91*Lag.Y*Drag,.36*Breath-.91*Lag.Y*Drag)+
@@ -517,7 +521,8 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
             FRotator((Heavy?-11.:-9.)-3.15*Bob+1.05*Rock,(Heavy?-29.:-33.)+5.7*Rock,
                      (Heavy?21.:25.)+6.1*Arc-1.2*Bob)*Run;
         const FQuat Grip=Angles.Quaternion()*Axis;
-        const FVector Home=Heavy?FVector(.451,.129-.034*Aligned,-.190):FVector(.454,.119-.030*Aligned,-.175);
+        const FVector Home=Heavy?FVector(.451,.129,-.190)+FVector(.014,.022,.016)*Framing:
+                                 FVector(.454,.119,-.175)+FVector(.010,.024,.005)*Framing;
         const FVector Pivot=Home+(Ready.Quaternion()*Axis).RotateVector(RightJoint)+
             DrawPose.Position+LiftPose.Position+FloatOffset*Inertia+
             FVector(-Retreat,-.25*Retreat,.19*Retreat-.0018*Pressure)+
@@ -599,7 +604,14 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
                                (1.-.82*FMath::Min(1.,Compression));
         const double Spread=FMath::Max(Reach,Release-Close);
         const double Open=FMath::Lerp(GripShift,1.,Spread)*(1.-Cup);
-        BalanceHand(Wrist,Hand,Open,Cup,.42+.55*Load,1.84*(1.-Cup),Braced,Compression);
+        // Open the elbow as the hand leaves, fold it in on the low arc,
+        // then lead the reach with the elbow. Let the last turn finish
+        // after the fingers make contact, on a slower clock than the wrist.
+        const double Swivel=(Heavy?10.:12.)*Framing
+            -19.*FlexPulse(U,.010,.142,.331)
+            +7.*FlexPulse(U,.25,.399,.573)
+            -(Heavy?27.:24.)*FlexPulse(U,.47,.677,.955);
+        BalanceHand(Wrist,Hand,Open,Cup,.42+.55*Load,1.84*(1.-Cup),Braced,Compression,Swivel);
         const double Wrap=(1.-Ease(.012,.092)+Ease(.755,.867))*(1.-Reach);
         Finish->SetVectorParameterValue(TEXT("HandShade"),FLinearColor(Support.Y*100.,Support.Z*100.,Wrap,Cup));
         return;

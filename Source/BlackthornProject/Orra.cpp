@@ -178,9 +178,12 @@ void AGroundsMode::SetRoom(EOrraRoom Next)
     const double Began=FPlatformTime::Seconds();
     if(Room==EOrraRoom::Keep)
     {
+        SwingPortal(true,0.f);
         for(auto& Bay:KeepBays) Bay->Destroy();
         KeepBays.Reset();
         KeepMaterials.Reset();
+        KeepStandards.Reset();
+        CourtDraft=FKeepDraft{};
     }
     if(Interior)
     {
@@ -191,9 +194,10 @@ void AGroundsMode::SetRoom(EOrraRoom Next)
         HouseDoor=nullptr;
     }
     Room=Next;
+    if(PosternView) PosternView->SetActorHiddenInGame(Next==EOrraRoom::Keep);
     const bool Outside=Next==EOrraRoom::Outside;
-    Sun->SetVisibility(Outside);
-    SkyLight->SetVisibility(Outside);
+    Sun->SetVisibility(Outside || Next==EOrraRoom::Keep);
+    SkyLight->SetVisibility(Outside || Next==EOrraRoom::Keep);
     if(Outside)
     {
         CryptAssets.Reset();
@@ -288,11 +292,7 @@ const TCHAR* ARoamController::DoorPrompt() const
     {
         if(FacingGate() || FacingWestDoor()) return TEXT("to enter");
     }
-    else if(Here==EOrraRoom::Keep)
-    {
-        if(P.X<3.64 && FMath::Abs(P.Y)<2.32 && FMath::Abs(P.Z)<2. && Forward.X<-.54)
-            return TEXT("Return to the forecourt");
-    }
+    else if(Here==EOrraRoom::Keep) return nullptr;
     else if(Here==EOrraRoom::Nave)
     {
         if(P.X<3.6 && FMath::Abs(P.Y)<2.32 && Forward.X<-.45) return TEXT("Return to the churchyard");
@@ -308,15 +308,6 @@ bool ARoamController::TakeDoor()
     if(!DoorPrompt()) return false;
     if(const auto* Door=FacingHome()) return CrossThreshold(*Door);
     const EOrraRoom From=Room();
-    if(From==EOrraRoom::Keep)
-        return FinishTravel(BlackKeep::Landing()*Survey::WorldScale,FRotator(0.,180.,0.));
-    if(From==EOrraRoom::Outside && FacingGate())
-    {
-        bGateOpening=false;
-        if(!FinishTravel((BlackKeep::Hall()+FVector(2.4,0.,.98))*Survey::WorldScale,FRotator(6.,0.,0.))) return false;
-        GetWorld()->GetAuthGameMode<AGroundsMode>()->SetRoom(EOrraRoom::Keep);
-        return true;
-    }
     const bool Leaving=From==EOrraRoom::Nave && GetPawn()->GetActorLocation().X/Survey::WorldScale-Orra::Origin(From).X<3.6;
     if(Leaving) return FinishTravel(Orra::Porch()*Survey::WorldScale,FRotator(-6.,-90.,0.));
     const bool Down=From==EOrraRoom::Nave;

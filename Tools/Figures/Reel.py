@@ -34,6 +34,17 @@ r.image_settings.media_type = 'VIDEO'
 r.ffmpeg.format = 'MPEG4'
 r.ffmpeg.codec = 'H264'
 r.ffmpeg.constant_rate_factor = 'HIGH'
+if '--guard' in sys.argv and '--audio' in sys.argv:
+    import wave
+    mix = source.parents[1] / 'BouncedWavFiles' / (title + '.wav')
+    if not mix.is_file():
+        mix = root / 'Saved/BouncedWavFiles' / (title + '.wav')
+    with wave.open(str(mix), 'rb') as sound:
+        assert abs(sound.getnframes()/sound.getframerate()-count/r.fps) < .04
+        assert sound.getnchannels() == 2
+    scene.sequence_editor.strips.new_sound(title+' Mix', str(mix), 2, 1)
+    r.ffmpeg.audio_codec = 'AAC'
+    r.ffmpeg.audio_bitrate = 192
 r.filepath = str(root / f'docs/design/characters/{title}.mp4')
 r.use_file_extension = False
 b.ops.render.render(animation=True)

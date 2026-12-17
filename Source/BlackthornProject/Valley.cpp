@@ -183,7 +183,7 @@ namespace
                     const FColor T(Pack(Oct.X),Pack(Oct.Y),Pack(Track.X*.2),Exposure[I*Size+J]);
                     const int32 Id=Earth.Push({N,E,H},Normal.GetSafeNormal(),T,47,Road-Shore);
                     Earth.UV[Id].X+=.375*FMath::Max(Track.Y,0.f);
-                    if(I>Row && J>Col)
+                    if(I>Row && J>Col && Survey::PortalMargin(N-1.,E-1.)<=0.)
                     {
                         const int A0=Id-Cols-2,B0=Id-Cols-1,C0=Id-1;
                         if(Ground.AcrossSlope(I-1,J-1))
@@ -404,11 +404,21 @@ namespace
             Kit.Slope(Cliff[I%3],V(N,E,69.+R.FRandRange(-4.,8.)),
                 FRotator(16.,88.+R.FRandRange(-12.f,12.f),9.),V(1.44,1.39,R.FRandRange(1.61f,2.36f)));
         }
-        for(double N=224.;N<244.;N+=6.1)
+        // Keep the inside of the Fir Wood dogleg open. A bed extending
+        // beyond the end of the rising pitch used to bridge the turn and
+        // cut through the next path. Follow the surveyed bank instead.
+        for(const auto& S:Survey::Streets())
+        if(S.Type==Survey::Ledge && S.A.X==241. && S.A.Y==81.)
         {
-            const double E=81.+(N-241.)*.21+8.91;
-            Kit.Slope(Cliff[R.RandRange(0,2)],V(N,E,86.+.1*(N-196.)+5.),
-                FRotator(8.,-88.+R.FRandRange(-12.f,12.f),9.),V(1.24,1.28,R.FRandRange(1.58f,2.69f)));
+            const V Run=(S.B-S.A).GetSafeNormal2D(),Face=Z^Run;
+            for(double T:{.43,.73,.98})
+            {
+                const V Scale(1.13,.84,R.FRandRange(1.42f,2.08f));
+                const FRotator Tilt(2.,Face.Rotation().Yaw+R.FRandRange(-4.f,4.f),R.FRandRange(-3.f,3.f));
+                V P=FMath::Lerp(S.A,S.B,T)-Face*(S.Half+8.);
+                P.Z=FMath::Min(P.Z+4.,Understory::FloorAt(P.X,P.Y)+Scale.Z*5.);
+                Kit.Slope(Cliff[R.RandRange(0,2)],P,Tilt,Scale);
+            }
         }
     }
 }

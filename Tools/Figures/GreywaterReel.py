@@ -1,5 +1,5 @@
-"""Studio gait study for V7, --v8 or --v9. Use --bridge or --wind for Unreal
-or --compare <previous capture folder> to review matching strides."""
+"""Studio gait study for V7, --v8 or --v9. Use --bridge or --wind for Unreal.
+Pass a previous capture folder to --compare for strides or --compare-hair for wind."""
 from pathlib import Path
 from mathutils import Vector
 from math import pi, cos, sin, radians
@@ -107,7 +107,7 @@ def bridge(wind=False):
     scene.view_settings.view_transform = 'Standard'
     source = 'Valehorsewind' if wind else 'Valehorsecheck'
     folder = ROOT/'Saved/Dev'/source/'Saved/Screenshots/WindowsEditor'
-    count = 348 if wind else 120+sum(gait.frames*(3 if i==0 else 4) for i,gait in enumerate(GAITS))
+    count = 3*174 if wind else 120+sum(gait.frames*(3 if i==0 else 4) for i,gait in enumerate(GAITS))
     prefix = 'Wind' if wind else 'Bay'
     mode = 'wind' if wind else 'film'
     shots = [folder/f'{prefix}{i:03d}.png' for i in range(count)]
@@ -126,8 +126,8 @@ def bridge(wind=False):
     movie(scene,'ValeHorse-Wind.mp4' if wind else 'ValeHorse-Bridge.mp4')
 
 
-def compare(previous):
-    """Play matching pairs of strides, then replay each at half speed."""
+def compare(previous,hair=False):
+    """Play matching views at full and half speed without rescaling the pixels."""
     b.ops.wm.read_factory_settings(use_empty=True)
     scene = b.context.scene
     scene.view_settings.view_transform = 'Standard'
@@ -136,7 +136,18 @@ def compare(previous):
     r.resolution_x,r.resolution_y = 1920,1080
     r.resolution_percentage = 100
     r.fps = FPS
-    current = ROOT/'Saved/Dev/Valehorsecheck/Saved/Screenshots/WindowsEditor'
+    review = 'Valehorsewind' if hair else 'Valehorsecheck'
+    current = ROOT/'Saved/Dev'/review/'Saved/Screenshots/WindowsEditor'
+    if hair:
+        # HorseReview holds the pose for 174 frames before the cut to profile.
+        shots = [('Gust and recovery','Wind',0,104),('Breeze','Wind',104,70)]
+    else:
+        shots = []
+        at = 120
+        for i,gait in enumerate(GAITS):
+            title = ('Walk','Trot','Canter, left lead','Canter, right lead')[i]
+            shots.append((title,'Bay',at,gait.frames*2))
+            at += gait.frames*(3 if not i else 4)
     def caption(text,channel,start,length,x,y,font,size,color):
         strip = strips.new_effect(text,type='TEXT',channel=channel,
                                   frame_start=start,length=length)
@@ -149,21 +160,18 @@ def compare(previous):
             strip.font = b.data.fonts.load(str(path),check_existing=True)
     start = 1
     for repeats in (1,2):
-        at = 120
-        for i,gait in enumerate(GAITS):
-            frames = [f'Bay{n:03d}.png' for n in range(at,at+gait.frames*2)
+        for title,prefix,at,count in shots:
+            frames = [f'{prefix}{n:03d}.png' for n in range(at,at+count)
                       for _ in range(repeats)]
-            at += gait.frames*(3 if not i else 4)
             for channel,folder in enumerate((previous,current),1):
                 assert all((folder/name).is_file() for name in frames)
-                cut = strips.new_image(gait.name,str(folder/frames[0]),channel,start)
+                cut = strips.new_image(title,str(folder/frames[0]),channel,start)
                 for name in frames[1:]:
                     cut.elements.append(name)
                 cut.duration = len(frames)
                 assert (cut.elements[0].orig_width,cut.elements[0].orig_height)==(1600,900)
                 cut.crop.min_x = cut.crop.max_x = 322
                 cut.transform.offset_x = -480 if channel==1 else 480
-            title = ('Walk','Trot','Canter, left lead','Canter, right lead')[i]
             rate = 'REAL TIME' if repeats==1 else 'HALF SPEED'
             caption(title+'      /      '+rate,3,start,len(frames),.5,.042,
                     'segoeui.ttf',33,(.88,.78,.61))
@@ -173,10 +181,10 @@ def compare(previous):
     scene.frame_start,scene.frame_end = 1,start-1
     if '--proof' in sys.argv:
         scene.frame_set(9)
-        r.filepath = str(TEMP/'Stride.png')
+        r.filepath = str(TEMP/('Hair.png' if hair else 'Stride.png'))
         b.ops.render.render(write_still=True)
         return
-    movie(scene,'ValeHorse-Stride.mp4')
+    movie(scene,'ValeHorse-Hair.mp4' if hair else 'ValeHorse-Stride.mp4')
 
 
 def assemble():
@@ -228,6 +236,8 @@ if __name__=='__main__' and ('--bridge' in sys.argv or '--wind' in sys.argv):
     bridge('--wind' in sys.argv)
 elif __name__=='__main__' and '--compare' in sys.argv:
     compare(Path(sys.argv[sys.argv.index('--compare')+1]).resolve())
+elif __name__=='__main__' and '--compare-hair' in sys.argv:
+    compare(Path(sys.argv[sys.argv.index('--compare-hair')+1]).resolve(),hair=True)
 elif __name__=='__main__':
     if '--encode' not in sys.argv:
         render()

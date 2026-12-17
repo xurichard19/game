@@ -25,6 +25,7 @@ private:
 struct FWyndWalk
 {
     bool Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector Origin,int32 Lane);
+    bool PlanFord(const UFigureSteps& Clip);
     void Evaluate(const UFigureSteps& Clip,double Seconds,TArrayView<FTransform> Pose) const;
     bool Inspect(const UFigureSteps& Clip,const FWyndSurface& Ground) const;
     double Enter=0.,Leave=0.,Duration=0.;
@@ -50,7 +51,10 @@ private:
     FLeg Legs[2];
     int32 Pelvis,Chest,Spine,Head,Train;
     int32 Join,First,Other,Last;
-    bool Mage=false,Knight=false;
+    bool Mage=false,Knight=false,Ford=false;
+    bool Bind(const UFigureSteps& Clip,int32 Lane);
+    void SmoothPath(const UFigureSteps& Clip,TFunctionRef<double(FVector)> Height);
+    double StepLength=0.;
     FVector Home;
     FQuat Down;
     double Pace=0.;

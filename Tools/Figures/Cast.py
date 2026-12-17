@@ -174,11 +174,52 @@ def bake(col,name):
         stream.write(data.tobytes())
     print(name,'V',len(v),'T',len(f),'extents',v.min(0),v.max(0),'finishes',np.unique(ids),'seconds',round(time.perf_counter()-started,1),flush=True)
 
+def loose_robe(col):
+    """Recut the archived High Wynd sculpt before mesh and weight export."""
+    fastenings=('Sash |','Narrow girdle','Sewn edging','Chain of office',
+                'Cabochon setting','Hollow boss','Boss inlay','Fluted star')
+    panels=('Undergown','Outer robe','Orphrey','Twisted selvage','Worn couching','Plaited trim')
+
+    def smooth(t):
+        t=np.clip(t,0.,1.)
+        return t*t*(3.-2.*t)
+
+    def drape(points,width):
+        p=np.empty((len(points),width),'f')
+        points.foreach_get('co',p.ravel())
+        x,y,z=p[:,:3].T
+        # Let the existing hem and train keep their ground contacts. Carry
+        # the open front and both stitched facings up beneath the mantle.
+        t=smooth((z-.42)/.73)
+        a=np.arctan2(x,-y)
+        # Release the gathers at the former girdle. Long ridges are shared
+        # by the velvet, its braid and the darker layer behind the opening.
+        folds=.011*np.sin(14*a+.9*np.sin(3*a)+1.6*z)+.005*np.cos(23*a-2*z)
+        fullness=.048*smooth((z-.43)/.56)+.027*smooth((z-.91)/.24)
+        tuck=smooth((z-1.035)/.115)
+        x+=(fullness+folds*t)*np.sin(a)
+        y-=(.82*fullness+folds*t-.026*tuck)*np.cos(a)
+        z+=.378*t
+        points.foreach_set('co',p.ravel())
+
+    for ob in list(col.objects):
+        if ob.name.startswith(fastenings):
+            col.objects.unlink(ob)
+        elif ob.name.startswith(panels):
+            if ob.type=='MESH':
+                drape(ob.data.vertices,3)
+                ob.data.update()
+            else:
+                for spline in ob.data.splines:
+                    drape(spline.points,4)
+    b.context.view_layer.update()
+
 def open_cast():
     b.ops.wm.open_mainfile(filepath=str(FOLDER/'HighWynd.blend'))
     figures={o['Model']:col for col in b.context.scene.collection.children
              for o in col.objects if not o.parent and 'Model' in o}
     assert set(figures)==set(NAMES),sorted(figures)
+    loose_robe(figures['ValeSorcerer'])
     return figures
 
 if __name__=='__main__':

@@ -30,6 +30,7 @@ public:
     static void OnWynd(AActor* Owner,const TMap<FName,FTransform>& Origins,
                        const TMap<FName,TArray<FTransform>>& Models);
     static void InCrypt(AActor* Owner);
+    static void AtFord(AActor* Owner);
     virtual void TickComponent(float Dt,ELevelTick Type,FActorComponentTickFunction* Tick) override;
     bool CheckReview() const;
     bool CheckStairs() const;
@@ -38,7 +39,7 @@ private:
     UPROPERTY() TArray<TObjectPtr<UFigureSteps>> Steps;
     UPROPERTY() TArray<TObjectPtr<UPoseableMeshComponent>> Meshes;
     TArray<FFigurePath> Paths;
-    bool Crypt=false, Still=false, Grounded=true;
+    bool Crypt=false, Still=false, Grounded=true, Ford=false;
     void Add(FName Model,const FTransform& Origin,int32 Pose);
     void PoseAt(int32 Index,double WalkWeight);
 };

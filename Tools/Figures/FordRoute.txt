@@ -1,0 +1,6 @@
+FordLanding -328 -55 77 -12 0 3
+FordBank -328 -55 77 -12 0 3
+FordWalker -325 -53 123 -12 0 3
+FordClose -324 -52 145 -16 0 3
+FordPassing -324 -52 145 -16 0 3
+FordTrail -322 -54 134 -10 0 3

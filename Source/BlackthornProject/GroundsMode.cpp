@@ -1,4 +1,5 @@
 #include "GroundsMode.h"
+#include "FigureMovement.h"
 #include "Explorer.h"
 #include "Survey.h"
 #include "Engine/World.h"
@@ -57,33 +58,71 @@ void AGroundsMode::PrepareInteriors(FVector Position)
 {
     PrepareWynd(Position);
     // Stream on approach, retaining the kit across room changes and short
-    // retreats. Only entering a door creates lights, actors and collision.
+    // retreats. The exposed cliff and its watch are part of the landscape.
     auto Warm=[this,Position](TSharedPtr<FStreamableHandle>& Assets,FVector Gate,
-                         const TCHAR* Material,std::initializer_list<const TCHAR*> Models)
+                         const TCHAR* Asset,std::initializer_list<const TCHAR*> Models,double Near=19.)
     {
         const double Range=FVector::DistSquared(Position,Gate*Survey::WorldScale);
-        if(Range>FMath::Square(38.*Survey::WorldScale)) { Assets.Reset(); return; }
-        if(Assets || Range>FMath::Square(19.*Survey::WorldScale)) return;
+        if(Range>FMath::Square((Near+19.)*Survey::WorldScale)) { Assets.Reset(); return; }
+        if(Assets || Range>FMath::Square(Near*Survey::WorldScale)) return;
         TArray<FSoftObjectPath> Paths;
         Paths.Reserve(Models.size()+1);
-        Paths.Emplace(Material);
-        if(&Assets==&KeepAssets) Paths.Emplace(TEXT("/Game/Figures/ValeHeadsman_Steps.ValeHeadsman_Steps"));
+        Paths.Emplace(Asset);
+        if(&Assets==&KeepAssets)
+            Paths.Emplace(TEXT("/Game/Materials/M_KeepStandard.M_KeepStandard"));
         for(const TCHAR* Key:Models)
             Paths.Emplace(FString::Printf(TEXT("/Game/Workshop/Vale%s.Vale%s"),Key,Key));
         Assets=UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
     };
+    Warm(FordAssets,Survey::FordPin()/Survey::WorldScale,TEXT("/Game/Figures/ValeSorcerer_Steps.ValeSorcerer_Steps"),{},82.);
+    if(FordAssets && FordAssets->HasLoadCompleted() && !FordMage)
+    {
+        FordMage=SpawnStaticGroup(FVector::ZeroVector);
+        UFigureMovement::AtFord(FordMage);
+    }
+    if(!FordAssets && FordMage)
+    {
+        FordMage->Destroy();
+        FordMage=nullptr;
+    }
+    // The outer road sees the west ledge independently of the gate.
+    Warm(WatchAssets,Survey::Postern(),TEXT("/Game/Figures/ValeHeadsman_Steps.ValeHeadsman_Steps"),
+        {TEXT("YardRelics"),TEXT("YardOssuary")},77.);
+    if(WatchAssets && WatchAssets->HasLoadCompleted()) PostExecutioner();
+    if(!WatchAssets && CliffWatch)
+    {
+        CliffWatch->Destroy();
+        CliffWatch=nullptr;
+    }
     Warm(KeepAssets,BlackKeep::Gate(),TEXT("/Game/Materials/M_WyndFlame.M_WyndFlame"),{
-        TEXT("StairSconce"),TEXT("StairVault"),TEXT("FeastBay"),TEXT("FeastBoard"),
-        TEXT("FeastBorder"),TEXT("FeastEnds"),TEXT("FeastFlags"),TEXT("FeastPass"),
+        TEXT("StairSconce"),TEXT("StairVault"),TEXT("FeastBoard"),
+        TEXT("GrandFlanks"),TEXT("GrandVault"),TEXT("GrandCornice"),TEXT("GrandRail"),
+        TEXT("GrandEnds"),TEXT("GrandInlay"),TEXT("GrandCorona"),
+        TEXT("RoyalScreen"),TEXT("PorterScreen"),
+        TEXT("FeastBorder"),TEXT("FeastFlags"),TEXT("FeastPass"),
         TEXT("FeastPier"),TEXT("FeastSupper"),TEXT("FeastWall"),TEXT("FeastWheel"),
         TEXT("CourtArcade"),TEXT("CourtCrown"),TEXT("CourtDoor"),TEXT("CourtPier"),
         TEXT("CourtRoof"),TEXT("CourtScreen"),TEXT("CourtTruss"),TEXT("CourtWall"),
         TEXT("SeatBrazier"),TEXT("SeatCrest"),TEXT("SeatDais"),TEXT("SeatRunner"),
         TEXT("SeatStandard"),TEXT("SeatThrone"),TEXT("GaolVault"),TEXT("GaolPier"),
         TEXT("GaolLamp"),TEXT("GaolCell"),TEXT("GaolOpen"),TEXT("GaolEntry"),
-        TEXT("GaolWatch"),TEXT("GaolSluice"),TEXT("YardFlags"),TEXT("YardGate"),
-        TEXT("YardEdge"),TEXT("YardStage"),TEXT("YardScars"),TEXT("YardRidge"),
-        TEXT("YardSky"),TEXT("YardRelics"),TEXT("YardOssuary")
+        TEXT("GaolWatch"),TEXT("GaolSluice"),TEXT("KeepLink"),
+        TEXT("GaolWard"),TEXT("CellarCross"),TEXT("CellarDoor"),
+        TEXT("ViseEast"),TEXT("ViseWest"),TEXT("Turnpike"),
+        TEXT("TowerBelfry"),TEXT("TowerCentre"),TEXT("TowerCrown"),TEXT("TowerLeft"),
+        TEXT("TowerLoom"),TEXT("TowerMews"),TEXT("TowerOrrery"),TEXT("TowerPhysic"),
+        TEXT("TowerPorter"),TEXT("TowerRight"),TEXT("TowerShell"),TEXT("TowerVigil"),
+        TEXT("PrivyAltar"),TEXT("PrivyBath"),TEXT("PrivyBeam"),TEXT("PrivyBed"),
+        TEXT("PrivyBlue"),TEXT("PrivyCabinet"),TEXT("PrivyChair"),TEXT("PrivyChess"),
+        TEXT("PrivyCoffer"),TEXT("PrivyFire"),TEXT("PrivyFont"),TEXT("PrivyGate"),
+        TEXT("PrivyHart"),TEXT("PrivyLamp"),TEXT("PrivyPew"),TEXT("PrivyRecord"),
+        TEXT("PrivyRug"),TEXT("PrivySeal"),TEXT("PrivyShelf"),TEXT("PrivySupper"),
+        TEXT("PrivyTile"),TEXT("PrivyWall"),TEXT("PrivyWindow"),TEXT("CellarArch"),
+        TEXT("CellarBay"),TEXT("CellarBridge"),TEXT("CellarCasks"),TEXT("CellarDocket"),
+        TEXT("CellarLight"),TEXT("CellarScreen"),TEXT("CellarSeizure"),TEXT("CellarStores"),
+        TEXT("CellarTithe"),TEXT("CellarVintner"),TEXT("CellarWall"),TEXT("HouseholdWest"),
+        TEXT("HouseholdEast"),TEXT("BakeHouse"),TEXT("Kitchen"),TEXT("Buttery"),
+        TEXT("Constable"),TEXT("Council"),TEXT("Accounts")
     });
     Warm(ChurchAssets,Orra::West(),TEXT("/Game/Materials/M_Orra.M_Orra"),{
         TEXT("OrraMarble"),TEXT("OrraIntarsia"),TEXT("OrraDome"),TEXT("OrraVault"),

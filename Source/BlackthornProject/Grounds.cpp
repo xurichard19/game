@@ -1,8 +1,11 @@
 #include "GroundsMode.h"
 #include "VesperStalker.h"
+#include "WyndPhysician.h"
+#include "WyndHorse.h"
 #include "Survey.h"
 #include "Masonry.h"
 #include "Workshop.h"
+#include "Hollows.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -59,45 +62,21 @@ void AGroundsMode::BuildWorld()
     Kit.Prepare();
     ValeTerrain(Estate,Surface,Water,Kit,GroundPlans);
     Vale.StreetLife();
-    // The sculpted crags have a common eight-by-fourteen metre footprint.
-    // Give the solid core an elliptical collision hull. Small flakes and
-    // projecting ledges stay clear of the walker's capsule.
-    constexpr int Sides=12;
-    V Ring[Sides];
-    for(int I=0;I<Sides;++I)
-    {
-        const double A=I*(2.*UE_DOUBLE_PI/Sides);
-        Ring[I]=V(255.*FMath::Cos(A),475.*FMath::Sin(A),-870.);
-    }
-    for(const TCHAR* Name:{TEXT("ValeCragA"),TEXT("ValeCragB"),TEXT("ValeCragC")})
-    if(const auto* Formation=Kit.Models.Find(FName(Name)))
-    for(const FTransform& M:*Formation)
-    {
-        const V Centre=M.GetLocation()*.01;
-        const double Gap=Survey::RoadDistance(Centre.X,Centre.Y);
-        if(Gap<3.)continue;
-        const V Rise=M.TransformVector(V(0.,0.,1650.))*.01;
-        const V First=M.TransformPosition(Ring[0])*.01;
-        V A=First;
-        for(int I=1;I<=Sides;++I)
-        {
-            const V B=I==Sides ? First : M.TransformPosition(Ring[I])*.01;
-            Vale.Blockers.Quad(A,B,B+Rise,A+Rise,Stone);
-            if(I>1 && I<Sides) Vale.Blockers.Triangle(First+Rise,A+Rise,B+Rise,Stone,0);
-            A=B;
-        }
-    }
     Vale.Floor.Submit(Estate,Surface,true,false,true,true);
     Vale.Blockers.Submit(Estate,Surface,true,false,false,true);
     Vale.Trim.Submit(Estate,Surface,false);
     Wilds(Estate,Surface,Leaves,Kit,Plots);
+    WardGrille=Hollows::Build(Estate,Kit);
     StoneMaterial=UMaterialInstanceDynamic::Create(
         LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Inn.M_Inn")),Estate);
     check(StoneMaterial);
     Kit.Submit(Estate,StoneMaterial);
+    UWyndPhysician::Station(Estate,Kit.Models);
+    AWyndHorse::Place(GetWorld(),Kit.Models);
     NewObject<UVesperStalker>(Estate)->RegisterComponent();
     BuildPortal(Estate,false);
     BuildPortal(Estate,true);
+    BuildWestCliff();
     UE_LOG(LogTemp,Display,TEXT("VALE_LOAD %.3f seconds including asset loads"),FPlatformTime::Seconds()-Began);
     // Sculpted banks occupy the hollows below the skyline. Back faces give
     // each pixel one ray exit, including when walking inside the cloud.
@@ -356,9 +335,9 @@ void AGroundsMode::SetSky(Roam::ESky Sky)
     const bool bNight=Sky==Roam::ESky::Night;
     const bool Grey=Sky==Roam::ESky::Overcast;
     if (!SkyMaterial || !SkyLight || !Sun || !Haze) return;
-    if(Room==EOrraRoom::Keep) { LightKeep(); return; }
     if(Room==EOrraRoom::Wynd) { LightWynd(); return; }
-    if(Room!=EOrraRoom::Outside) { LightChurch(); return; }
+    if(Room!=EOrraRoom::Outside && Room!=EOrraRoom::Keep) { LightChurch(); return; }
+    LightKeep();
 
     // The sun clears the High Arch when seen from Market Bridge. Use one
     // direction for its disc, the lit banks of mist and cast shadows.

@@ -1,4 +1,5 @@
 #include "Explorer.h"
+#include "Hollows.h"
 #include "DynamicRHI.h"
 #include "RenderTimer.h"
 #include "WyndSidearm.h"
@@ -167,12 +168,20 @@ void AWalker::Tick(float Dt)
     const EOrraRoom Here=PC?PC->Room():EOrraRoom::Outside;
     const bool Inside=Here!=EOrraRoom::Outside;
     const bool Home=Here==EOrraRoom::Wynd;
+    if(!Inside)
+        if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>())
+            Mode->ApproachGrille(GetActorLocation()/Survey::WorldScale,Dt);
     if(!Inside && FApp::CanEverRender())
         if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>())
         {
             Mode->PrepareInteriors(GetActorLocation());
         }
-    const int32 Rain=PC && !Inside ? PC->Controls().Rain : 0;
+    const bool Exposed=Here==EOrraRoom::Keep && BlackKeep::OpenAir(GetActorLocation()/Survey::WorldScale-BlackKeep::Hall());
+    // Shafts are part of the surface world. Shelter the whole rain volume
+    // once under the ridge while keeping weather on the outside stone.
+    const FVector GroundPoint=GetActorLocation()/Survey::WorldScale;
+    const bool InRock=!Inside && Hollows::UnderHill(GroundPoint);
+    const int32 Rain=PC && (!Inside || Exposed) ? PC->Controls().Rain : 0;
     if(Rain!=LastRain)
     {
         if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>()) Mode->SetRain(Rain);
@@ -180,8 +189,8 @@ void AWalker::Tick(float Dt)
     }
     if(!Inside) UpdateRiver(Dt,Rain);
     else Current=0.f;
-    if (Rain || RainMesh) UpdateRain(Rain);
-    const float RainNoise=Home?.009f*PC->Controls().Rain:(Rain==2?.092f:Rain?.038f:0.f)*(1.f-.68f*Shelter);
+    if (Rain || RainMesh) UpdateRain(InRock?0:Rain);
+    const float RainNoise=InRock?0.f:Home?.009f*PC->Controls().Rain:(Rain==2?.092f:Rain?.038f:0.f)*(1.f-.68f*Shelter);
     RainVolume=FMath::FInterpTo(RainVolume,RainNoise,Dt,4.f);
     // Couple the camera and footfall to distance travelled, including
     // when sound is disabled. Do not rotate the aim or move the capsule.
@@ -195,7 +204,7 @@ void AWalker::Tick(float Dt)
         const bool Right=int32(Next)%2!=0;
         const FVector Foot=(GetActorLocation()+GetActorRightVector()*(Right?11.:-11.)-
             FVector::UpVector*GetCapsuleComponent()->GetScaledCapsuleHalfHeight())/Survey::WorldScale;
-        bStoneStep=Inside || Survey::Court(Foot.X,Foot.Y) || Survey::OnBridge(Foot.X,Foot.Y);
+        bStoneStep=Inside || InRock || Survey::Court(Foot.X,Foot.Y) || Survey::OnBridge(Foot.X,Foot.Y);
         if(!bStoneStep && Survey::RoadDistance(Foot.X,Foot.Y)<.45)
         {
             // The cart roads and woodland paths are earth. Resolve a stone
@@ -240,6 +249,10 @@ void AWalker::Tick(float Dt)
     // Filtered wind and short gravel/stone transients.
     if (Wind->GetAvailableAudioByteCount()>1920) return;
     const bool bStone = bStoneStep;
+    // A low, diffuse return from the walls. Keep the taps on the same
+    // 24 kHz clock as the stone steps and splashes which excite them.
+    if(InRock && CaveTail.IsEmpty()) CaveTail.AddZeroed(4096);
+    if(!InRock && !CaveTail.IsEmpty()) CaveTail.Reset();
     // Linear interpolation is sufficient for the two sub-hertz wind envelopes.
     int16 Samples[960];
     auto GustAt=[](double T){return .68f+.16f*FMath::Sin(T*.86)+.13f*FMath::Sin(T*1.59);};
@@ -261,7 +274,15 @@ void AWalker::Tick(float Dt)
         Air+=Current*(.63f*(Rush-Bubble)+.17f*(High-Rush))*(.88f+.12f*Gust);
         const float Splash=Spray*(.63f*(High-Bubble)+.48f*(Rush-Low)+.21f*Spray*Noise);
         Spray*=.99953f;
-        if(Home)
+        if(InRock)
+        {
+            const float Return=.47f*CaveTail[(CaveWrite-977)&4095]+.31f*CaveTail[(CaveWrite-2073)&4095]
+                +.22f*CaveTail[(CaveWrite-3861)&4095];
+            CaveTail[CaveWrite]=Gain*(Foot+Splash)+.64f*Return;
+            CaveWrite=(CaveWrite+1)&4095;
+            Air=.083f*Air+.46f*Return+.0019f*(FMath::Sin(AudioTime*240.)+FMath::Sin(AudioTime*241.2));
+        }
+        else if(Home)
         {
             // Keep only rain and wind in the head-locked ambience. The fire
             // is a separate spatial sound attached to the occupied room.
@@ -507,6 +528,7 @@ bool ARoamController::Travel(FVector2D UV)
 
 bool ARoamController::JumpToLandmark(ELandmark Destination)
 {
+    if (Destination==ELandmark::Hollows) return FinishTravel(Survey::HollowSpawn(),Survey::HollowView());
     if (Destination==ELandmark::Overlook) return FinishTravel(Survey::OverlookSpawn(),Survey::OverlookView());
     if (Destination==ELandmark::Wynd) return FinishTravel(Survey::WyndSpawn(),Survey::WyndView());
     if (Destination==ELandmark::Forest || Destination==ELandmark::Town)
@@ -540,12 +562,12 @@ bool ARoamController::JumpToLandmark(ELandmark Destination)
     return FinishTravel(Survey::MarketSpawn(),Survey::MarketView());
 }
 
-bool ARoamController::FinishTravel(const FVector& Goal,const FRotator& Facing)
+bool ARoamController::FinishTravel(const FVector& Goal,const FRotator& Facing,bool KeepView)
 {
     if (!GetPawn()->TeleportTo(Goal, FRotator(0,Facing.Yaw,0),false,false)) return false;
     // A successful chart jump also closes the room. Rejected landings
     // leave the current floor and lights intact.
-    if(Goal.Z<500.*Survey::WorldScale && Room()!=EOrraRoom::Outside)
+    if(!KeepView && Goal.Z<500.*Survey::WorldScale && Room()!=EOrraRoom::Outside)
         GetWorld()->GetAuthGameMode<AGroundsMode>()->SetRoom(EOrraRoom::Outside);
     if (auto* Walker=Cast<AWalker>(GetPawn()))
     {
@@ -574,8 +596,27 @@ void ARoamController::PlayerTick(float Dt)
     static const bool VesperCheck=FParse::Param(FCommandLine::Get(),TEXT("ValeVesperCheck"));
     if(bInspect && VesperCheck) return; // The Close review drives the pawn and camera.
     if(Room()==EOrraRoom::Keep)
-        GetWorld()->GetAuthGameMode<AGroundsMode>()->UpdateKeep(Walker->GetActorLocation()/Survey::WorldScale-BlackKeep::Hall());
-    if(bKeepReview) InspectKeep();
+    {
+        auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
+        const FVector P=Walker->GetActorLocation()/Survey::WorldScale-BlackKeep::Gate();
+        // Shut the leaves only after the player clears their sweep. Keep
+        // the hall behind them until the last sliver of light disappears.
+        // Give the return a separate reopen distance. A final fraction of
+        // a step at the five-metre line must not reverse a closing gate.
+        const bool Closing=GateReturn>0.f;
+        const bool Clear=P.X<(Closing?-3.8:-5.) || (P.X<0. && FMath::Abs(P.Y)>(Closing?2.6:3.3));
+        if(!bGateOpening && (Clear || GateReturn>0.f))
+        {
+            GateReturn=FMath::Clamp(GateReturn+Dt*(Clear?1.82f:-7.f),0.f,Orra::OpenSeconds);
+            Mode->SwingPortal(true,Orra::OpenSeconds-GateReturn);
+        }
+        if(GateReturn>=Orra::OpenSeconds)
+            Mode->SetRoom(EOrraRoom::Outside);
+        else Mode->UpdateKeep(P-FVector(Survey::GateDepth,0.,0.));
+    }
+    static const bool CaveReview=FParse::Param(FCommandLine::Get(),TEXT("HollowsCheck"));
+    if(bInspect && CaveReview) InspectHollows();
+    else if(bKeepReview) InspectKeep();
     else if(bChurchReview) InspectChurch();
     else if(bWyndReview) InspectWynd();
     else if (bInspect)
@@ -644,6 +685,7 @@ void ARoamController::PlayerTick(float Dt)
                 : Map->CrownLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Crown)
                 : Map->TownLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Town)
                 : Map->FordLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Ford)
+                : Map->HollowLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Hollows)
                 : Map->WyndLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Wynd)
                 : Map->ForestLabel.IsInside(Click) ? JumpToLandmark(ELandmark::Forest)
                 : Travel((Click-Map->ChartOrigin)/Map->ChartSize);
@@ -675,6 +717,11 @@ void ARoamController::PlayerTick(float Dt)
         bGateOpening=FacingGate();
         if(bGateOpening || FacingWestDoor())
         {
+            if(bGateOpening)
+            {
+                GateReturn=0.f;
+                GetWorld()->GetAuthGameMode<AGroundsMode>()->SetRoom(EOrraRoom::Keep);
+            }
             WestOpening=UE_SMALL_NUMBER;
             if(OnFoot) OnFoot->StartGateSound();
             return;
@@ -1035,6 +1082,7 @@ void ARoamController::Inspect()
     struct FMapVisit { FBox2D ASurveyHUD::*Label; FVector Expected; };
     static const FMapVisit Visits[]={
         {&ASurveyHUD::WyndLabel,Survey::WyndSpawn()},
+        {&ASurveyHUD::HollowLabel,Survey::HollowSpawn()},
         {&ASurveyHUD::ForestLabel,Survey::ForestPin()},
         {&ASurveyHUD::GroundsLabel,Survey::MarketSpawn()},
         {&ASurveyHUD::CrownLabel,Survey::CrownSpawn()},

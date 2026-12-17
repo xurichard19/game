@@ -2,6 +2,7 @@
 from math import cos, sin, pi, sqrt, tau
 from random import Random
 from Keep import Carving, circle, pointed
+from KeepCloth import settle, sampler
 from ValeCathedral import place
 from ValeTurnpike import bond, BED, RIB
 from ValeRites import candle, OAK, IRON, ROOT, EDGE, BRONZE, GOLD, GILT, WINE
@@ -199,13 +200,29 @@ def side(m,passage=False):
             for z in (.288,1.16,2.036,2.624):
                 m.tablet(.124,0,z,.043,1.01,.047,BRONZE)
 
-def ends(m):
+def ends(m, hearth=True):
     rng=Random(681)
-    # Gate recess and the short service screens.
+    # The gatehouse ends here. The masonry closes over an open arch, with
+    # the same section on the hall face and the passage side of the jamb.
     for end in (0,48):
         with place(m,end,0,0,pi/2 if end==0 else -pi/2):
-            m.tablet(0,.154,-.16,24,.25,8.73,BED)
-            for j in range(18):bond(m,rng,-12,12,.01,j*.478-.1,.478)
+            if end:
+                m.tablet(0,.154,-.16,24,.25,8.73,BED)
+                for j in range(18):bond(m,rng,-12,12,.01,j*.478-.1,.478)
+            else:
+                for s in (-1,1):
+                    m.tablet(s*7.175,.154,-.16,9.65,.25,8.73,BED)
+                    for j in range(18):
+                        a,b=(2.35,12.) if s>0 else (-12.,-2.35)
+                        bond(m,rng,a,b,.01,j*.478-.1,.478)
+                    # Bed the cut stones against the last transverse rib.
+                    for i in range(20):
+                        slab=[]
+                        for k in (i,i+1):
+                            y,h=pointed(2.35,2.98,k/20)
+                            slab.append([(s*y,d,z) for d,z in
+                                         ((-.126,4.51+h),(.324,4.51+h),(.324,8.51),(-.126,8.51))])
+                        m.loft(slab,GREY)
             for s in (-1,1):
                 for i in range(5):
                     x=s*(5.+i*1.46)
@@ -217,22 +234,16 @@ def ends(m):
                             m.turn(0,u,.24,[(0,.042),(.097,.048),(1.683,.038),(1.72,.065)],EDGE,7)
                         m.rosette(.03,0,2.016,.266,5,BRONZE,.09)
                 m.tablet(s*7.91,-.215,3.,7.376,.54,.192,EDGE)
-    for i in range(18):
-        y=-2.31+(i+.5)*4.62/18
-        z=4.06+2.36*sqrt(max(0,1-abs(y/2.31)))
-        m.tablet(.216,y,0,.206,.251,z,rng.choice((EDGE,ROOT,OAK)),.01)
-    for i in range(4):
-        r=2.34+.281*i
-        m.bow(.301,0,3.64,r,2.68+.26*i,.142,RIB if i%2 else GREY,20,10)
+    for i in range(3):
+        r=2.35+.226*i
+        m.bow(.221,0,4.51,r,2.98+.19*i,.132,RIB if i%2 else GREY,20,10)
         for s in (-1,1):
-            m.turn(.301,r*s,0,[(0,.198),(.24,.192),(.44,.148),(3.52,.143),(3.64,.21)],RIB)
-    for s in (-1,1):
-        for z in (.68,2.12,3.65):
-            m.tablet(.346,s*1.21,z,.073,2.18,.129,IRON)
-            for k in range(8):
-                m.tablet(.397,s*(.194+.278*k),z+.027,.063,.075,.073,BRONZE)
-        m.rosette(.459,s*.43,1.51,.191,0,GOLD,.159)
-    inglenook(m,rng)
+            m.turn(.221,r*s,0,[(0,.189),(.24,.186),(.44,.137),(4.18,.127),
+                               (4.26,.153),(4.37,.184),(4.51,.167)],RIB)
+            m.turn(.221,r*s,4.23,[(0,.153),(.033,.17),(.086,.161)],BRONZE)
+    m.rosette(.371,0,7.689,.212,8,BRONZE,.133)
+    if hearth:
+        inglenook(m,rng)
 
 
 CINDER = ("61_112_33_9","61_89_18_9","61_148_47_11","61_173_49_10")
@@ -540,20 +551,29 @@ def dish(m,mat,trim,r=1.,platter=False):
               {0:SLIP if mat==GLAZE else trim,5:trim,6:trim,8:trim,11:trim})
 
 
-def goblet(m,rng,mat):
+def goblet(m,rng,mat,floriate=False):
     # A thick, knop-stemmed cup with a folded rim. Some still hold wine.
     throw(m,[(0,.047),(.004,.053),(.009,.054),(.013,.039),(.019,.025),
              (.032,.012),(.067,.011),(.075,.019),(.083,.017),(.088,.012),
              (.101,.033),(.122,.05),(.149,.057),(.191,.065),(.204,.069),
              (.207,.066),(.2,.061),(.145,.052),(.12,.043),(.104,.024)],
-          14,mat,{1:GILT,6:GILT,9:BRONZE,12:BRONZE,14:GILT})
+          24 if floriate else 14,mat,{1:GILT,6:GILT,9:BRONZE,12:BRONZE,14:GILT})
+    if floriate:
+        # Repoussé petals spring out of the knop and turn back into the bowl.
+        # A narrow raised spine catches the window reflection down each lobe.
+        for t in circle(8):
+            with place(m,0,0,angle=t):
+                m.loft([[(r+d,y*w,z) for d,y in
+                         ((-.006,0),(-.002,-1),(.002,-.55),(.004,0),(.002,.55),(-.002,1))]
+                        for r,w,z in ((.011,.003,.087),(.034,.011,.103),(.05,.014,.122),
+                                      (.054,.009,.137),(.056,.001,.147))],BRAZEN if mat==PEWTER else GOLD)
     if rng.random()<.81:
         z=rng.uniform(.135,.181)
         r=.051+(z-.145)*.192
         m.turn(0,0,z,[(0.,r+.001),(.004,r+.002),(.0025,r-.004)],CLARET,16)
 
 
-def ewer(m,mat,decoration):
+def ewer(m,mat,decoration,relief=False):
     """Salt-glazed stoneware with a pinched pour lip and a pulled strap handle."""
     spout=len(m.p)
     throw(m,[(0,.081),(.011,.089),(.02,.082),(.054,.105),(.112,.124),
@@ -567,6 +587,40 @@ def ewer(m,mat,decoration):
         m.p[i]=(x-.97*stretch,y,z+.32*stretch)
     for v,r in ((.247,.095),(.279,.071),(.31,.049)):
         m.tube([(r*cos(a),r*sin(a),v) for a in circle(20)],.0038,decoration,5,True,(0,0,1))
+    if relief:
+        # Trailed slip on the belly. Follow the facets of the thrown pot,
+        # bedding the lower half of each ridge in the clay while still wet.
+        for z,r,d in ((.09,.117,.003),(.18,.124,.0024)):
+            m.tube([(r*cos(a),r*sin(a),z+.0017*sin(3*a)) for a in circle(24)],
+                   d,decoration,6,True,axis=(0,0,1))
+        trail=[]
+        for j,a in enumerate(circle(96)):
+            z=.135+.036*sin(8*a+.13*sin(a))
+            r=.124+.055*(z-.112)-.27*max(0.,z-.167)+.28*min(0.,z-.112)
+            r*=cos(pi/24)/cos(pi*((j%4)-2)/48)
+            trail.append((r*cos(a),r*sin(a),z))
+        m.tube(trail,.0038,decoration,6,True,axis=(0,0,1))
+        # The pulled handle has a broad flattened strap, a thumb groove and
+        # two swollen pads where it was pressed into the body of the jug.
+        rings=[]
+        for i in range(21):
+            u=i/20.
+            t=1.-u
+            x=.042*t**3+3*.218*t*t*u+3*.213*t*u*u+.114*u**3
+            z=.337*t**3+3*.406*t*t*u+3*.174*t*u*u+.132*u**3
+            dx=.176*t*t-.01*t*u-.099*u*u
+            dz=.069*t*t-.464*t*u-.042*u*u
+            b=(.013+.011*(2*u-1)**8)/sqrt(dx*dx+dz*dz)
+            width=.017+.009*(2*u-1)**6
+            rings.append([(x+b*dz*d,width*y,z-b*dx*d) for y,d in
+                          ((-.95,-.47),(-1.,.4),(-.78,.95),(-.46,1.),(0.,.71),
+                           (.46,1.),(.78,.95),(1.,.4),(.95,-.47),(.5,-.86),(-.5,-.86))])
+        m.loft(rings,mat)
+        # A slightly off-axis neck and a soft sag under the heavy handle.
+        for i in range(spout,len(m.p)):
+            x,y,z=m.p[i]
+            m.p[i]=(x+.034*max(0.,z-.17),y+.011*x,z+.017*x*min(1.,z/.1))
+        return
     m.tube([(.044,0,.339),(.084,0,.346),(.132,0,.339),(.174,0,.295),
             (.184,0,.255),(.177,0,.198),(.141,0,.144),(.114,0,.131)],
            [.019,.017,.016,.015,.014,.013,.015,.021],mat,9,axis=(0,1,0))
@@ -609,6 +663,28 @@ def pear(m,rng,apple):
                                   (.046,-.003,.007),(.055,-.012,.001))],LEAF)
 
 
+def vine_leaf(m):
+    # A cut sprig crushed below the fruit. The blade bends over the rolled
+    # rim of the platter, and the raised veins follow the folds on each side.
+    edge=[(.0,.003,.001,.046),(.014,.039,.033,.048),(.024,.048,.046,.05),
+          (.038,.032,.037,.056),(.046,.061,.048,.065),(.057,.049,.059,.068),
+          (.071,.025,.038,.061),(.08,.034,.022,.053),(.094,.018,.028,.039),
+          (.104,.021,.014,.026),(.117,.003,.002,.023)]
+    def rib(i,t,d=0.):
+        x,left,right,h=edge[i]
+        y=t*(right if t>0 else left)
+        return x,y,h+.078*y+.005*cos(5*t+24*x)*abs(t)+d
+    m.loft([[rib(i,t) for t in (-1.,-.51,0.,.53,1.)]+
+            [rib(i,t,-.0017) for t in (1.,.53,0.,-.51,-1.)] for i in range(len(edge))],LEAF)
+    vein="65_122_123_54"
+    m.tube([rib(i,0) for i in range(len(edge))],[.0022-.00014*j for j in range(len(edge))],
+           vein,5,axis=(0,1,0))
+    for s in (-1,1):
+        for j in (0,3,6):
+            m.tube([rib(j+k,s*t) for k,t in enumerate((0.,.47,.91))],
+                   [.0014,.0011,.00056],vein,4,axis=(0,0,1))
+
+
 def orchard(m,rng):
     with place(m,0,0,scale=1.31):
         dish(m,CELADON,GLAZE,platter=True)
@@ -619,7 +695,14 @@ def orchard(m,rng):
         t=j*.931-.621
         r=.094+.004*sin(t*3)
         with place(m,r*cos(t),r*sin(t),.024,t+.1):
+            start=len(m.p)
             pear(m,rng,j not in (1,3))
+            # The pears lean outwards against the lip of the platter.
+            if j in (1,3):
+                tilt=.64 if j==1 else .47
+                for i in range(start,len(m.p)):
+                    x,y,z=m.p[i]
+                    m.p[i]=(x*cos(tilt)+z*sin(tilt),y,z*cos(tilt)-x*sin(tilt)+.01)
     for a in (.767,2.774):
         with place(m,.055*cos(a),.055*sin(a),.084,a+.411):
             pear(m,rng,True)
@@ -635,6 +718,10 @@ def orchard(m,rng):
                            rng.choice(DAMSON),8)
     m.tube([(.049,-.051,.086),(.024,-.075,.115),(-.009,-.104,.112),(-.026,-.123,.09)],
            [.003,.0022,.002,.001],SEED,5)
+    for theta in (-1.87,.86):
+        with place(m,.137*cos(theta),.137*sin(theta),angle=theta-.14):
+            vine_leaf(m)
+            m.tube([(-.049,.013,.028),(-.018,-.002,.038),(0.,0.,.046)],.0026,SEED,5,axis=(0,0,1))
 
 
 def loaf(m,rng):
@@ -691,10 +778,39 @@ def wedge(m,scale):
     # A cut of pressed cheese, its rind left on the outer arc.
     with place(m,0,0,scale=scale):
         outline=[(-.079,0.)]+[(-.079+.15*cos(t*.084),.15*sin(t*.084)) for t in range(-5,6)]
-        m.loft([[(x*r,y*r,z) for x,y in outline]
-                for z,r in ((0,.99),(.004,1.),(.061,1.),(.064,.98))],DAIRY)
-        m.loft([[(x,y,z) for x,y in outline[1:]]+[(x-.005,y*.99,z) for x,y in reversed(outline[1:])]
-                for z in (.001,.063)],RIND)
+        # Colour the cut wheel directly. A second skin here used to coincide
+        # with the first, making the rind break up in the light.
+        start=len(m.paint)
+        m.loft([[(x*r,y*r,z+u*(.002*sin(63*y)+.031*x)) for x,y in outline]
+                for z,r,u in ((0,.96,0.),(.004,1.,0.),(.059,1.,1.),(.064,.946,1.))],DAIRY)
+        if RIND not in m.materials:
+            m.materials.append(RIND)
+        for j in range(3):
+            k=start+j*len(outline)+1
+            m.paint[k:k+10]=[m.materials.index(RIND)]*10
+
+
+def trencher(m):
+    """A torn heel of bread with a scorched crust and pits in the cut face."""
+    rng=Random(311)
+    # Ragged broken edge faces the diner. The heel still has the raised
+    # crown from the oven and the flat base that rested on the hot stone.
+    edge=[(-.064,.021),(-.042,.028),(-.024,.019),(-.009,.023),(.008,.01),(.023,.019),
+          (.029,.014),(.052,.026),(.061,.022),(.069,.009),(.064,-.013),(.049,-.028),
+          (.021,-.035),(-.032,-.038),(-.056,-.029),(-.068,-.013)]
+    begin=len(m.paint)
+    m.loft([[(x*r+rng.uniform(-.002,.002),y*r+rng.uniform(-.002,.002),z+u*rng.uniform(-.004,.004))
+             for x,y in edge] for r,z,u in ((.87,0.,0.),(1.,.007,.3),(1.03,.023,.7),(.96,.038,1.),(.8,.046,1.))],RYE)
+    if CRUMB not in m.materials:
+        m.materials.append(CRUMB)
+    for i in range(1,3):
+        k=begin+i*len(edge)
+        m.paint[k:k+8]=[m.materials.index(CRUMB)]*8
+    for _ in range(13):
+        r=rng.uniform(.002,.006)
+        x=rng.uniform(-.052,.056)
+        y=rng.uniform(.029,.061)
+        m.turn(x,y,0,[(0.,r),(.85*r,.74*r),(r*1.19,.14*r)],rng.choice((HONEY,CRUMB)),5)
 
 
 def spoon(m):
@@ -707,17 +823,26 @@ def spoon(m):
 
 
 def folded_linen(m):
-    # Folded with one corner lifted, a darker woven stripe running through both layers.
+    # Two soft folds with their warp in register. The spoon flattens the
+    # centre while a dog-ear lifts on the loosely folded side of the cloth.
     for k in range(2):
         with place(m,0.,0.,k*.008,k*.105):
+            def point(u,v,d):
+                h=.002+.0014*sin(7*u+2*v)+.001*cos(11*u-2*v)
+                h+=.006*u*u*(1.+.67*sin(6*v+u))
+                h+=k*.037*max(0.,u-v-1.15)**2
+                return .069*u+.005*sin(5*v+u),.128*v+.004*cos(3*u+v),h+d
             rings=[]
-            for j in range(7):
-                u=(j-3)*.022
-                v=.002*cos(59*u)+.001*sin(93*u)+.002
-                rings.append([(u,y,v+z) for y,z in ((-.13,0.),(.123,0.),(.124,.007),(-.132,.007))])
+            for j in range(11):
+                u=(j-5)*.2
+                outline=[(v,.007) for v in (-.988,-.87,-.76,-.5,-.15,.25,.6,.89,.99)]
+                rings.append([point(u,v,z) for v,z in outline+[(1.,.0035)]+
+                              [(v,0.) for v,_ in reversed(outline)]+[(-1.,.0035)]])
             m.loft(rings,FLAX)
-    m.tube([(.023*j,-.093+.002*j,.019+.0017*sin(j*1.842)) for j in range(-3,4)],
-           .0022,GOLD_THREAD,5,axis=(0,1,0))
+            if k:
+                for v,r,col in ((-.87,.0014,GOLD_THREAD),(-.76,.0022,"56_106_68_56"),
+                                (.89,.0016,GOLD_THREAD)):
+                    m.tube([point(j*.2,v,.0073) for j in range(-5,6)],r,col,5,axis=(0,1,0))
 
 
 def pricket(m,x,rng):
@@ -739,26 +864,70 @@ def pricket(m,x,rng):
                    [.011,.01,.01,.006,.007],"53_196_166_114",6,axis=(-sin(t),cos(t),0))
 
 def runner(m, heraldic):
-    # The cloth lies low beneath the serving pieces. Puckering rises at the selvages.
-    def ripple(x):
-        return .005*sin(8.7*x)+.004*sin(3.61*x)+.001*sin(25*x)
+    # Let the damask settle onto the boards between the heavy dishes.
+    # The raised hem, braid and each stitch share the same displaced warp.
+    loads=((-1.21,.15),(.222,.12),(-.485,.2),(1.56,.23),(-2.224,.17),(2.512,.094)) if heraldic else (
+           (1.14,.15),(-.23,.12),(.531,.2),(-1.764,.23),(1.862,.17),(-2.596,.14))
+    steps=72
+    warp=[5.98*(j/steps-.5) for j in range(steps+1)]
+    cloth,pins=[],[]
+    for j,x in enumerate(warp):
+        bias=.005*sin(8.7*x)+.004*sin(3.61*x)+.001*sin(25*x)
+        row,held=[],[]
+        for i in range(-7,8):
+            y=.034*i+bias
+            hold=any((x-a)**2+y*y<r*r for a,r in loads)
+            wrinkle=.009*sin(14*x+11*y)+.005*sin(5*x-8*y)+.007*sin(21*x-9*y)
+            h=.846 if hold else .846+max(0.,wrinkle)*(i/7)**2
+            row.append((x,y,h))
+            held.append(hold or j in (0,steps))
+        cloth.append(row)
+        pins.append(held)
+    silk=sampler(settle(cloth,pins,floor=.846,slack=.009,drop=.006))
+    def seam(x,y,lift):
+        a,b,c=silk(.5+y/.476,.5+x/5.98)
+        return a,b,c+lift-.003
+    profile=[(.201,-.001),(.236,.003),(.238,.007),(.233,.01),
+             (.204,.009),(.172,.008),(.077,.007)]
+    outline=profile+[(-y,h) for y,h in reversed(profile)]
+    m.loft([[seam(x,y,h) for y,h in outline] for x in warp],
+           WINE if heraldic else "56_73_25_34")
     for s in (-1,1):
-        def seam(x,y,lift):
-            d=ripple(x)
-            return x,s*y+d,.843+lift+max(0.,d)*(y/.23)**2
-        if s==1:
-            profile=[(.201,-.001),(.236,.003),(.238,.007),(.233,.01),
-                     (.204,.009),(.172,.008),(.077,.006)]
-            outline=profile+[(-y,h) for y,h in reversed(profile)]
-            m.loft([[seam(x,y,h) for y,h in outline]
-                    for x in (j*5.98/48. for j in range(-24,25))], WINE if heraldic else "56_73_25_34")
         for y,w in ((.193,.003),(.22,.002)):
-            m.tube([seam(x,y,.01) for x in (j*5.98/48. for j in range(-24,25,2))],
+            m.tube([seam(x,s*y,.01) for x in warp],
                    w,GOLD_THREAD,4,axis=(0,1,0))
         for j in range(-14,15):
             a=j*.206
-            m.tube([seam(a+u,y,.011) for u,y in ((-.065,.193),(0.,.22),(.065,.193))],
+            m.tube([seam(a+u,s*y,.011) for u,y in ((-.065,.193),(0.,.22),(.065,.193))],
                    .003,"66_186_135_71" if j%2 else "66_138_89_52",4,axis=(0,0,1))
+
+
+def seat_plank(m,c,tint):
+    # Roll off the outside edge where people slide onto the bench. Keep the
+    # broad worn seat level so the scratches and pegs still sit in the wood.
+    rng=Random(round(c*1000))
+    s=1 if c>0. else -1
+    outer=abs(c)>1.072
+    ends=[rng.uniform(2.956,2.986) for _ in range(2)]
+    rings=[]
+    for j in range(-21,22):
+        x=j*.144 if abs(j)<21 else (-ends[0] if j<0 else ends[1])
+        a=rng.uniform(.011,.024) if outer else .007
+        b=rng.uniform(.091,.094) if outer else .094
+        rings.append([(x,c+s*y,.462-h) for y,h in
+                      ((-.085,0.),(b-a,0.),(b-.35*a,.22*a),(b,a),(b,.084),
+                       (.081,.095),(-.087,.095),(-.094,.084),(-.094,.01))])
+    m.loft(rings,tint)
+    # Short end checks open up where the exposed timber has dried. A flush
+    # oak plug marks each drawbore, with the dark edge of the hole showing.
+    for side,reach in zip((-1,1),ends):
+        v=c+rng.uniform(-.036,.036)
+        length=rng.uniform(.13,.39)
+        m.tube([(side*(reach-length*u),v+w,.462) for u,w in
+                ((.009,0),(.25,.004),(.57,-.004),(.66,.001),(1.,-.005))],
+               [.0036,.0021,.0016,.0012,.0006],ROOT,5,axis=(0,0,1))
+        m.turn(side*2.19,c,.458,[(0.,.02),(.0045,.019),(.005,.014)],ROOT,10)
+        m.turn(side*2.19,c,.461,[(0.,.015),(.003,.013)],EDGE,10)
 
 
 def trestles(m,rng):
@@ -769,7 +938,11 @@ def trestles(m,rng):
         n=5 if not y else 2
         for i in range(n):
             c=y+size*((i+.5)/n-.5)
-            m.tablet(0,c,z-.095,5.976,size/n-.005,.095,rng.choice((OAK,EDGE,"33_103_65_38")),.01)
+            tint=rng.choice((OAK,EDGE,"33_103_65_38"))
+            if y:
+                seat_plank(m,c,tint)
+                continue
+            m.tablet(0,c,z-.095,5.976,size/n-.005,.095,tint,.01)
             for x in (-2.19,2.19):
                 m.turn(x,c,z-.007,[(0.,.012),(.009,.011)],BRONZE,8)
         for s in (-1,1):
@@ -818,6 +991,9 @@ def setting(m,rng,s,j,late):
         if kind==2:
             with place(m,.012,.006,size*.019,angle=rng.uniform(-pi,pi)):
                 wedge(m,.754)
+        elif kind==1 and (s<0 or late):
+            with place(m,0.,-.007*s,size*.019,angle=(pi if s<0 else 0)+.31,scale=size):
+                trencher(m)
         elif kind==3:
             with place(m,.024,-.011,size*.019):
                 pear(m,rng,True)
@@ -828,7 +1004,7 @@ def setting(m,rng,s,j,late):
     # Drinking cups sit clear of the fabric and the handles of neighbouring ewers.
     if kind!=3:
         with place(m,x+s*rng.uniform(.259,.349),s*rng.uniform(.319,.363),.842):
-            goblet(m,rng,PEWTER if kind%2 else BRAZEN)
+            goblet(m,rng,PEWTER if kind%2 else BRAZEN,floriate=kind in (0,1,4))
     flat=kind in (0,1,3)
     with place(m,x-s*.24,s*.484,.842,rng.uniform(-.183,.179)+(0 if s==1 else pi)):
         if flat:
@@ -839,16 +1015,18 @@ def setting(m,rng,s,j,late):
 
 
 def feast(m,seed):
+    import KeepUse
     rng=Random(seed)
     late=seed%2==0
     trestles(m,rng)
+    KeepUse.dining(m,late)
     runner(m,late)
     for side in (-1,1):
         for j in range(5):
             setting(m,rng,side,j,late)
     pricket(m,-1.21 if late else 1.14,rng)
     with place(m,.222 if late else -.23,.01,.85,.307 if late else 2.857):
-        ewer(m,CELADON if late else SLIP,GLAZE)
+        ewer(m,CELADON if late else SLIP,GLAZE,relief=True)
     with place(m,-.485 if late else .531,0,.85,.32):
         orchard(m,rng)
     with place(m,1.56 if late else -1.764,0,.851,.015):
@@ -859,7 +1037,7 @@ def feast(m,seed):
             wedge(m,1.16)
     if late:
         with place(m,2.512,.006,.85,2.734,.809):
-            ewer(m,SLIP,GLAZE)
+            ewer(m,SLIP,GLAZE,relief=True)
     else:
         with place(m,-2.596,0.,.85,.131,.944):
             dish(m,BLUE,GLAZE)

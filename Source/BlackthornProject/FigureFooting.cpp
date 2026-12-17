@@ -1,5 +1,6 @@
 #include "FigureFooting.h"
 #include "FigureSteps.h"
+#include "Masonry.h"
 #include "Engine/SkeletalMesh.h"
 
 namespace
@@ -142,7 +143,7 @@ FTransform FWyndWalk::Foot(TArrayView<FTransform> Out,int32 Side) const
     return Metres(Out[L.Ankle]*Out[L.Knee]*Out[L.Hip]*Out[Pelvis])*Out[0];
 }
 
-bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector Origin,int32 Lane)
+bool FWyndWalk::Bind(const UFigureSteps& Clip,int32 Lane)
 {
     // Mid-stance samples on the four original takes. The new route picks up
     // the returning right foot and loops a measured R-L-R upper-body stride.
@@ -152,7 +153,7 @@ bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector
     const auto& Take=Takes[Lane];
     Join=Take.Join; First=Take.First; Other=Take.Other; Last=Take.Last;
     Pace=Take.Seconds;
-    Home=Origin;
+    StepLength=Take.Length;
     Knight=Lane==0;
     Mage=Lane==1;
     const auto& Ref=Clip.Body->GetRefSkeleton();
@@ -174,11 +175,74 @@ bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector
         L.Calf=Rest[L.Ankle].GetLocation().Size()*.01;
     }
 
+    return true;
+}
+
+bool FWyndWalk::PlanFord(const UFigureSteps& Clip)
+{
+    if(!Bind(Clip,1) || !Clip.IdleFrames) return false;
+    Ford=true;
+    Home=FVector::ZeroVector;
+    Down=FQuat::Identity;
+    // Work along the shingle on the west bank. Sample the curve by
+    // distance so the walker doesn't accelerate through the narrow ends.
+    auto Bank=[](double A)
+    {
+        const double X=Survey::FordNorth+6.6*FMath::Sin(A);
+        const double Edge=Survey::Channel(X)-Survey::Radius(X);
+        return FVector(X,Edge-4.54+2.12*FMath::Cos(A)+.44*FMath::Sin(3.*A),0.);
+    };
+    constexpr int Samples=240;
+    TArray<double> Arc;
+    Arc.Add(0.);
+    for(int I=1;I<=Samples;++I)
+    {
+        constexpr double Step=2.*UE_DOUBLE_PI/Samples;
+        Arc.Add(Arc.Last()+FVector::Dist2D(Bank(I*Step),Bank((I-1)*Step)));
+    }
+    const int Count=2*FMath::RoundToInt(Arc.Last()/.90);
+    const double Stride=Arc.Last()/Count;
+    auto Centre=[&](int I)
+    {
+        const double Distance=((I+Count)%Count)*Stride;
+        int J=1;
+        while(J<Samples && Arc[J]<Distance) ++J;
+        const double U=(Distance-Arc[J-1])/(Arc[J]-Arc[J-1]);
+        return Bank(2.*UE_DOUBLE_PI*(J-1+U)/Samples);
+    };
+    // Keep one previous plant and two following ones across the seam.
+    // Vary the cadence gently while each supporting sole remains fixed.
+    double At=0.,Dry=100.;
+    for(int I=-1;I<Count+2;++I)
+    {
+        FVector P=Centre(I);
+        const FQuat Heading=Facing(Centre(I+1)-Centre(I-1));
+        FVector Shoe=P+Heading.GetRightVector()*(Support(I+1)?.084:-.084);
+        FVector Normal;
+        Shoe.Z=Masonry::Understory::FloorAt(Shoe.X,Shoe.Y,&Normal)+.009;
+        Dry=FMath::Min(Dry,Shoe.Z-Survey::Water(Shoe.X));
+        P.Z=Masonry::Understory::FloorAt(P.X,P.Y)+.009;
+        const FQuat Slope=FRotationMatrix::MakeFromZX(Normal,Heading.GetForwardVector()).ToQuat();
+        Steps.Add({FTransform(Slope,Shoe),P,Heading,I<0?-1.:At,-1});
+        if(I==Count) Duration=At;
+        if(I>=0) At+=.94+.14*FMath::Sin(4.*UE_DOUBLE_PI*I/Count)+.07*FMath::Cos(10.*UE_DOUBLE_PI*I/Count);
+    }
+    SmoothPath(Clip,[](FVector P){return Masonry::Understory::FloorAt(P.X,P.Y)+.015;});
+    UE_LOG(LogTemp,Display,TEXT("FORD_MAGE steps=%d speed=%.2f m/s dry=%.3f m start=%s"),
+        Count,Arc.Last()/Duration,Dry,*Steps[1].Centre.ToString());
+    if(FParse::Param(FCommandLine::Get(),TEXT("ValeAudit"))) Inspect(Clip,FWyndSurface{});
+    return true;
+}
+
+bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector Origin,int32 Lane)
+{
+    if(!Bind(Clip,Lane)) return false;
+    Home=Origin;
     const FVector Ahead=Ground.Stair.GetRotation().GetForwardVector();
     const FVector Right=FootingUp^Ahead;
     Down=Facing(-Ahead);
     TArray<FTransform> Out;
-    Out.SetNum(Num);
+    Out.SetNum(Clip.Body->GetRefSkeleton().GetNum());
     const FVector Base=Ground.Stair.GetLocation();
     const double Run=Ground.Run;
     // Evaluate the opening performance against the actual cobbles. Ground
@@ -224,7 +288,7 @@ bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector
     };
     auto Road=[&](FVector A,FVector B)
     {
-        const int N=FMath::Max(3,FMath::RoundToInt(FVector::Dist2D(A,B)/Take.Length));
+        const int N=FMath::Max(3,FMath::RoundToInt(FVector::Dist2D(A,B)/StepLength));
         for(int I=1;I<=N;++I)
         {
             const double T=double(I)/N;
@@ -272,6 +336,15 @@ bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector
         else Steps.Add({Sole,Mid,Down,Finish+Pace,-1});
     }
     Duration=Steps.Last().At+1.4;
+    SmoothPath(Clip,[&Ground](FVector P){return Ground.Height(P);});
+    return true;
+}
+
+void FWyndWalk::SmoothPath(const UFigureSteps& Clip,TFunctionRef<double(FVector)> Height)
+{
+    const auto& Rest=Clip.Body->GetRefSkeleton().GetRefBonePose();
+    TArray<FTransform> Out;
+    Out.SetNum(Rest.Num());
     // Look ahead over the static route once. Limit hip speed before a
     // drop, then round the envelope while keeping both feet reachable.
     const int32 Count=FMath::CeilToInt(Duration*60.);
@@ -282,7 +355,7 @@ bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector
         Evaluate(Clip,J*Duration/Count,Out);
         Limit.Add((Out[0].GetLocation().Z+Out[Pelvis].GetLocation().Z)*.01);
     }
-    const double MaxChange=.84*Duration/Count;
+    const double MaxChange=(Ford?.18:.84)*Duration/Count;
     for(int J=1;J<Count;++J) Limit[J]=FMath::Min(Limit[J],Limit[J-1]+MaxChange);
     for(int J=Count-2;J>=0;--J) Limit[J]=FMath::Min(Limit[J],Limit[J+1]+MaxChange);
     Heights.SetNum(Count);
@@ -321,7 +394,7 @@ bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector
             {
                 const double Width=X<-.67?.118:.243;
                 const FVector P=Tail.TransformPosition(FVector(X,Side*Width,X<-.5?-.03:-.019)-Pivot);
-                Raise=FMath::Max(Raise,Ground.Height(P)-P.Z);
+                Raise=FMath::Max(Raise,Height(P)-P.Z);
             }
             Lift.Add(FMath::Min(.185,Raise));
         }
@@ -330,7 +403,6 @@ bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector
         for(int D=-15;D<=15;++D)
             TrainLift[J]=FMath::Max(TrainLift[J],Lift[(J+D+Count)%Count]*Ease(1.-FMath::Abs(D)/16.));
     }
-    return true;
 }
 
 FTransform FWyndWalk::Swing(int32 I,double Phase,double& Flex) const
@@ -431,8 +503,8 @@ void FWyndWalk::Solve(TArrayView<FTransform> Out,const FTransform* Feet,double W
 void FWyndWalk::Evaluate(const UFigureSteps& Clip,double Seconds,TArrayView<FTransform> Out) const
 {
     const double Time=FMath::Fmod(Seconds,Duration);
-    const double Blend=Ease((Time-Join/30.)/(Pace*.42));
-    const double Moving=Ease(((Steps.Last().At-Time)/Pace-.08)/1.76);
+    const double Blend=Ford?1.:Ease((Time-Join/30.)/(Pace*.42));
+    const double Moving=Ford?1.:Ease(((Steps.Last().At-Time)/Pace-.08)/1.76);
     FTransform Feet[2];
     if(Blend<1.)
     {
@@ -488,20 +560,26 @@ void FWyndWalk::Evaluate(const UFigureSteps& Clip,double Seconds,TArrayView<FTra
         const FVector V1=I+2<Steps.Num()?(Steps[I+2].Centre-A.Centre)*.5:FVector::ZeroVector;
         const FQuat Heading=FQuat::Slerp(A.Heading,B.Heading,T);
         FVector Centre=FMath::CubicInterp(A.Centre,V0,B.Centre,V1,T);
-        Centre.Z=FMath::Lerp(A.Centre.Z,B.Centre.Z,Ease((T-.19-.105*Grade)/.63));
-        Centre.Z=FMath::Lerp(.5*(Approach[0].Floor[0].GetLocation().Z+Approach[0].Floor[1].GetLocation().Z),Centre.Z,Moving);
-        Centre+=Heading.GetRightVector()*((R?1.:-1.)*(.032+.012*FMath::Abs(Incline))*Moving*FMath::Cos(UE_DOUBLE_PI*T));
+        if(!Ford)
+        {
+            Centre.Z=FMath::Lerp(A.Centre.Z,B.Centre.Z,Ease((T-.19-.105*Grade)/.63));
+            Centre.Z=FMath::Lerp(.5*(Approach[0].Floor[0].GetLocation().Z+Approach[0].Floor[1].GetLocation().Z),Centre.Z,Moving);
+        }
+        const double Shift=Ford?.012:.032+.012*FMath::Abs(Incline);
+        Centre+=Heading.GetRightVector()*((R?1.:-1.)*Shift*Moving*FMath::Cos(UE_DOUBLE_PI*T));
         Sample[0]=FTransform(Heading,Centre);
 
         // Restrict the arm swing through the pivot, keep the head looking
         // ahead of the next step and tip the torso into the ascent.
-        const double Idle=FMath::Fmod((Time-Duration+120.)*30.,double(Clip.IdleFrames));
+        const double Idle=Ford?FMath::Fmod(Time/Duration*12.,1.)*Clip.IdleFrames:
+            FMath::Fmod((Time-Duration+120.)*30.,double(Clip.IdleFrames));
         const int32 IdleA=FMath::FloorToInt(Idle)%Clip.IdleFrames;
         const int32 IdleB=(IdleA+1)%Clip.IdleFrames;
         for(int J=1;J<Sample.Num();++J)
         {
             const auto Rest=Mix(Clip.Samples[IdleA*Out.Num()+J],Clip.Samples[IdleB*Out.Num()+J],Idle-FMath::FloorToDouble(Idle));
-            Sample[J]=Mix(Rest,Sample[J],Moving*(1.-.52*TurnWeight));
+            const double Weight=Ford?(J==Pelvis?.32:.72):Moving;
+            Sample[J]=Mix(Rest,Sample[J],Weight*(1.-.52*TurnWeight));
         }
         Sample[Spine].SetRotation(Pitch(.096*Climb+.032*Drop)*Sample[Spine].GetRotation());
         const FQuat LeadTurn=FQuat::Slerp(Heading.Inverse()*FQuat::Slerp(B.Heading,Next.Heading,T),FQuat::Identity,.48);
@@ -580,7 +658,7 @@ bool FWyndWalk::Inspect(const UFigureSteps& Clip,const FWyndSurface& Ground) con
             for(FVector Probe:{FVector(-.067,0.,-Ankle),Ball,Toe})
             {
                 const FVector P=Shoe.TransformPosition(Probe);
-                const double Error=Ground.Height(P)-P.Z;
+                const double Error=(Ford?Masonry::Understory::FloorAt(P.X,P.Y):Ground.Height(P))-P.Z;
                 if(Error>Depth) {Depth=Error; LowTime=Time;}
             }
         }
@@ -591,7 +669,7 @@ bool FWyndWalk::Inspect(const UFigureSteps& Clip,const FWyndSurface& Ground) con
         if(Delta==1) ++UpCount;
         if(Delta==-1) ++DownCount;
     }
-    const bool Good=UpCount==7 && DownCount==7 && Hits>140 && Slip<.001 && Speed<.022 && Seam<.004 &&
+    const bool Good=(Ford || (UpCount==7 && DownCount==7)) && Hits>140 && Slip<.001 && Speed<.022 && Seam<(Ford?.014:.004) &&
                     Depth<.012;
     UE_LOG(LogTemp,Display,TEXT("WYND_IK %s %s enter=%.2f exit=%.2f duration=%.2f up=%d down=%d holds=%d slip=%.3fmm depth=%.1fmm@%.3f dz=%.2fcm@%.3f seam=%.2fmm"),
         *Clip.GetName(),Good?TEXT("PASS"):TEXT("FAIL"),Enter,Leave,Duration,UpCount,DownCount,Hits,

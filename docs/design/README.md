@@ -13,6 +13,22 @@ The castle holds the west bank and the church holds the east. Both can afford ca
 | [Castle gate](../views/ValeGate.jpg) | The watch chambers project over the wall. Long, torn lengths of oxblood wool flank the gate. Look up the lane for the split crown. |
 | [St Orra’s](../views/ValeSaint.jpg) | A small red rose window burns above the west door. Dark bells hang in the towers. Open arches and ring crosses break the [skyline from the cliff](../views/ValeLedge.jpg). |
 
+## Bell Hollows
+
+Open the [underground survey and day/night tour](Hollows.html) to follow the passages beneath West Brae. In the game, press **M** and select **Bell Hollows** to reach the Cart Door. The rope rail descends nine metres to Hewers’ Hall. The cart marks the split between the upper walk and Black Mere.
+
+The dry shelf runs past the cracked bell and up to the windlass and Raven’s Cleft. The three low paths meet in the shallows. Follow the eastern path to the clerk’s desk, then go north for the Wax Chapel or south for the Ward Grille. The grille lifts when approached from inside and stays open for the rest of the session.
+
+## The Black Keep
+
+Explore the [floor plans](KeepPlans.html) or [walk through the rooms by day and night](Keep.html). Stair letters follow the same flight between floors. The west cliff platform shares the undercroft level. **As built** follows the playable keep. **Former layout** shows the old feast hall. **Secret routes** shows unbuilt ideas only.
+
+| Level | Current plan | Possible secrets | Former layout |
+| --- | --- | --- | --- |
+| Upper, +9 m | [Gallery and banquet](keep/plans/upper-built.png) | [Archive](keep/plans/upper-secrets.png) | [Chambers](keep/plans/upper-former.png) |
+| Gate, 0 m | [Audience hall](keep/plans/hall-built.png) | [Hidden room and stair](keep/plans/hall-secrets.png) | [Feast hall](keep/plans/hall-former.png) |
+| Lower, −9 m | [Undercroft](keep/plans/lower-built.png) | [Tithe stores and registry](keep/plans/lower-secrets.png) | Unchanged |
+
 ## Market Bridge
 
 [![Blackthorn Castle and St Orra's spires face each other above the river and High Arch.](concepts/MarketBridge.png)](concepts/MarketBridge.png)

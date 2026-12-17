@@ -1,5 +1,6 @@
 #include "RiverWake.h"
 #include "Survey.h"
+#include "Hollows.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -35,6 +36,8 @@ namespace Greywater
     // Match the low-frequency displacement in Valley.cpp at the point of entry.
     double Level(const FVector& P)
     {
+        const double Pool=Hollows::PoolLevel(P);
+        if(Pool>0.) return Pool;
         return Survey::Water(P.X) + .021 * Survey::Noise(P.X,P.Y,3.)
                + .044 * Survey::Noise(P.X,P.Y,8.);
     }
@@ -46,12 +49,21 @@ void FRiverWake::Bind(ACharacter& Walker)
     {
         for (UActorComponent* Component : It->GetComponents())
         {
-            if (!Component || !Component->ComponentHasTag(TEXT("ValeRiver"))) continue;
+            if (!Component) continue;
+            const bool Pool=Component->ComponentHasTag(TEXT("HollowPool"));
+            if (!Pool && !Component->ComponentHasTag(TEXT("ValeRiver"))) continue;
             auto* Mesh = Cast<UProceduralMeshComponent>(Component);
             if (!Mesh) continue;
-            Surface = Mesh->CreateDynamicMaterialInstance(0);
-            LastRain = -1;
-            return;
+            if(Pool)
+            {
+                if(Pools.IsValid()) Mesh->SetMaterial(0,Pools.Get());
+                else Pools=Mesh->CreateDynamicMaterialInstance(0);
+            }
+            else
+            {
+                Surface=Mesh->CreateDynamicMaterialInstance(0);
+                LastRain=-1;
+            }
         }
     }
 }
@@ -60,9 +72,10 @@ void FRiverWake::Reset()
 {
     Drops.Reset();
     if (Spray.IsValid()) Spray->SetVisibility(false);
-    if (Surface.IsValid())
-        for (FName Name : Greywater::WakeNames)
-            Surface->SetVectorParameterValue(Name,FLinearColor::Transparent);
+    for(auto* Sheet:{Surface.Get(),Pools.Get()})
+        if(Sheet)
+            for (FName Name : Greywater::WakeNames)
+                Sheet->SetVectorParameterValue(Name,FLinearColor::Transparent);
     bTracking = bWet = false;
     StepDistance = PreviousVz = 0.;
     LastImpact = -1.;
@@ -96,7 +109,8 @@ float FRiverWake::Tick(ACharacter& Walker, float Dt, int32 Rain)
     const double Depth = Greywater::Level(Foot) - Foot.Z;
     // Check actual foot height so crossings stay dry and water beneath them remains usable.
     const bool Contact = Depth > (bWet ? -.018 : .024) && Depth < 1.05 &&
-        FMath::Abs(Foot.Y-Survey::Channel(Foot.X)) < Survey::Radius(Foot.X) + (bWet ? .1 : 0.);
+        (Hollows::PoolLevel(Foot)>0. ||
+         FMath::Abs(Foot.Y-Survey::Channel(Foot.X)) < Survey::Radius(Foot.X) + (bWet ? .1 : 0.));
     float Strength = 0.f;
     if (bTracking && Contact)
     {
@@ -143,7 +157,8 @@ float FRiverWake::Tick(ACharacter& Walker, float Dt, int32 Rain)
 void FRiverWake::Strike(FVector Point, FVector Velocity, double Time, float Strength)
 {
     using namespace Greywater;
-    Surface->SetVectorParameterValue(WakeNames[NextWave],
+    auto* Sheet=Point.Z>70. && Pools.IsValid()?Pools.Get():Surface.Get();
+    Sheet->SetVectorParameterValue(WakeNames[NextWave],
         FLinearColor(float(Point.X),float(Point.Y),float(Time),Strength));
     NextWave = (NextWave+1) % UE_ARRAY_COUNT(WakeNames);
     Velocity.Z = 0.;
@@ -200,7 +215,7 @@ void FRiverWake::Draw(ACharacter& Walker, double Time)
         const double Age = Time - D.Born;
         FVector P = D.Start + D.Velocity*Age;
         P.Z += .017 - .5*Gravity*Age*Age;
-        if (Age > 1.2 || (Age > .02 && P.Z < Survey::Water(P.X)-.04))
+        if (Age > 1.2 || (Age > .02 && P.Z < Greywater::Level(P)-.04))
         {
             Drops.RemoveAtSwap(I,1,EAllowShrinking::No);
             continue;

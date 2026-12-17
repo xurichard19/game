@@ -39,6 +39,35 @@ namespace Masonry
         // cut blocks on the watchtowers above it.
         const FColor Whin(101,108,112);
 
+        // Match ValeKeep.gallery's battered buttresses. A flat curtain
+        // misses well over a metre of stone at the foot of each pier.
+        void GalleryFeet(Batch& Solids,V Centre,V Out,double Half,int Bays)
+        {
+            const V Along=Z^Out;
+            for(int I=1;I<Bays;++I)
+            {
+                if(I%2==0 && Bays>5) continue;
+                const V Base=Centre+Along*(Half*(2.*I/Bays-1.));
+                auto Section=[&](double Height,double Scale)
+                {
+                    const V Seat=Base+Z*Height;
+                    const V W=Along*(.326*(Scale+.83)),D=Out*(1.47*Scale);
+                    return TStaticArray<V,6>{Seat-Out*.26-W,Seat+D*.87-W,
+                        Seat+D-W*.7,Seat+D+W*.7,Seat+D*.87+W,Seat-Out*.26+W};
+                };
+                auto Low=Section(-8.,1.);
+                constexpr double Courses[][2]={{-7.,1.},{-6.,.83},{15.9,.67},
+                                                {17.5,.48},{18.84,.48},{19.6,.13}};
+                for(const auto& Step:Courses)
+                {
+                    const auto High=Section(Step[0],Step[1]);
+                    for(int J=0;J<5;++J) Solids.Quad(Low[J],Low[J+1],High[J+1],High[J],Stone);
+                    Low=High;
+                }
+                for(int J=1;J<5;++J) Solids.Triangle(Low[0],Low[J],Low[J+1],Stone,Wall);
+            }
+        }
+
         // The battered foot of ValeKeep.drum narrows by 28 cm between
         // 1.2 and 2 metres above its socket. Stagger the radial joints and
         // return each chipped edge into the rubble core behind the course.
@@ -680,7 +709,6 @@ namespace Masonry
                 const V Root(N,E,Survey::Water(N)-.24*S);
                 Vale.Kit.Add(I%3 ? TEXT("MossRockB"):TEXT("MossRockC"),Root,
                     Tide.FRandRange(-25.f,23.f),V(S,S*.74,S*(I?.56:.63)));
-                if(!I) Vale.Blockers.Rod(Root-Z*.45,Root+Z*(.56*S),.76*S,.39*S,Stone,Wall,9);
             }
         }
     }
@@ -777,24 +805,88 @@ namespace Masonry
 
     void FVale::Landmarks()
     {
-        const V Keep(226.,-167.,130.);
+        const V Keep=Survey::KeepGate();
         for(const TCHAR* Name:{TEXT("ValeKeep"),TEXT("ValeKeepWard"),TEXT("ValeKeepGate")})
             Kit.Add(Name,Keep,180.);
-        Blockers.Box(Keep+X*2.-Z*6.,5.3,24.,21.,Stone);
-        Blockers.Box(Keep+X*31.5-Z*13.,55.,77.,77.,Stone);
+        // Separate gate cheeks and perimeter walls. A single sealed box
+        // here would put an invisible wall across the passage at X=230.
+        Blockers.Box(Keep+X*59.5-Z*16.,1.,77.,77.,Stone);
+        GalleryFeet(Blockers,Keep+X*59.955,X,31.,10);
+        GalleryFeet(Blockers,Keep+X*31.5+Y*38.5,Y,22.,7);
+        Blockers.Box(Keep+X*4.+Z*7.98,1.,5.1,38.,Stone);
+        Blockers.Box(Keep+X*10.12-Z*.24,1.06,4.6,.24,Stone);
+        // The continuous flag slab bears on a recessed stone foundation.
+        // The block beneath the projecting rock meets the undisturbed
+        // ground below the cut, including when the watch is unloaded.
+        const V Lip=Survey::Postern();
+        Trim.Box(Lip-Y*6.18-Z*3.64,12.03,12.05,2.96,Stone,13);
+        Blockers.Box(Lip-Y*6.18-Z*48.,12.03,12.05,47.27,Stone);
+        // Catch the outer slope of the fan beneath the non-playable
+        // shelf. Match ValeOssuary.soil at the centre of each strip.
+        for(int I=0;I<17;++I)
+        {
+            const double D=12.5+I,Tail=FMath::Max(0.,D-23.);
+            const double ZTop=-12.5-.243*(D-21.5)-.235*Tail*Tail
+                +.193*FMath::Square(FMath::Max(17.2-D,0.));
+            const double U=(D-20.625)/7.3;
+            Blockers.Box(Lip-Y*D-Z*48.,2.*(9.28-2.2*U*U-.96*U),1.01,48.+ZTop,Stone);
+        }
+        const V Ramp(9.48,0.,-.17);
+        Blockers.Box(Keep+X*.28-Z*.17,1.68,4.6,.34,Stone);
+        const V L=Keep+X*1.12+Z*.17-Y*2.3,R=L+Y*4.6;
+        Blockers.Quad(L,L+Ramp,R+Ramp,R,Stone);
         for(double Side:{-1.,1.})
         {
-            for(double Along:{9.,55.}) Blockers.Round(Keep+X*Along+Y*Side*35.75-Z*5.,5.75,43.,Stone,Wall,24);
+            Blockers.Box(Keep+X*5.+Y*(Side*7.08)-Z*6.,11.22,9.86,21.,Stone);
+            Blockers.Round(Keep+X*4.73+Y*(Side*10.796)-Z*15.,3.813,42.,Stone,Wall,32);
+            Blockers.Box(Keep+X*5.45+Y*(Side*25.25)-Z*8.,2.9,26.5,45.,Stone);
+            GalleryFeet(Blockers,Keep+X*4.+Y*(Side*22.),-X,10.,3);
+            // Match the open-backed arcs in ValeKeep.drum. A complete
+            // cylinder would seal the tower doors on both inhabited floors.
+            for(const double End:{10.72,55.})
+            {
+                const double Radius=End<20.?5.9:5.42;
+                auto Arc=[&](double I)
+                {
+                    const double A=I*UE_TWO_PI/48.;
+                    return V(End+Radius*FMath::Cos(A),Side*35.75+Radius*FMath::Sin(A),-22.);
+                };
+                for(int I=0;I<48;++I)
+                {
+                    const V Middle=Arc(I+.5);
+                    if(FMath::Abs(Middle.Y)<37.7 && Middle.X>5.5 && Middle.X<59.5) continue;
+                    const V A=Keep+Arc(I),B=Keep+Arc(I+1);
+                    Blockers.Quad(A,B,B+Z*46.,A+Z*46.,Stone);
+                }
+            }
+            // Leave an opening in the cliff curtain at dungeon level.
+            // The round rooms have their own inner collision and doors.
+            for(double End:{12.2,51.3})
+                Blockers.Box(Keep+X*End+Y*(Side*38.5)-Z*20.,17.8,.6,41.,Stone);
+            if(Side>0.)
+                Blockers.Box(Keep+X*31.6+Y*38.5-Z*20.,22.,.6,41.,Stone);
+            else
+            {
+                for(double End:{25.2,38.})
+                    Blockers.Box(Keep+X*End-Y*38.5-Z*20.,8.8,.6,41.,Stone);
+                Blockers.Box(Keep+X*31.6-Y*38.5-Z*4.2,4.1,.6,26.,Stone);
+            }
             const V Post=Keep+Y*Side*5.8;
             Lights.Add(Post-X*1.24+Z*2.08);
             const V Socket=Post-X*.91;
             Kit.Add(TEXT("WyndPost"),Socket,0.,V(1.5,1.5,1.26));
             Kit.Add(TEXT("WyndLantern"),Socket+Z*1.57,0,V(2.));
             Blockers.Box(Socket,.73,.73,1.96,Stone);
-            WallRun(Keep+Y*Side*45.-X*5.,Keep+Y*Side*45.+X*58.,true);
+            if(Side>0.) WallRun(Keep+Y*45.-X*5.,Keep+Y*45.+X*58.,true);
+            else
+            {
+                WallRun(Keep-Y*45.-X*5.,Keep-Y*45.+X*9.,true);
+                WallRun(Keep-Y*45.+X*9.,Keep-Y*39.+X*9.,true);
+            }
         }
         // Forecourt, gate and the viable pack-road opening on the western flank.
         Forecourt(*this,Keep-X*10.+Z*.052,Keep+Z*.052);
+        WallRun({207,-212,130},{221,-212,130},true);
         WallRun({207,-212,130},{207,-187,130},true);
         WallRun({214,-155,130},{212,-128,130},true);
         // Low service range in the angle of the curtain. The two doors
@@ -844,14 +936,13 @@ namespace Masonry
         }
         Kit.Add(TEXT("InnStores"),V(217.94,-202.82,130.044),0.,V(.92,.75,.84));
         Blockers.Box({218.48,-204.35,130.},.65,3.99,.82,Stone);
-        // Catchment weeds and loose slate at the foot of the outer curtain.
-        for(double Side:{-1.,1.})
+        // Only the eastern curtain continues beyond the front towers.
         for(int I=0;I<9;++I)
         {
-            const V P=Keep+X*(15.7+I*4.04)+Y*(Side*44.7);
-            if(I%3!=1) Kit.Add(TEXT("WyndIvy"),P+Z*.84,-Side*90.,V(.92,1.72,.74));
-            Kit.Add(I%2?TEXT("FernA"):TEXT("FernD"),P-Y*Side*.41-Z*.097,I*53.,V(.71+.13*(I%4)));
-            if(I%3==0) Kit.Add(TEXT("MossRockC"),P-Y*Side*.73-Z*.12,I*143.,V(.5,.37,.38));
+            const V P=Keep+X*(15.7+I*4.04)+Y*44.7;
+            if(I%3!=1) Kit.Add(TEXT("WyndIvy"),P+Z*.84,-90.,V(.92,1.72,.74));
+            Kit.Add(I%2?TEXT("FernA"):TEXT("FernD"),P-Y*.41-Z*.097,I*53.,V(.71+.13*(I%4)));
+            if(I%3==0) Kit.Add(TEXT("MossRockC"),P-Y*.73-Z*.12,I*143.,V(.5,.37,.38));
         }
         // Outer ward at the last hairpin. A deep masonry revetment follows
         // the bank, with a half-round lookout over the lower approach.

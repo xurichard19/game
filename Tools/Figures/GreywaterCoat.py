@@ -3,6 +3,7 @@ The byte rows follow BTK3 (row zero is V=0). Neither map needs a runtime groom.
 """
 from pathlib import Path
 import struct
+import sys
 import time
 import zlib
 
@@ -60,44 +61,68 @@ def png(name,data,size=SIZE):
 
 
 def hair_cards():
-    # Seven clumps with different partings, plus one unbroken stripe for
-    # the individual whiskers and lashes. Rows run from root to tip.
+    # R pigment, G cross-fibre slope, B individual hairs, A the filtered
+    # footprint of each group. The last lane is solid for guard hairs.
     n = 2048
     rng = np.random.default_rng(1774)
     cards = np.empty((n,8,n//8,4),'f')
-    y,x = np.mgrid[0:n,0:n//8].astype('f')
-    v = (y+.5)/n
-    x = (x+.5)*.5-.5
-    for lane,count in enumerate([62,51,43,34,25,16,11]):
-        ink = np.zeros_like(x)
-        tone = np.zeros_like(x)
-        # Keep the grouping visible under minification, with a few
-        # detached strands crossing the spaces between neighbouring locks.
-        for i in range(count):
-            if i%5==0:
-                part = rng.uniform(-36,36)
-                drift = rng.uniform(-18,18)
-                phase = rng.uniform(0,6.28)
-                length = rng.uniform(.77,1.01)
-                umber = rng.uniform(.32,.62)
-            loose = i%5==4 or lane>=5
-            base = rng.uniform(-47,47) if loose else part+rng.normal(0,5.5)
-            splay = drift+rng.normal(0,22 if loose else 9.)
-            curl = np.sin(phase+v*9)*6.2
-            kink = np.sin(rng.uniform(0,6.28)+v*rng.uniform(8,22))
-            strand = 64+base+splay*v*v+curl+kink*(2.2+v*(8 if loose else 3.25))
-            end = np.clip(length+rng.normal(0,.072),.57,1.)
-            radius = rng.uniform(.52,1.08)*(1-.54*v**3)
-            stroke = smooth((radius+.39-abs(x-strand))*1.6)*smooth((end-v)*41)
-            dye = np.clip(umber*rng.lognormal(0,.37),.12,.98)
-            tone = tone*(1-stroke)+dye*stroke
-            ink += stroke
-        coverage = np.minimum(ink,1.)*smooth((63-abs(x-63.5))/6)
-        ridge = 1-np.exp(-ink*.46)
-        tone /= np.maximum(.12,np.minimum(1.,ink))
-        gradient = np.gradient(ridge*1.23+tone*.61,axis=1)
-        cards[:,lane] = np.stack([tone,.5-gradient,ridge,coverage],axis=2)
-    cards[:,7] = (.46,.5,.62,1.)
+    v = (np.arange(n,dtype='f')[:,None]+.5)/n
+    x = np.arange(n//8,dtype='f')[None,:]+.5
+    for lane,count in enumerate((5,4,6,5,4,4,3)):
+        loose = lane>=5
+        bed = np.zeros((n,n//8),'f')
+        fibres = np.zeros_like(bed)
+        # Bleed pigment through the transparent gaps. A mip averages the
+        # neighbouring colours without adding a black border to each hair.
+        tone = np.full_like(bed,.44)
+        centres = np.linspace(39,217,count)+rng.uniform(-10.,10.,count)
+        if loose:
+            centres = (41,88,123,202) if lane==5 else (53,136,184)
+        for part,centre in enumerate(centres):
+            phase = rng.uniform(0.,2*np.pi)
+            wave = np.sin(phase+v*rng.uniform(5.,10.))
+            drift = rng.uniform(-30.,30.)*v*v
+            path = centre+drift+wave*(11. if loose else 7.+5.*v)
+            path += 3.6*np.sin(16.*v+phase*1.7)
+            width = rng.uniform(4.8,5.6) if loose else rng.uniform(14.,19.)
+            taper = 1.-(.42 if loose else .68)*smooth((v-.46)/.56)
+            radius = width*taper
+            stop = rng.uniform(.81,1.)
+            profile = smooth((1.35-abs(x-path)/radius)*1.43)*smooth((stop-v)*12.)
+            # At distance only the leading hairs of the veil are wide
+            # enough to keep a continuous edge against the sky.
+            if not loose or part in ((1,3) if lane==5 else (0,2)):
+                np.maximum(bed,profile,out=bed)
+            # Streaks at two scales. The broader changes in pigment run
+            # continuously along the fall and survive the first few mips.
+            grain = (x-path)/taper+2.2*np.sin(phase+.42*x+.96*wave)
+            band = np.cos(grain*rng.uniform(.25,.39)+phase)
+            dye = rng.uniform(.33,.49)+.26*band
+            tone += (dye-tone)*profile
+
+            # Comb a separate fine silhouette with roots close together,
+            # a little curl, stray crossings and staggered tapered tips.
+            amount = 6 if loose else 13
+            for j in range(amount):
+                offset = 2.*(j+rng.uniform(.12,.88))/amount-1.
+                spread = rng.uniform(-1.,1.)*(24. if loose else 13.)
+                ripple = np.sin(rng.uniform(9.,17.)*v+rng.uniform(0.,6.28))
+                reach = min(1.,stop+rng.uniform(-.065,.16))
+                t = v/reach
+                strand = path+offset*(12. if loose else width)*(.86+.29*v)
+                strand += (1.8+4.1*v)*ripple+spread*v*v
+                r = rng.uniform(.58,1.08) if loose else rng.uniform(.84,1.56)
+                r *= 1.-.67*smooth((t-.69)/.31)
+                ink = smooth((r+.7-abs(x-strand))*.73)*smooth((1.-t)*38.)
+                shade = np.clip(rng.lognormal(-.85,.54),.09,.96)
+                tone += (shade-tone)*ink*.73
+                np.maximum(fibres,ink,out=fibres)
+        border = smooth((122.-abs(x-128.))/9.)
+        slope = .5-.56*np.gradient(fibres,axis=1)
+        cards[:,lane] = np.stack([tone,slope,fibres*border,bed*border],axis=2)
+        log('Hair lane',lane,'near/far coverage',*[round(float((a*border>=.38).mean()),3)
+                                                   for a in (fibres,bed)])
+    cards[:,7] = (.46,.5,1.,1.)
     png('T_BayHair',np.rint(np.clip(cards,0,1)*255).astype('u1'),n)
 
 
@@ -395,7 +420,9 @@ def transfer(mesh,points):
 
 
 HIDE_RATIO = .041
-if __name__=='__main__':
+if __name__=='__main__' and '--hair-only' in sys.argv:
+    hair_cards()
+elif __name__=='__main__':
     lattice = np.random.default_rng(86134).uniform(-1,1,65536).astype('f')
     hair_cards()
     b.ops.wm.open_mainfile(filepath=str(ROOT/'docs/design/characters/ValeHorse-v9.blend'))

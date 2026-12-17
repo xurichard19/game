@@ -11,6 +11,7 @@ class UCourtWatch : public UActorComponent
     GENERATED_BODY()
 public:
     UCourtWatch();
+    static constexpr double Stature=1.12;
     static void Station(AActor* Wing,FVector Feet,class UMaterialInterface* Finish,
                         class UMaterialInstanceDynamic* Deck);
     virtual void TickComponent(float Dt,ELevelTick Type,FActorComponentTickFunction* Tick) override;
@@ -19,6 +20,13 @@ private:
     UPROPERTY() TObjectPtr<class UPoseableMeshComponent> Body;
     UPROPERTY() TObjectPtr<class UPointLightComponent> Catchlight;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Floor;
+    UPROPERTY() TObjectPtr<class UTexture2D> Wear;
+    UPROPERTY() TObjectPtr<class UAudioComponent> Scrape;
+    TSharedPtr<struct FCourtScrape,ESPMode::ThreadSafe> Rasp;
+    TArray<uint8> Marks;
+    FVector LastPoint=FVector::ZeroVector;
+    double Quiet=0.;
+    bool HasPoint=false;
     struct FLeg
     {
         int32 Hip=0,Knee=0,Ankle=0;
@@ -36,6 +44,8 @@ private:
         double Follow(double Target,double Dt,float Frequency,float Damping);
     };
     FSway ShoulderLag,ElbowLag,HandLag,Settle;
+    double TrailYaw=0.;
+    bool Grounded=false;
     int32 Lids[4]={};
     FRandomStream BlinkTiming{79173};
     double NextBlink=52./30.;
@@ -49,5 +59,9 @@ private:
     void Turn(double Bearing,double Dt);
     void Plant(const FLeg& Leg,bool Leading);
     void SwayArms(double ChestDelta,double Dt);
+    void DragProp(double Dt,const FVector& Listener);
+    void ContactEffects(const FVector& Point,const FVector& Listener,double Dt);
+    void ScoreDeck(FVector2D A,FVector2D B,float Strength);
+    void StopScrape();
     FTransform Joint(int32 Index) const;
 };

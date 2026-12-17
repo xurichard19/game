@@ -3,6 +3,7 @@
 #include "GroundsMode.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/PointLightComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -49,6 +50,17 @@ void AGroundsMode::BuildPortal(AActor* Estate,bool Keep)
     Lamp->SetCastShadows(false);
     Lamp->SetVisibility(false);
     Lamp->RegisterComponent();
+    if(Keep)
+    {
+        GateStop=NewObject<UBoxComponent>(Estate);
+        GateStop->SetupAttachment(Estate->GetRootComponent());
+        GateStop->SetRelativeLocation((BlackKeep::Gate()+FVector(.44,0.,3.))*Survey::WorldScale);
+        GateStop->InitBoxExtent(FVector(.16,2.4,3.)*Survey::WorldScale);
+        GateStop->SetCanEverAffectNavigation(false);
+        GateStop->SetGenerateOverlapEvents(false);
+        GateStop->SetCollisionProfileName(TEXT("BlockAll"));
+        GateStop->RegisterComponent();
+    }
 }
 
 void AGroundsMode::SwingPortal(bool Keep,float Seconds)
@@ -63,6 +75,8 @@ void AGroundsMode::SwingPortal(bool Keep,float Seconds)
         Leaves[I]->SetRelativeRotation(FRotator(0.,(Keep?180.:-90.)+(I?84.:-84.)*T,0.));
     }
     if(Lamp) Lamp->SetVisibility(Seconds>.19f);
+    if(Keep && GateStop)
+        GateStop->SetCollisionEnabled(Seconds>=Orra::OpenSeconds?ECollisionEnabled::NoCollision:ECollisionEnabled::QueryOnly);
 }
 
 bool ARoamController::FacingGate() const
@@ -93,6 +107,13 @@ void ARoamController::MoveWestDoor(float Dt)
     const FRotator View=(Target-P-FVector(0.,0.,.77)).Rotation();
     SetControlRotation(FMath::RInterpTo(GetControlRotation(),View,Dt,2.35f));
     if(WestOpening<Orra::OpenSeconds) return;
+    if(bGateOpening)
+    {
+        // The player walks through the gatehouse under their own control.
+        bGateOpening=false;
+        WestOpening=0.f;
+        return;
+    }
     if(PlayerCameraManager) PlayerCameraManager->StartCameraFade(0.f,1.f,.35f,FLinearColor::Black,false,true);
     WestOpening=0.f;
     DoorFade=.38f;

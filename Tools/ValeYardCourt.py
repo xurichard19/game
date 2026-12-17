@@ -1,4 +1,4 @@
-"""The cliff court outside Blackthorn's lower postern, local +Y out to sea.
+"""The cliff court outside Blackthorn's lower postern, local +Y toward the Crown.
 All pieces share the dungeon threshold origin (27, 12, -9 in the keep).
 """
 from math import sin,cos,pi,tau,exp,sqrt
@@ -79,45 +79,213 @@ def lantern(m,x,y,z):
 
 
 def pennant(m,x,y,top,seed):
+    from KeepCloth import settle, sampler
     rng=Random(seed)
+    # The lower ends are torn to uneven lengths, but their upper halves
+    # still share the same warp. Simulate the bolt before cutting it.
+    def cut(d,v):
+        return (x+d*.84+v*v*.216,y+.024*sin(29*d+v)+.17*v*v+.083*sin(11*v+5*d)*v,top-3.54*v)
+    grid=[[cut(j/16-.5,k/30) for j in range(17)] for k in range(31)]
+    anchors=[[k==0 and j%4==0 for j in range(17)] for k in range(31)]
+    at=sampler(settle(grid,anchors,slack=.019,drop=.096,wind=(.63,2.93,0)))
     for j in range(16):
         rings=[]
         end=rng.uniform(2.41,3.54)
         for k in range(24):
             v=k/23
             def p(t,b):
-                d=(j+t)/16-.5
-                return (x+d*.84+v*v*.216,y+b+.055*sin(29*d+v)+.17*v*v+.083*sin(11*v+5*d)*v,top-end*v)
+                a,h,z=at((j+t)/16,v*end/3.54)
+                return a,h+b,z
             rings.append([p(0,0),p(1,0),p(1,.009),p(0,.009)])
         m.loft(rings,"56_145_99_50" if j in (1,14) else "56_108_29_27")
     m.tube([(x-.61,y,top),(x+.61,y,top)],.038,IRON,8,axis=(0,1,0))
 
 
+def _paired_lights(m,rng,height,glass):
+    """Twin lancets and a pierced quatrefoil, in the local +X face."""
+    from Keep import pointed
+    # Bring the dressings forward from the bed. The flash of colour sits
+    # well behind the jambs, particularly when seen from the flags below.
+    rise=1.68
+    m.tablet(.094,0,-.046,.145,2.16,height+.11,SHADOW)
+    m.loft([[(x,s*max(.006,y),height+z) for x,s in
+             ((.036,-1),(.036,1),(.156,1),(.156,-1))]
+            for y,z in (pointed(1.08,rise,i/11) for i in range(12))],SHADOW)
+    arch(m,.311,1.043,rise,height,.235,.257,9)
+    m.bow(.479,0,height,1.346,1.99,.092,RIB,12,7)
+    m.bow(.397,0,height,1.405,2.06,.048,TRIM)
+    m.rosette(.261,0,height+.953,.321,0,RIB,.162,24)
+    m.rosette(.255,0,height+.953,.262,4,TRIM,.134,24)
+    for s in SIDES:
+        y=.497*s
+        # Each light has its own came, two narrow border strips, and
+        # saddle bars which disappear into the central mullion.
+        m.tablet(.176,y,0,.054,.868,height-.13,glass,.006)
+        m.loft([[(x,y+w*k,height-.137+h) for x,k in
+                 ((.15,-1),(.15,1),(.201,1),(.201,-1))]
+                for w,h in (pointed(.428,.65,j/8) for j in range(8))],glass)
+        for a in (-.32,.32):
+            m.tablet(.211,y+a,0,.025,.04,height-.153,SCALE,.004)
+        m.bow(.298,y,height-.128,.472,.721,.066,TRIM,8)
+        for j in range(1,round(height/.64)):
+            m.tablet(.222,y,j*height/round(height/.64),.051,.92,.043,IRON,.008)
+        for j in range(2,round(height/.68)):
+            t=(j-.5)*height/round(height/.68)
+            for k in SIDES:
+                m.tube([(.212,y-.324,t),(.212,y,t+k*.33),(.212,y+.324,t)],
+                       .014,SCALE,4)
+        count=round(height/.51)
+        for j in range(count):
+            m.tablet(.26,s*1.175,j*height/count,.5,.313,height/count-.012,rng.choice(BLOCK))
+        m.turn(.492,s*1.156,0,[(0,.171),(.26,.17),(.34,.099),(height-.23,.092),
+                   (height-.13,.147),(height,.172)],RIB,8)
+        m.tablet(.306,s*1.184,height-.162,.689,.662,.173,TRIM,.025)
+    m.tablet(.278,0,0,.25,.121,height-.11,RIB)
+    m.turn(.393,0,0,[(0,.12),(.19,.077),(height-.29,.066),(height-.112,.112)],TRIM,8)
+    m.tablet(.3,0,-.37,.717,2.86,.25,SLATE,.033)
+    m.tablet(.339,0,-.173,.877,3.04,.212,TRIM,.027)
+
+
+def _gallery(m):
+    # The royal stair climbs behind this wall from left to right. Carry
+    # its actual one-in-two grade along the underside of the projecting
+    # range, then run the cornice level under the upper landing.
+    rng=Random(84071)
+    def soffit(x):
+        return 16.86+.5*min(0.,x+3.)
+    def sweep(a,b,y0,y1,lower,upper,dye):
+        stations=[a]+([-3.] if a < -3. < b else [])+[b]
+        m.loft([[(x,y,soffit(x)+h) for y,h in
+                ((y0,lower),(y1,lower),(y1,upper),(y0,upper))] for x in stations],dye)
+
+    # Mortared ashlar backs the arcade. Keep the full six metres of
+    # stair clear behind the viewing gallery and the rising corbels.
+    with place(m,0,.101,angle=pi/2):
+        wall(m,39.42,12.185,17.39,7142,.287)
+    with place(m,0,6.68,angle=pi/2):
+        wall(m,39.42,17.07,32.75,7143,.304)
+    # Fill the triangular spandrel on the low end of the stair. The
+    # backing follows the rake exactly beneath the stepped stone courses.
+    m.loft([[(x,y,h) for y,h in ((6.37,soffit(x)),(6.69,soffit(x)),
+            (6.69,17.18),(6.37,17.18))] for x in (-19.71,-3.)],BED)
+    for j in range(20):
+        z=17.07-j*.43
+        x=-3.+2.*(z-16.86)
+        while x>-19.66:
+            end=max(-19.71,x-rng.uniform(.784,1.166))
+            m.tablet((x+end)*.5,6.651,z-.419,x-end-.009,.167,.412,rng.choice(BLOCK))
+            x=end
+    sweep(-19.71,19.71,.041,6.754,-.028,.48,BED)
+    for h,d,k,tint in ((-.56,6.764,.175,SLATE),(-.41,6.92,.259,RIB),
+                       (-.17,7.04,.14,TRIM),(-.037,6.93,.541,BLOCK[2])):
+        sweep(-19.72,19.72,6.27,d,h,h+k,tint)
+    for h,d,k,tint in ((17.33,.74,.345,SLATE),(17.62,1.08,.281,RIB),
+                       (17.89,1.34,.236,TRIM),(27.72,.68,.322,SLATE),
+                       (28.01,.97,.254,RIB),(31.94,1.32,.44,SLATE),(32.3,1.59,.41,RIB)):
+        m.tablet(0,max(6.544,6.32+d*.5),h,39.48,d,k,tint,.057)
+
+    piers=sorted(s*(2.74+4.86*i) for s in SIDES for i in range(4))
+    for x in piers:
+        # A broad arch-shaped bracket bonds to the oldest pier. The
+        # lower roll catches light right round the curve of its soffit.
+        z=soffit(x)-.24
+        reach=min(4.89,z-7.29)
+        def arc(t):
+            return 1.04+5.74*(1.-cos(t)),z-.49-reach*(1.-sin(t))
+        profile=[arc(j*pi/24) for j in range(13)]
+        m.loft([[(x+a,y,h+v) for a,v in ((-.53,0),(.53,0),(.53,z+.38-h),(-.53,z+.38-h))]
+                for y,h in profile],WALL)
+        for j in range(12):
+            m.loft([[(x+a,y,h+v) for a,v in ((-.555,.21),(-.59,-.16),(.59,-.16),(.555,.21))]
+                    for y,h in (arc(t*pi/24) for t in (j+.014,j+.986))],rng.choice(BLOCK))
+        for u in (-.394,0,.394):
+            m.tube([(x+u,y,h-.17) for y,h in profile],.104 if u else .146,RIB,8)
+        spring=profile[0][1]
+        m.tablet(x,.688,6.91,1.166,1.164,max(.47,spring-6.45),WALL,.045)
+        m.tablet(x,.802,spring-.18,1.47,1.44,.354,TRIM,.04)
+        # Course the older piers up into the ribbed stone brackets.
+        if spring>8.3:
+            count=round((spring-7.46)/.45)
+            step=(spring-7.46)/count
+            for row in range(count):
+                dye=rng.choice((BED,WALL,"54_84_85_70",BLOCK[3],WALL))
+                m.tablet(x,1.216,7.46+step*row,.946,.258,step-.01,dye,.022)
+            for s in SIDES:
+                m.turn(x+.508*s,1.283,7.46,[(0,.137),(spring-7.84,.116),
+                        (spring-7.57,.175)],RIB,7)
+            m.tablet(x,1.185,7.51,1.393,.561,.188,RIB,.029)
+        # Engaged shafts run past the impost and the great hall lights.
+        m.tablet(x,6.859,z-.22,1.073,1.1,32.96-z,WALL,.068)
+        for u in (-.391,0,.391):
+            r=.248 if not u else .162
+            m.turn(x+u,7.31,z,[(0,r),(.38,r+.062),(.48,r),(31.89-z,r),
+                    (32.07-z,r+.114),(32.31-z,r+.088)],RIB,8)
+        for top in (17.71,21.52,25.36,28.13,32.14):
+            m.tablet(x,7.18,top,1.41,1.72,.275,TRIM,.036)
+        m.tablet(x,6.84,32.49,1.55,1.821,.411,RIB,.051)
+    amber="57_253_142_54"
+    dusk="57_65_80_96"
+    for i,(a,b) in enumerate(zip(piers,piers[1:])):
+        x=(a+b)*.5
+        # Diagonal shadow joints break up the underside as it recedes.
+        for j in range(5):
+            y=1.104*j+.79
+            sweep(a,b,y,y+1.09,-.124,.014,rng.choice(BLOCK))
+        for j in range(2):
+            u=x+(j-.5)*1.63
+            sweep(u-.118,u+.118,.216,6.49,-.263,.006,RIB)
+        with place(m,x,6.754,19.1,pi/2,1.12):
+            _paired_lights(m,rng,5.08,amber if i in (1,4) else dusk)
+        if i>=2:
+            with place(m,x,.246,10.21,pi/2,.93):
+                _paired_lights(m,rng,2.34,amber if i in (3,6) else dusk)
+            # Long black-green stains from the two broken sill returns.
+            # Wedge each streak into the ashlar so it breaks up naturally
+            # at the projecting stones, exposing dry sections between.
+            for s in SIDES:
+                for j in range(rng.randrange(3,7)):
+                    u=x+s*(1.196+rng.uniform(-.205,.186))
+                    w=rng.uniform(.024,.085)
+                    length=rng.uniform(.5,2.96)
+                    dye=rng.choice(("54_72_76_60","54_86_85_70","54_96_100_85"))
+                    m.loft([[(u+d+.029*sin(t*3.81+j),v,9.81-length*t)
+                             for d,v in ((-w, .114),(w,.114),
+                                         (w*(.82-.76*t),.224-.034*t),
+                                         (-w*(.82-.76*t),.224-.034*t))]
+                            for t in (0,.18,.44,.78,1)],dye)
+        # Rubbed slate hoods below the roof drip and slit vents above.
+        for u in (-.61,.61):
+            m.tablet(x+u,6.774,29.046,.108,.349,1.74,SHADOW)
+            for h in (28.929,30.754):
+                m.tablet(x+u,6.862,h,.744,.566,.165,TRIM)
+
+
 def gate(m):
     for s in SIDES:
         # Retain the cell passage behind the two layers of the postern.
-        with place(m,s*10.92,.15,angle=pi/2):
-            wall(m,18.3,-2.38,12.19,642+s,.47)
+        # Cover the outer bed of the cell vault below the upper stair.
+        with place(m,s*10.92,.41,angle=pi/2):
+            wall(m,18.3,-2.38,7.29,642+s,.47)
+        with place(m,s*10.92,.103 if s<0 else .15,angle=pi/2):
+            wall(m,18.3,7.28,12.19,642+s,.47)
         for i in range(4):
             x=s*(2.74+i*4.86)
             for z,w,d,h,mat in ((-1.,1.51,1.78,1.84,SLATE),(.79,1.32,1.53,.32,TRIM),
                                 (1.1,1.064,1.145,6.093,WALL),(7.17,1.31,1.416,.38,TRIM),
-                                (7.54,1.05,1.,4.71,WALL)):
+                                (7.54,1.05,1.,min(4.71,9.31+.5*(x+3.)),WALL)):
                 m.tablet(x,d*.32,z,w,d,h,mat,.044)
             for j in range(15):
                 m.tablet(x,.82,1.12+j*.4,1.086,.372,.397,BLOCK[(j+i)%5],.018)
             for k in (1.36,3.74,6.93):
                 m.tablet(x,.61,k,1.22,1.297,.124,SLATE,.031)
             if i<2:pennant(m,x,1.261,7.18,32+i+s)
-        for z in (6.47,9.78,11.86):
-            m.tablet(9.86*s,.129,z,19.76,.49,.236,RIB,.032)
-        for j in range(9):
-            x=(1.26+j*2.24)*s
-            m.tablet(x,.032,12.16,1.172,.93,1.234,WALL,.041)
-            m.tablet(x,.032,13.37,1.363,1.124,.207,RIB,.048)
-            if j%2:
-                m.tablet(x,.212,7.46,.282,.14,1.83,SHADOW)
-                for h in (7.4,9.27):m.tablet(x,.37,h,.64,.48,.154,RIB)
+        for z in (6.47,9.78):
+            span=18.14 if z>9 and s<0 else 19.76
+            m.tablet((span*.5-.02)*s,.129,z,span,.49,.236,RIB,.032)
+        for j in range(4):
+            x=(3.5+j*4.48)*s
+            m.tablet(x,.212,7.46,.282,.14,1.83,SHADOW)
+            for h in (7.4,9.27):m.tablet(x,.37,h,.64,.48,.154,RIB)
         lantern(m,2.71*s,1.33,2.47)
         m.tube([(2.71*s,.72,3.35),(2.71*s,1.33,3.35),(2.71*s,1.33,2.97)],.037,IRON,8)
         m.tablet(s*1.93,.22,-.13,.383,.64,3.18,SLATE,.055)
@@ -130,6 +298,11 @@ def gate(m):
         for y in (-1.1,1.1):m.tablet(-.03,y,4.192,.305,1.44,.483,WALL)
         m.rosette(.253,0,5.566,.49,7,BRASS,.105,56)
         m.rosette(.253,0,5.566,.29,7,RIB,.17,56)
+    # A shallower projecting loft on the outer face of the west range.
+    first=len(m.p)
+    _gallery(m)
+    m.p[first:]=[(x,y if y<1.35 else 1.35+.23*(y-1.35),z)
+                 for x,y,z in m.p[first:]]
 
 
 def rail(m,length,count):
@@ -475,104 +648,87 @@ def scars(m):
         m.loft(rings,rng.choice((STAIN,STAIN,CRUST,RED)))
 
 
-def ridge(m):
-    rng=Random(725)
-    def crag(x,y,top,width,depth,drop):
-        n=14
-        skew=rng.uniform(-.22,.22)
-        ring=[(width*cos(t)*rng.uniform(.76,1.18),depth*sin(t)*rng.uniform(.8,1.16),
-               rng.uniform(-.21,.15)*width) for t in circle(n)]
-        rings=[]
-        for s,k in ((1,1.38),(.51,.99),(.34,1.03),(.17,.846),(.118,.826),(.09,.858),(.072,.839),(.042,.87),(.022,.78),(.009,.711),(0,.64)):
-            rings.append([(x+a*k+s*drop*skew+rng.uniform(-.068,.068)*width,y+b*k,top-s*drop+h) for a,b,h in ring])
-        m.loft(rings,rng.choice(ROCK))
-    # A split columnar outcrop falls away on three sides of the walk.
-    crag(0,1,-1.42,8.3,11.7,52.)
+def ridge():
+    """One continuous rock mass below the wall, yard and lower shelf."""
+    from mathutils.noise import noise, noise_vector, seed_set
+    from ValeCrags import shell, dress
+    rng = Random(725)
+    rand = rng.uniform
+    m = Carving()
+
+    # The wall stands on the rear rib. A blunt spur carries the flags.
+    # Its foot widens towards the much lower fan of silt in ValeOssuary.
+    outline = ((-1.,0.),(-.80,-.13),(.81,-.12),(1.,0.),(.94,.72),
+               (.71,.94),(.25,.99),(-.46,1.),(-.78,.88),(-.98,.53))
+    for stations in (
+            ((-43.,29.,8.),(-17.,28.,6.5),(-9.,26.,5.),(-2.,25.,2.8),(-.54,24.,1.7)),
+            ((-43.,14.,19.),(-20.,10.,16.),(-11.,8.9,13.7),(-3.,7.4,13.),(-.41,7.,12.5)),
+            ((-41.,9.,25.),(-21.,8.4,23.),(-15.,7.,22.),(-12.8,6.,18.))):
+        m.loft([[(x*w,y*d,z) for x,y in outline] for z,w,d in stations], ROCK[0])
+
+    def bed(x,y,z,w,d,h):
+        # The joints determine the long axis of the ledges. A short
+        # return under each ledge leaves a shadow above the next block.
+        a=rand(-.39,.19)
+        rim=[]
+        for t in circle(rng.randint(7,10)):
+            u,v=cos(t)*w*rand(.72,1.18),sin(t)*d*rand(.73,1.17)
+            rim.append((u*cos(a)-v*sin(a),u*sin(a)+v*cos(a)))
+        m.loft([[(x+u*k+.13*r,y+v*k-.09*r,
+                  z+r+u*.11-v*.073+rand(-.12,.13)) for u,v in rim]
+                for r,k in ((-h,.78),(-h*.73,.98),(-h*.13,1.),(0.,.74))], ROCK[0])
+
+    # Abutments follow the same dipping beds on either side of the gate.
+    # Vary bed thickness, terminating some before they reach the south wall.
     for s in SIDES:
-        for i in range(14):
-            x=rng.uniform(5.44,6.74)*s
-            crag(x,i-.7,rng.uniform(-2.55,-.92),rng.uniform(.71,1.89),1.31,39.)
-        for i in range(8):
-            crag(i*.87*s,11.57,rng.uniform(-2.11,-.84),1.13,1.53,45.)
-        for i in range(9):
-            x=s*(8.2+i*2.12)
-            crag(x,-2.61,rng.uniform(-1.22,2.445),3.,rng.uniform(2.48,5.61),46.)
-    # Three overlapping ridges with individually broken upper edges and
-    # clusters of spruce at the tree line. Leave the central saddle open.
-    for row,rad in enumerate((39.,68.,113.)):
-        for j in range(61):
-            t=(j/60-.5)*4.78+.007*row
-            r=rad*(1+.13*sin(t*6.+row)+.048*sin(t*23.))
-            h=(-6,1.2,9.)[row]+(6,10,20)[row]*(.62*sin(t*4.8-1.5+row)+.28*cos(14*t-row)+.27*sin(22*t+row))
-            h+=rng.uniform(-1.91,1.54)
-            x=r*sin(t)
-            y=6.+r*cos(t)
-            crag(x,y,h,.102*rad,.131*rad,44.+h)
-            if row==0:
-                crag(x*.91,y*.912,h-3.63,2.38,3.97,35.)
-            if row<2:
-                for _ in range(5):
-                    u=rng.uniform(-.066,.066)+t
-                    d=r*rng.uniform(.81,.957)
-                    crag(d*sin(u),6.+d*cos(u),h-rng.uniform(1.31,10.4),rng.uniform(.56,2.04),
-                         rng.uniform(1.12,2.81),rng.uniform(28.,44.))
-    # A ruined signal tower on the broken western spur.
-    with place(m,-22.3,34.1,1.3):
-        crag(0,0,0.,7.16,7.1,45.)
-        # Recessed rubble core and battered courses, with a ragged breach
-        # on the exposed corner of the signal tower. Keep the lights out.
-        m.turn(0,0,-3.25,[(0.,3.61),(4.,2.94),(10.2,2.34),(11.35,2.38)],"80_50_52_54",24)
-        for j in range(27):
-            z=-1.+j*.363
-            count=26-j//5
-            for i in range(count):
-                t=tau*(i+.48*(j%2))/count
-                if z>6.1 and cos(t+.79)>.941 and sin(6.*t+j)>.19:continue
-                mat=rng.choice(ROCK)
-                with place(m,0,0,angle=t):
-                    def corners(k):
-                        a=k*pi/count
-                        def stone(h,out):
-                            radius=3.19-.098*(z+h)+max(0.,-z)*.14
-                            if z>7.3: radius+=.4*min(1.,(z-7.3)*1.39)
-                            if j in (7,18,24,26): radius+=.105
-                            radius+=out
-                            return (radius*cos(a),radius*sin(a),z+h)
-                        d=rng.uniform(-.046,.061)
-                        return [stone(0.,-.34),stone(.014,d-.03),stone(.071,d),stone(.301,d),stone(.349,d-.055),stone(.349,-.34)]
-                    m.loft([corners(-.995),corners(.995)],mat)
-        for i in range(11):
-            a=rng.uniform(-pi,pi)
-            r=rng.uniform(3.55,5.11)
-            crag(r*cos(a),r*sin(a),rng.uniform(-1.5,.53),1.98,1.73,28.)
-        for i,t in enumerate(circle(16)):
-            with place(m,0,0,angle=t):
-                if i%3 and i!=14:
-                    h=rng.uniform(1.24,2.02)
-                    m.tablet(2.48,0,7.93,.62,.775,h,ROCK[3],.049)
-                    if i%5:m.tablet(2.48,0,7.91+h,.735,.88,.189,ROCK[2],.025)
-                m.tablet(2.44,0,7.97,.73,.51,.58,ROCK[1])
-                if i%2==0:m.tablet(2.789,0,3.63,.252,.209,1.643,"80_19_23_26")
-    m.turn(0,6.,-37.,[(0,121.),(1.,121.)],"82_42_63_69",40)
+        for j in range(8):
+            x=s*(7.4+2.61*j)
+            level=-.84+rand(-1.37,1.14)+.91*sin(.66*x)
+            for i in range(7):
+                thick=rand(1.93,5.4)
+                bed(x+rand(-1.,1.),1.8+i*.75,level,rand(2.,4.1),rand(1.4,3.1),thick+1.17)
+                level-=thick
+        for j in range(7):
+            y=1.8+1.62*j
+            for i in range(8):
+                x=6.2+.41*i+.57*sin(.81*y+.5*i+s)
+                bed(s*x,y,-1.2-i*2.45+rand(-1.2,.17),rand(1.,2.25),rand(1.55,3.),3.96)
+    for i in range(6):
+        for j in range(8):
+            x=1.74*(j-3.5)+rand(-.7,.7)
+            bed(x,11.53+.35*i+rand(-.3,.53),-1.18-1.96*i+rand(-.72,.3),
+                rand(1.27,2.33),rand(.77,1.79),rand(2.27,3.8))
 
-
-def sky(m):
-    # Hollow shell with an inward-facing surface. Only the private dungeon
-    # storey sees this overcast sky, including through the vault at the gate.
-    for j in range(48):
-        a=j*tau/48
-        b=(j+1)*tau/48
-        rings=[]
-        for t in (a,b):
-            rings.append([(r*sin(t),6+r*cos(t),z) for r,z in ((162.,-122.),(162.,116.),(.01,174.),(.01,176.),(163.,117.),(163.,-122.))])
-        m.loft(rings,"81_104_121_134")
+    obj=m.finish("ValeYardRidge")
+    shell(obj,.15)
+    seed_set(426)
+    for vertex in obj.data.vertices:
+        x,y,z=vertex.co
+        u,v,w=noise_vector((x*.34,y*.32,z*.47))
+        # Same world dip as the valley, with both horizontal axes reversed
+        # by the postern actor. Deep angular joints cut across several beds.
+        layer=z-.085*x+.038*y+.37*w
+        joint=x+.35*y+.14*z+.43*u
+        split=abs((joint+.47*sin(.58*x))%3.2-1.6)
+        seam=abs((layer+.41*sin(.71*layer))%2.14-1.07)
+        cut=.86*max(0.,1.-split/.57)**2+.58*max(0.,1.-seam/.35)**2
+        lip=.44*noise((x*.69,y*.79,layer*2.36))+.11*noise((x*3.1,y*2.8,z*2.6))
+        weight=max(0.,min(1.,(-z-.35)*.77))
+        rx=x+weight*(.71*u+sin(x*.22)*(lip-cut*.68))
+        ry=y+weight*(.72*v+lip-cut)
+        rz=z+weight*(.38*w+.14*lip)
+        # Avoid closing the postern or penetrating the chamber behind it.
+        vertex.co=(rx,max(-.95,ry),min(rz,-.31) if abs(rx)<6.65 else rz)
+    dress(obj,62400,voxel=.12,keep=True)
+    return obj
 
 
 def build():
     result={}
-    for author in (flags,gate,edge,stage,scars,ridge,sky):
+    for author in (flags,gate,edge,stage,scars):
         mesh=Carving()
         author(mesh)
         name='ValeYard'+author.__name__.title()
         result[name]=[mesh.finish(name)]
+    result["ValeYardRidge"]=[ridge()]
     return result

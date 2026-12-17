@@ -77,7 +77,7 @@ import_scans()
 
 def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=False):
     selection=os.getenv("BLACKTHORN_MATERIALS")
-    if selection and name not in selection.split(","):
+    if selection and name not in selection.split(",") and not (name=="M_KeepStandard" and "M_Keep" in selection.split(",")):
         return
     path = "/Game/Materials/" + name
     if assets.does_asset_exist(path):
@@ -141,10 +141,18 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         if node_type == ue.MaterialExpressionTextureCoordinate and label=="Finish":
             node.set_editor_property("coordinate_index",1)
         if node_type == ue.MaterialExpressionTextureObject:
-            node.set_editor_property("texture", images[label])
+            scan="Keep"+label
+            use_scan=name in ("M_Keep","M_KeepStandard") and scan in images
+            node.set_editor_property("texture", images[scan if use_scan else label])
             if label in scans:
                 node.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_MASKS
                                          if scans[label][1] else ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        if name in ("M_Keep","M_KeepStandard") and label=="DragWear":
+            node.set_editor_property("parameter_name", label)
+            black=assets.load_asset("/Engine/EngineResources/Black")
+            node.set_editor_property("texture", black)
+            node.set_editor_property("sampler_type", ue.MaterialSamplerType.SAMPLERTYPE_COLOR
+                                     if black.get_editor_property("srgb") else ue.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
         output = "A" if label in ("Exposure","Alpha") else ""
         if node_type == ue.MaterialExpressionScalarParameter:
             node.set_editor_property("parameter_name", label)
@@ -195,10 +203,10 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         assert edit.connect_material_expressions(previous,"",history,"Previous Frame")
         assert edit.connect_material_expressions(history,"",blend,"Weights")
         assert edit.connect_material_property(blend,"",mp.MP_WORLD_POSITION_OFFSET)
-    if name in ("M_Branch","M_Line"):
+    if name in ("M_Branch","M_Line","M_KeepStandard"):
         # Keep vertex motion separate from the pixel shader's opacity lookup.
         sway=edit.create_material_expression(mat,ue.MaterialExpressionCustom,-450,-670)
-        wind="FirWind" if name=="M_Branch" else "LineWind"
+        wind={"M_Branch":"FirWind","M_Line":"LineWind","M_KeepStandard":"StandardWind"}[name]
         sway.set_editor_property("description",wind)
         sway.set_editor_property("code",(ROOT/(wind+".hlsl")).read_text())
         sway.set_editor_property("output_type",kind.CMOT_FLOAT3)
@@ -206,6 +214,11 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
                      "Pos":ue.MaterialExpressionWorldPosition,
                      "Observer":ue.MaterialExpressionCameraPositionWS,
                      "TimeSec":ue.MaterialExpressionTime}
+        if name=="M_KeepStandard":
+            wind_inputs={"Local":ue.MaterialExpressionPreSkinnedPosition,
+                         "Seed":ue.MaterialExpressionPerInstanceRandom,
+                         "Left":ue.MaterialExpressionVectorParameter,
+                         "Right":ue.MaterialExpressionVectorParameter}
         sockets=[]
         for label in wind_inputs:
             socket=ue.CustomInput()
@@ -214,6 +227,14 @@ def build(name, inputs, extra=(), unlit=False, code=None, masked=False, tangent=
         sway.set_editor_property("inputs",sockets)
         for i,(label,node_type) in enumerate(wind_inputs.items()):
             node=edit.create_material_expression(mat,node_type,-900,-900+i*190)
+            if node_type==ue.MaterialExpressionVectorParameter:
+                node.set_editor_property("parameter_name","Cloth"+label)
+                previous=edit.create_material_expression(mat,node_type,-1300,-850+i*190)
+                previous.set_editor_property("parameter_name","Last"+label)
+                history=edit.create_material_expression(mat,ue.MaterialExpressionPreviousFrameSwitch,-640,-850+i*190)
+                assert edit.connect_material_expressions(node,"RGBA",history,"Current Frame")
+                assert edit.connect_material_expressions(previous,"RGBA",history,"Previous Frame")
+                node=history
             assert edit.connect_material_expressions(node,"",sway,label)
         assert edit.connect_material_property(sway,"",mp.MP_WORLD_POSITION_OFFSET)
     assert assets.save_loaded_asset(mat, only_if_is_dirty=False)
@@ -290,6 +311,13 @@ def source(label, filename, linear, folder="/Game/Scans", refresh=False):
     tex.set_editor_property("compression_settings",ue.TextureCompressionSettings.TC_MASKS if linear else ue.TextureCompressionSettings.TC_DEFAULT)
     tex.set_editor_property("srgb",not linear)
     tex.set_editor_property("never_stream",False)
+    if label.startswith("Linen"):
+        # Rough Linen has nine surplus rows. Enforce a 4K repeat with a
+        # complete mip chain instead of a non-streaming NPOT texture.
+        tex.set_editor_property("power_of_two_mode",ue.TexturePowerOfTwoSetting.RESIZE_TO_SPECIFIC_RESOLUTION)
+        tex.set_editor_property("resize_during_build_x",4096)
+        tex.set_editor_property("resize_during_build_y",4096)
+        tex.set_editor_property("mip_gen_settings",ue.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)
     if label=="Needles":
         tex.set_editor_property("do_scale_mips_for_alpha_coverage",True)
         tex.set_editor_property("alpha_coverage_thresholds",ue.Vector4(0,0,0,.28))
@@ -340,13 +368,23 @@ if not selection or {"M_Armory","M_Stores","M_Gauntlet","M_Keep"}.intersection(s
         for suffix,key in (("diff","Color"),("nor_dx","Normal"),("arm","ARM")):
             source(tag+key,wynd/(stem+"_"+suffix+"_2k.jpg"),suffix!="diff")
 if not selection or "M_Keep" in selection:
+    # Only override the keep's detail layers. The other materials keep
+    # sharing their existing textures, as do the lower-frequency ARM maps.
+    for tag,stem in (("KeepFloor","smooth_concrete_floor"),("KeepPatina","metal_plate_02"),
+                     ("KeepRock","dark_rock_02"),("Linen","rough_linen")):
+        for suffix,key in (("diff","Color"),("nor_dx","Normal")):
+            source(tag+key,FOREST.parent/"KeepScans"/(stem+"_"+suffix+"_4k.jpg"),suffix!="diff")
     source("CourtPatina",FOREST.parent/"Workshop"/"CourtPatina.png",True,"/Game/Surfaces",refresh=True)
     source("Burial",FOREST.parent/"Workshop"/"BoneContacts.png",True,"/Game/Surfaces",refresh=True)
     source("Contact",FOREST.parent/"Workshop"/"KeepContacts.png",True,"/Game/Surfaces",refresh=True)
-    build("M_Keep",{**interior,"Soles":ue.MaterialExpressionVectorParameter,"Sculpt":ue.MaterialExpressionPreSkinnedPosition,"Contact":obj,"Burial":obj,"Peel":obj,"Eye":ue.MaterialExpressionCameraVectorWS,
-                    "Batch":ue.MaterialExpressionPerInstanceRandom,"CourtPatina":obj,
+    source("Residence",FOREST.parent/"Workshop"/"HouseContacts.png",True,"/Game/Surfaces",refresh=True)
+    keep_inputs={**interior,"Soles":ue.MaterialExpressionVectorParameter,"Sculpt":ue.MaterialExpressionPreSkinnedPosition,"Contact":obj,"Burial":obj,"Peel":obj,"Eye":ue.MaterialExpressionCameraVectorWS,
+                    "Batch":ue.MaterialExpressionPerInstanceRandom,"CourtPatina":obj,"DragPoint":ue.MaterialExpressionVectorParameter,
+                    "DragWear":ue.MaterialExpressionTextureObjectParameter,"Residence":obj,
                     "FloorColor":obj,"FloorNormal":obj,"FloorARM":obj,"PatinaColor":obj,
-                    "PatinaNormal":obj,"PatinaARM":obj},finishes,tangent=True)
+                    "PatinaNormal":obj,"PatinaARM":obj,"LinenColor":obj,"LinenNormal":obj}
+    build("M_Keep",keep_inputs,finishes,tangent=True)
+    build("M_KeepStandard",keep_inputs,finishes,code=(ROOT/"M_Keep.hlsl").read_text(),tangent=True)
 if not selection or {"M_Armory","M_Stores","M_Gauntlet"}.intersection(selection):
     for key in ("Color","NormalDX","Roughness"):
         source("Steel"+key,wynd/("Steel_"+key+".jpg"),key!="Color")

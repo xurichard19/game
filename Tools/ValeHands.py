@@ -26,7 +26,8 @@ BLACK = "82_39_42_42"
 
 RIGHT = (-32,-239,-53)
 LEFT = (83,-221,-78)
-SUPPORT = (90,-213,-93)
+SUPPORT = (90,-195,-107)
+SUPPORT_AXIS = V((.50,-.61,-.62)).normalized()
 CHANGE = (72,-241,-166)
 
 
@@ -119,6 +120,15 @@ def finger(m,path,side=1,thumb=False,roll=None,dorsal=None,wrapped=False):
             centre=centre-u*(r*relief)
             r*=1.-relief
             v=v*(.97+.12*exp(-((i-1.5)/.87)**2))
+            if thumb:
+                # Fan the inside of the first joint into the palm lining.
+                # The metal over the nail keeps its own silhouette.
+                web=max(0.,sin(t))
+                v*=1.+.39*web*exp(-((i-.93)/1.25)**2)
+                # Gather the liner in two short, oblique compressions.
+                f=i+.59*cos(t)+.14*sin(2.*t)
+                r+=web**3*(1.47*exp(-((f-1.32)/.24)**2)-.84*exp(-((f-1.62)/.18)**2)
+                           +.86*exp(-((f-1.91)/.17)**2))
             h*=.76+.09*knuckle
         return centre+(r+h)*(soft(cos(t),.91-.18*palm)*u+.90*soft(sin(t),.86)*v)
     m.loft([[pin(i/5,t) for t in circle(16)] for i in range(36)],LEATHER)
@@ -129,7 +139,8 @@ def finger(m,path,side=1,thumb=False,roll=None,dorsal=None,wrapped=False):
     # Dark piping follows the edge of the two leather halves. Slant each
     # run a little toward the underside as it rounds the tip.
     for s in (-1,1):
-        path_seam=[pin(i/3,s*(1.69+.18*(i/20)**3),.08) for i in range(2,21)]
+        inset=.54 if wrapped and thumb and s>0 else 0.
+        path_seam=[pin(i/3,s*(1.69+.18*(i/20)**3-inset),.08) for i in range(2,21)]
         m.tube(path_seam,.58,CORD,5,axis=(0,0,1))
     for j,(start,end) in enumerate(((0,1.75),(1.45,3.25),(2.97,4.63),(4.32,6.21))):
         def at(i,a,z=0):
@@ -141,7 +152,12 @@ def finger(m,path,side=1,thumb=False,roll=None,dorsal=None,wrapped=False):
             h+=.69*exp(-((abs(a)-.64)/.16)**2)*sin(pi*u)
             if thumb:
                 h+=1.18*exp(-abs(a)*6)+1.43*u**3-.71*(1-u)**3
-            return pin(k,a*arc,h+z)
+            angle=a*arc
+            if wrapped and thumb:
+                # Cut the inner edge back to the welt at the heel. Keep
+                # more plate over the knuckle and the end of the thumb.
+                angle-=(1.+a)*(.19+.37*exp(-(k/2.14)**2))
+            return pin(k,angle,h+z)
         def sheet(h):
             return [[at(i,j/6,h) for j in range(-6,7)] for i in range(6)]
         shield(m,sheet(0),sheet(-1.3),BLUED if j in (1,3) else PLATE)
@@ -179,13 +195,19 @@ def palm(m,path,side):
             bridge=exp(-((u-2.65)/2.7)**2)
             d+=bridge*(4.6+7.1*near)
             r+=bridge*(8.5*near+7.5*back)
-            # Round out the heel on the visible side of the wrist. The
-            # thumb pad runs obliquely into it below the first knuckle.
-            # Leave clearance for the bell under the first sliding plate.
-            roll=exp(-((u-2.25)/1.25)**2)
-            d+=roll*(2.1+1.6*near)
-            r+=roll*(1.9+2.1*back)
-            y-=roll*(2.5+4.8*max(0.,-cos(a)))
+            # Bridge the cuff and thumb with the fleshy pad at the heel.
+            # The opposite edge sweeps farther forward under the plates.
+            # Shape the sections before adding the trim so it follows both.
+            ball=exp(-((u-2.52)/1.88)**2)*max(0.,-cos(a))
+            outer=exp(-((u-3.84)/1.96)**2)*near
+            edge=exp(-((u-4.05)/2.05)**2)*near*back
+            sweep=exp(-((u-5.15)/1.83)**2)*near
+            y+=6.5*outer+22.*edge-22.*ball+8.5*sweep
+            r+=8.*ball+30.*edge
+            # Flatten the middle of the lining and carry its breadth
+            # out to the thumb web and the far edge of the glove.
+            d+=4.5*ball+4.*outer
+            x+=3.8*ball
         h+=.54*heel*sin(12*u+2.1*sin(3*a))
         # Turn the palm sections individually to keep the heel seated
         # while the outer knuckles curl up into the supported shape.
@@ -201,18 +223,35 @@ def palm(m,path,side):
         for j,(start,end) in enumerate(((1.02,3.73),(3.91,6.08))):
             def facing(t,v,h=0):
                 a=pi+v*(.78+.14*sin(pi*t))+.08*cos(pi*t)
-                if wrapped: a-=.39+.16*v
                 k=start+(end-start)*t-.31*v+.16*v*v
-                # Pad the ball of the thumb. Three curved folds gather
-                # between the welt and the thickest part of the palm.
-                bulge=1.79 if j else 3.3+4.3*exp(-3.2*(v+.08)**2)
                 if wrapped:
-                    # Hide the square corner of the stitched panel under
-                    # the ball of the thumb as it turns over the palm.
+                    # Bow the rows out of the thumb web and gather them
+                    # near the crease. Keep the stitch lines on the edges.
+                    a+=.96-.13*v
+                    a+=(1-v*v)*(.47*(t-.57)+.12*sin(pi*t)-.06*sin(pi*v))
                     k+=(1 if not j else -1)*(.11-.25*v*v)
-                    bulge*=.82-.22*abs(v)
-                fold=.54*sin(6*pi*t-2.83*v*v)*(1-abs(v)) if not j else 0.
-                thickness=1.42+(bulge*(1.-v*v)+fold)*sin(pi*t)+h
+                    if not j:
+                        # Slip the upper edge under the thumb gusset and
+                        # ease the cut down into the side of the cuff.
+                        a-=.26*(1.-t)*(.5-.5*v)**2
+                        k-=.38*(1.-t)**2*(1.-v*v)
+                    # Paired lips and valleys taper away at unequal lengths.
+                    # Each fold follows a curved row through the panel.
+                    def tuck(q,weight):
+                        return weight*(exp(-((q-.92)/.74)**2)-.51*exp(-(q/.62)**2))
+                    if j:
+                        folds=tuck(7*v-1,1.35*(1.-t))+tuck(7*v+2,.78*t)
+                    else:
+                        # A fold from the root of the thumb meets a shorter
+                        # diagonal one, with less tension near the cuff.
+                        folds=tuck(10*t-6.1+1.4*v,4.8*exp(-((v+.44)/.38)**2))
+                        folds+=tuck(7*v+2.1-.9*t,3.35*exp(-((t-.55)/.31)**2))
+                        folds+=tuck(7*v-1-.55*t*t,2.35*exp(-((t-.62)/.34)**2))
+                    thickness=1.56+(1.08+folds)*(1.-v*v)*sin(pi*t)+h
+                else:
+                    bulge=1.79 if j else 3.3+4.3*exp(-3.2*(v+.08)**2)
+                    fold=.54*sin(6*pi*t-2.83*v*v)*(1-abs(v)) if not j else 0.
+                    thickness=1.42+(bulge*(1.-v*v)+fold)*sin(pi*t)+h
                 return p(k,a,thickness)
             def layer(h):
                 return [[facing(i/10,k/7,h) for k in range(-7,8)] for i in range(11)]
@@ -228,9 +267,8 @@ def palm(m,path,side):
     # A sliding cuff lame covers the join between the red padded wrist
     # and the first broad plate, including on a tightly flexed gauntlet.
     def plate_angle(a):
-        # Roll the crest over the ulnar edge without twisting the wrist
-        # pivot or displacing the pads that sit against the long props.
-        return a-.98+.093*a*a if wrapped else a
+        # Stop at the stitched palm panel on the inside of the glove.
+        return .72*a-.065 if wrapped else a
     rim=[1.86*i/18 for i in range(-18,19)]
     def skirt(v,a,h=0):
         u=.24+v*.59+.068*cos(a*3.)+.046*cos(a*5.)*v
@@ -269,7 +307,7 @@ def palm(m,path,side):
 def wrist(m,origin,side,wrapped=False):
     """A broad padded wrist with a deep turn-in under the glove and cuff."""
     c=V(origin)
-    axis=V((.50,-.61,-.62) if wrapped else (side*.46,-.71,-.53)).normalized()
+    axis=SUPPORT_AXIS if wrapped else V((side*.46,-.71,-.53)).normalized()
     x=V((0,0,1)).cross(axis).normalized()
     z=axis.cross(x)
     def pt(s,t,r):
@@ -491,14 +529,23 @@ def support(m,pose="compact"):
     wrist(m,SUPPORT,1,wrapped=True)
     lift={"compact":0,"rifle":3,"reach":2}[pose]
     heel=len(m.p)
-    palm(m,[(94,-224,-96,20,22,.02),(82,-209,-82,27,30,.02),
-            (68,-196,-68,29,37,.05),(54,-184,-55,27,42,.09),
-            (44,-171,-47,23,44,.14),(42+lift,-157,-42,18,45,.15),
-            (44+lift,-141,-40,16,43,.05),(42+lift,-126,-40,12,38,-.09),
+    palm(m,[(94,-206,-110,20,22,.02),(82,-191,-96,27,30,.02),
+            (68,-180,-80,29,37,.05),(54,-171,-64,27,42,.09),
+            (44,-161,-52,23,44,.14),(42+lift,-150,-44,18,45,.15),
+            (44+lift,-139,-40,16,43,.05),(42+lift,-126,-40,12,38,-.09),
             (37+lift,-115,-40,7,31,-.23)],1)
-    # Compression of the leather along the lower edge. The compact is
-    # oval in section while the rifle has a chamfer into a flat underside.
+    # Tuck the panel and its piping under the red binding. Ease the
+    # compression out before the thumb so the palm keeps its breadth.
+    socket=V(SUPPORT)
     for i in range(heel,len(m.p)):
+        offset=V(m.p[i])-socket
+        along=offset.dot(SUPPORT_AXIS)
+        radial=offset-along*SUPPORT_AXIS
+        if along>-43. and radial.length>39.:
+            t=min(1.,(along+43.)/23.)
+            m.p[i]=V(m.p[i])-radial.normalized()*(radial.length-39.)*.58*t*t*(3.-2.*t)
+
+        # Follow the underside of each prop with the inside of the liner.
         x,y,z=m.p[i]
         dy=abs(y+138)
         seat=26.2-max(0.,dy-15) if pose=="rifle" else 25.3*max(0.,1.-(dy/24.)**2)**.5
@@ -506,14 +553,14 @@ def support(m,pose="compact"):
         if gap>-4:
             m.p[i]=V((x+(gap+4)**2/16,y,z))
 
-    # Lead with the thumb pad alongside the first finger. The last joint
-    # follows the long edge without pulling the wrist up over the palm.
+    # Let the thumb arch out from the heel. The last joint turns the
+    # pad back in, with a softer bend while the glove is opening.
     # The other fingertips reach unequal heights, with the little finger
     # drawing in earlier and closer to the palm during the return.
     if pose=="compact":
-        thumb=[(46,-195,-64,21),(27,-190,-51,18),(9,-182,-37,15),
-               (-5,-175,-21,13),(-13,-171,-7,12),(-15,-168,6,11),
-               (-14,-165,16,8),(-12,-162,21,3)]
+        thumb=[(53,-206,-87,28),(35,-201,-66,23),(19,-190,-45,18),
+               (7,-177,-25,15),(0,-171,-7,13),(-2,-168,9,11),
+               (0,-165,21,8),(3,-163,27,3)]
         arcs=[
             [(43,-5),(39,11),(28,25),(13,34),(-4,36),(-19,30),(-27,22),(-28,18)],
             [(44,-2),(38,15),(25,29),(8,36),(-11,35),(-25,27),(-32,16),(-32,11)],
@@ -521,9 +568,9 @@ def support(m,pose="compact"):
             [(43,-8),(39,8),(30,22),(18,30),(4,34),(-8,33),(-15,29),(-17,25)]]
         nail=(-.43,-1.,-.19)
     elif pose=="rifle":
-        thumb=[(46,-195,-64,21),(27,-190,-52,18),(7,-182,-39,15),
-               (-7,-175,-24,13),(-15,-172,-10,12),(-18,-170,4,11),
-               (-17,-167,14,8),(-15,-164,19,3)]
+        thumb=[(53,-206,-87,28),(35,-201,-67,23),(18,-190,-46,18),
+               (5,-178,-27,15),(-2,-172,-9,13),(-5,-169,7,11),
+               (-3,-167,19,8),(0,-165,25,3)]
         arcs=[
             [(45,-6),(41,11),(33,26),(16,34),(-2,35),(-18,34),(-27,30),(-29,26)],
             [(46,-2),(40,16),(29,31),(11,36),(-9,35),(-25,33),(-32,26),(-34,21)],
@@ -531,9 +578,9 @@ def support(m,pose="compact"):
             [(45,-8),(40,9),(33,22),(21,31),(7,34),(-5,33),(-13,30),(-15,27)]]
         nail=(-.46,-1.,-.18)
     else:
-        thumb=[(46,-195,-64,21),(27,-199,-50,18),(10,-200,-36,15),
-               (-4,-199,-20,13),(-15,-195,-6,12),(-21,-190,7,11),
-               (-22,-185,16,8),(-21,-181,20,3)]
+        thumb=[(53,-206,-87,28),(35,-205,-66,23),(18,-203,-45,18),
+               (5,-196,-26,15),(-5,-192,-8,13),(-11,-188,8,11),
+               (-12,-184,20,8),(-11,-181,26,3)]
         arcs=[
             [(44,-5),(42,12),(35,30),(24,45),(10,56),(-3,62),(-12,63),(-16,62)],
             [(45,-2),(42,16),(35,34),(22,49),(6,59),(-10,62),(-21,61),(-25,59)],

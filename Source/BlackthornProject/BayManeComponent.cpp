@@ -1,6 +1,6 @@
 #include "BayManeComponent.h"
 #include "Survey.h"
-#include "Components/SkeletalMeshComponent.h"
+#include "Components/SkinnedMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -40,7 +40,7 @@ UBayManeComponent::UBayManeComponent()
     PrimaryComponentTick.TickGroup=TG_PostPhysics;
 }
 
-UBayManeComponent* UBayManeComponent::Attach(USkeletalMeshComponent* Horse,bool bVisit)
+UBayManeComponent* UBayManeComponent::Attach(USkinnedMeshComponent* Horse,bool bVisit)
 {
     if(!Horse || !Horse->GetMaterial(1)) return nullptr;
     for(const auto& Site:Sites)

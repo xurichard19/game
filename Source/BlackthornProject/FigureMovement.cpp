@@ -98,6 +98,25 @@ void UFigureMovement::InCrypt(AActor* Owner)
     UE_LOG(LogTemp,Display,TEXT("CRYPT_CAST statues=%d"),Cast->Meshes.Num());
 }
 
+void UFigureMovement::AtFord(AActor* Owner)
+{
+    auto* Mage=NewObject<UFigureMovement>(Owner);
+    Mage->Ford=true;
+    Mage->Add(TEXT("ValeSorcerer"),FTransform(Survey::FordPin()/Survey::WorldScale),0);
+    if(Mage->Paths.IsEmpty()) return;
+    auto& Path=Mage->Paths[0];
+    Path.Walk=MakeShared<FWyndWalk>();
+    if(!Path.Walk->PlanFord(*Mage->Steps[0]))
+    {
+        UE_LOG(LogTemp,Error,TEXT("FORD_MAGE incompatible walk"));
+        Mage->Meshes[0]->DestroyComponent();
+        return;
+    }
+    Path.Time=Owner->GetWorld()->GetTimeSeconds();
+    Mage->PoseAt(0,0.);
+    Mage->RegisterComponent();
+}
+
 void UFigureMovement::Add(FName Model,const FTransform& Origin,int32 Pose)
 {
     const FString Key=Model.ToString()+TEXT("_Steps");
@@ -192,6 +211,14 @@ void UFigureMovement::TickComponent(float Dt,ELevelTick Type,FActorComponentTick
 {
     Super::TickComponent(Dt,Type,Tick);
     if(Still || Dt<=0.f) return;
+    if(Ford)
+    {
+        // World time keeps the same course even if the bank streams out.
+        // Neither the camera nor the player's heading steers the mage.
+        Paths[0].Time=GetWorld()->GetTimeSeconds();
+        PoseAt(0,0.);
+        return;
+    }
     auto* PC=Cast<ARoamController>(GetWorld()->GetFirstPlayerController());
     if(!PC || PC->Room()!=(Crypt?EOrraRoom::Tomb:EOrraRoom::Outside) ||
        PC->IsMapOpen() || PC->IsSettingsOpen() || PC->UsingDoor()) return;

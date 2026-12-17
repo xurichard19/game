@@ -12,7 +12,8 @@ assets = u.EditorAssetLibrary
 tools = u.AssetToolsHelpers.get_asset_tools()
 mesh_tools = u.get_editor_subsystem(u.SkeletalMeshEditorSubsystem)
 rebuild = os.getenv('BAY_STAGE','all')
-if rebuild not in ('material','wind'):
+hair_cutoff = .38
+if rebuild not in ('material','wind','hair'):
     data = json.loads(source.with_suffix('.motion').read_text())
 
 
@@ -35,19 +36,27 @@ def coat_map(label):
     assert task.imported_object_paths, name
     image = assets.load_asset('/Game/Surfaces/'+name)
     compression = u.TextureCompressionSettings
-    mode = {'Nap':compression.TC_NORMALMAP,'Hair':compression.TC_MASKS,'Coat':compression.TC_BC7}[label]
+    mode = {'Nap':compression.TC_NORMALMAP,'Hair':compression.TC_BC7,'Coat':compression.TC_BC7}[label]
     size = {'Hair':2048,'Coat':8192,'Nap':4096}[label]
     image.set_editor_property('compression_settings',mode)
     image.set_editor_property('srgb',label=='Coat')
-    image.set_editor_property('never_stream',False)
-    # Preserve the combed pigment in lower mips. Leave normals and alpha
-    # coverage on the standard filter to avoid glitter on moving strands.
+    # The coarse levels of this small atlas cannot resolve the cutouts.
+    # Keep its whole 5.33 MiB mip chain while the horse is loaded. The
+    # much larger coat and nap still stream with distance.
+    image.set_editor_property('never_stream',label=='Hair')
+    # Keep sharpening off the card edges. Preserve the masked area through
+    # the mip chain at the same threshold used by the depth and colour passes.
     mips = u.TextureMipGenSettings
-    image.set_editor_property('mip_gen_settings',mips.TMGS_SHARPEN4 if label=='Coat' else mips.TMGS_FROM_TEXTURE_GROUP)
+    mode = {'Coat':mips.TMGS_SHARPEN4,'Hair':mips.TMGS_SIMPLE_AVERAGE,'Nap':mips.TMGS_FROM_TEXTURE_GROUP}
+    image.set_editor_property('mip_gen_settings',mode[label])
+    if label=='Hair':
+        image.set_editor_property('do_scale_mips_for_alpha_coverage',True)
+        image.set_editor_property('alpha_coverage_thresholds',u.Vector4(0.,0.,0.,hair_cutoff))
     image.set_editor_property('max_texture_size',size)
     if label!='Nap':
         image.set_editor_property('compression_no_alpha',False)
     assert image.blueprint_get_size_x()==image.blueprint_get_size_y()==size
+    assert image.get_editor_property('never_stream')==(label=='Hair')
     save(image)
     u.log('BAY_MAP '+image.get_path_name()+' '+str(size)+' '+str(image.get_editor_property('compression_settings')))
     return image
@@ -102,6 +111,10 @@ def material(hair=False):
         atlas = assets.load_asset('/Game/Surfaces/T_BayHair') if rebuild=='wind' else coat_map('Hair')
         assert atlas
         maps = {'Strand':atlas}
+    elif rebuild=='groom':
+        # Both shaders change, but only the 2K hair atlas was rebaked.
+        maps = {label:assets.load_asset('/Game/Surfaces/T_Bay'+label) for label in ('Coat','Nap')}
+        assert all(maps.values()), 'A groom pass needs the existing coat and normal maps'
     else:
         maps = {'Coat':coat_map('Coat'),'Nap':coat_map('Nap')}
     name = 'M_BayHair' if hair else 'M_Bay'
@@ -115,7 +128,7 @@ def material(hair=False):
     mat.set_editor_property('two_sided',True)
     if hair:
         mat.set_editor_property('blend_mode',u.BlendMode.BLEND_MASKED)
-        mat.set_editor_property('opacity_mask_clip_value',.32)
+        mat.set_editor_property('opacity_mask_clip_value',hair_cutoff)
     mat.set_editor_property('tangent_space_normal',True)
     edit.set_base_material_usage(mat,u.MaterialUsage.MATUSAGE_SKELETAL_MESH)
     edit.set_base_material_usage(mat,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
@@ -129,6 +142,7 @@ def material(hair=False):
               'Sculpt':u.MaterialExpressionPreSkinnedPosition,'Paint':u.MaterialExpressionVertexColor}
     if hair:
         del inputs['Sculpt']
+        inputs['LookTS'] = u.MaterialExpressionCameraVectorWS
     pins = []
     for label in [*inputs,*maps]+([] if hair else ['SurfaceRoughness']):
         item = u.CustomInput()
@@ -145,8 +159,16 @@ def material(hair=False):
     custom.set_editor_property('additional_outputs',pins)
     for i,(key,node_type) in enumerate(inputs.items()):
         node = edit.create_material_expression(mat,node_type,-1050,i*175)
+        if key=='Coord':
+            uv = node
         if key=='Finish':
             node.set_editor_property('coordinate_index',1)
+        if key=='LookTS':
+            basis = edit.create_material_expression(mat,u.MaterialExpressionTransform,-750,i*175)
+            basis.set_editor_property('transform_source_type',u.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD)
+            basis.set_editor_property('transform_type',u.MaterialVectorCoordTransform.TRANSFORM_TANGENT)
+            assert edit.connect_material_expressions(node,'',basis,'')
+            node = basis
         if key=='Sculpt':
             interp = edit.create_material_expression(mat,u.MaterialExpressionVertexInterpolator,-750,i*175)
             assert edit.connect_material_expressions(node,'',interp,'')
@@ -156,13 +178,34 @@ def material(hair=False):
         node = edit.create_material_expression(mat,u.MaterialExpressionTextureSample,-950,760+i*380)
         node.set_editor_property('texture',texture)
         sample = u.MaterialSamplerType
-        mode = {'Coat':sample.SAMPLERTYPE_COLOR,'Nap':sample.SAMPLERTYPE_NORMAL,'Strand':sample.SAMPLERTYPE_MASKS}
+        mode = {'Coat':sample.SAMPLERTYPE_COLOR,'Nap':sample.SAMPLERTYPE_NORMAL,'Strand':sample.SAMPLERTYPE_LINEAR_COLOR}
         node.set_editor_property('sampler_type',mode[label])
         assert edit.connect_material_expressions(node,'RGB',custom,label)
         if label=='Coat':
             assert edit.connect_material_expressions(node,'A',custom,'SurfaceRoughness')
         if label=='Strand':
-            assert edit.connect_material_property(node,'A',prop.MP_OPACITY_MASK)
+            node.set_editor_property('automatic_view_mip_bias',False)
+            # One sample even in the masked depth pass. Resolve separate
+            # hairs near the camera and use their shared footprint farther out.
+            coverage = edit.create_material_expression(mat,u.MaterialExpressionCustom,-422,773)
+            coverage.set_editor_property('description','Bay strand coverage')
+            coverage.set_editor_property('output_type',kind.CMOT_FLOAT1)
+            coverage.set_editor_property('code',
+                'float span = 2048. * max(abs(ddx(UV.x)), abs(ddy(UV.x)));\n'
+                # Retain a shadow under the dense lanes. Reserve cutouts for
+                # the resolved edges and raised veil, with no temporal noise.
+                'float core = .49 * Bed * (UV.x < .625 ? 1. : 0.);\n'
+                'return lerp(max(Fibres, core), Bed, smoothstep(1.65, 6.25, span));')
+            pins = []
+            for key in ('UV','Fibres','Bed'):
+                item = u.CustomInput()
+                item.set_editor_property('input_name',key)
+                pins.append(item)
+            coverage.set_editor_property('inputs',pins)
+            assert edit.connect_material_expressions(uv,'',coverage,'UV')
+            assert edit.connect_material_expressions(node,'B',coverage,'Fibres')
+            assert edit.connect_material_expressions(node,'A',coverage,'Bed')
+            assert edit.connect_material_property(coverage,'',prop.MP_OPACITY_MASK)
     assert edit.connect_material_property(custom,'',prop.MP_BASE_COLOR)
     for label,pin in outputs.items():
         assert edit.connect_material_property(custom,label,pin)
@@ -235,23 +278,23 @@ def check_compressed(clip,name,frames):
     assert min(spans)>.10 and error<.2,name
 
 
-if rebuild in ('all','material'):
+if rebuild in ('all','material','groom'):
     material()
-if rebuild in ('all','material','wind'):
+if rebuild in ('all','material','wind','hair','groom'):
     material(hair=True)
-if rebuild in ('all','skin'):
+if rebuild in ('all','skin','groom'):
     assert u.BlackthornForge.bake_model(str(source.with_suffix('.btk')))
     assert u.BlackthornForge.bake_figure(str(source.with_suffix('.btr')))
 body = assets.load_asset(folder+'/ValeHorse_Body')
 skeleton = assets.load_asset(folder+'/ValeHorse_Skeleton')
 assert body and skeleton
-if rebuild in ('all','skin','lods'):
+if rebuild in ('all','skin','lods','groom'):
     lods(body)
 if rebuild in ('all','clips','skin','lods'):
     for name,frames in data['frames'].items():
         make_clip(name,frames)
     save(skeleton)
-if rebuild not in ('material','wind'):
+if rebuild not in ('material','wind','hair'):
     assert mesh_tools.get_lod_count(body)==3
     counts = [mesh_tools.get_num_verts(body,i) for i in range(3)]
     assert counts[0]>counts[1]>counts[2]>0,counts

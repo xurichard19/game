@@ -17,6 +17,8 @@ set "SIZE="
 set "CHECK="
 if /I "%~1"=="primary" set "CHECK=primary"
 if /I "%~1"=="horsecheck" set "CHECK=horsecheck"
+if /I "%~1"=="hollows" set "CHECK=hollows"
+if /I "%~1"=="hollowwalk" set "CHECK=hollowwalk"
 for %%M in (inspect study concepts film walk reverse bench turns roam audit homes armory sidearm echo threshold church keep castcheck castreel stairreel cryptcheck vespercheck) do if /I "%~1"=="%%M" set "CHECK=%%M"
 if defined CHECK set "MODE=-windowed"
 if /I "%~1"=="windowed" set "MODE=-windowed"
@@ -25,6 +27,7 @@ for %%M in (bench turns film) do if /I "%CHECK%"=="%%M" set "SIZE=-ResX=1920 -Re
 if /I "%~1"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
 if /I "%~2"=="1440p" set "SIZE=-ResX=2560 -ResY=1440"
 if /I "%CHECK%"=="horsecheck" if /I "%~2"=="1080p" set "SIZE=-ResX=1920 -ResY=1080"
+if /I "%CHECK%"=="hollows" if /I "%~2"=="1080p" set "SIZE=-ResX=1920 -ResY=1080"
 rem Use the current desktop size instead of reusing the last window's dimensions.
 if not defined SIZE for /f "tokens=1,2" %%X in ('powershell.exe -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.Windows.Forms; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; Write-Output ('{0} {1}' -f $b.Width,$b.Height)"') do set "SIZE=-ResX=%%X -ResY=%%Y"
 rem Gameplay loads packages by path. Keep asset discovery and Python for the editor and import tools.
@@ -45,13 +48,20 @@ if /I "%CHECK%"=="horsecheck" if /I "%~3"=="night" set "RUN=Valehorsenight"
 if /I "%CHECK%"=="horsecheck" if /I "%~3"=="bench" set "RUN=Valehorsebench"
 if /I "%CHECK%"=="horsecheck" if /I "%~3"=="visit" set "RUN=Valehorsevisit"
 if /I "%CHECK%"=="horsecheck" if /I "%~3"=="wind" set "RUN=Valehorsewind"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="wynd" set "RUN=Valehorsewynd"
+if /I "%CHECK%"=="horsecheck" if /I "%~3"=="wynd" if /I "%~4"=="night" set "RUN=Valehorsewyndnight"
 if /I "%CHECK%"=="castcheck" if /I "%~3"=="night" set "RUN=Valecastnight"
 if /I "%CHECK%"=="stairreel" if /I "%~3"=="night" set "RUN=Valestairnight"
 if /I "%CHECK%"=="vespercheck" if /I "%~3"=="night" set "RUN=Valevespernight"
+if /I "%CHECK%"=="hollows" if /I "%~3"=="night" set "RUN=Valehollowsnight"
 set "LOG=%CD%\Saved\Logs\%RUN%.log"
 set "TEST=-RenderOffscreen -DunInspect -Vale%CHECK%"
 set "AUDIO=-NoSound"
 set "FPS=60"
+if /I "%CHECK%"=="hollows" set "TEST=%TEST% -HollowsCheck"
+if /I "%CHECK%"=="hollows" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
+if /I "%CHECK%"=="hollows" if /I "%~3"=="bench" set "TEST=%TEST% -HollowsTiming"
+if /I "%CHECK%"=="hollowwalk" set "TEST=-nullrhi -DunInspect -HollowsCheck -HollowsWalk"
 if /I "%CHECK%"=="horsecheck" (
     set "FPS=30"
     if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
@@ -59,6 +69,9 @@ if /I "%CHECK%"=="horsecheck" (
     if /I "%~3"=="wind" set "TEST=%TEST% -HorseWind"
     if /I "%~3"=="bench" set "TEST=%TEST% -HorseBench -HorseReference=%~4"
     if /I "%~3"=="visit" set "TEST=%TEST% -ValeHorse"
+    if /I "%~3"=="wynd" set "TEST=%TEST% -HorseWynd"
+    if /I "%~3"=="wynd" if /I "%~4"=="night" set "TEST=%TEST% -HorseWynd -AuditNight"
+    if /I "%~3"=="wynd" if /I "%~4"=="film" set "TEST=%TEST% -HorseWynd -HorseFilm"
 )
 if /I "%CHECK%"=="castcheck" set "TEST=%TEST% -ValeCast -ValeAudit -AuditRoute=Tools/Figures/CastRoute.txt"
 if /I "%CHECK%"=="castcheck" if /I "%~3"=="night" set "TEST=%TEST% -AuditNight"
@@ -108,6 +121,11 @@ if /I "%CHECK%"=="turns" set "TIMING="
 if errorlevel 1 goto :testfail
 findstr /I /C:"Failed to compile Material /Game/" /C:"missing usage flag Nanite" /C:"Ensure condition failed" /C:"Fatal error" /C:"BLACKTHORN_MISSING" /C:"VALE_LANDING" /C:"VALE_LEG FAIL" "%LOG%" >nul && goto :testfail
 findstr /C:"BLACKTHORN_KIT " "%LOG%" >nul || goto :testfail
+for %%M in (hollows hollowwalk) do if /I "%CHECK%"=="%%M" (
+    findstr /C:"HOLLOWS_BUILD " /C:"HOLLOW_PROBES " /C:"HOLLOW_WATER " /C:"HOLLOW_TIME " "%LOG%"
+    findstr /C:"HOLLOWS_CHECK PASS" "%LOG%" || goto :testfail
+    goto :passed
+)
 if /I "%CHECK%"=="horsecheck" (
     findstr /C:"HORSE_REVIEW PASS" "%LOG%" || goto :testfail
     goto :passed

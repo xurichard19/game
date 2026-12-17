@@ -83,7 +83,7 @@ def lancet(m, x, y, z, r, height, lit=False, paired=False):
         m.tube([(x+.081,y+i*r*.83,z+height*dz) for i in (-1,1)],.042,IRON,5)
 
 
-def parapet(m, x, y, z, half, n, rng):
+def parapet(m, x, y, z, half, n, rng, wall_above=0.):
     # A curved corbel table holds the stone parapet out beyond the wall.
     span=2*half/n
     m.tablet(x+.165,y,z-.12,1.31,2*half,1.28,GNEISS,.078)
@@ -93,8 +93,12 @@ def parapet(m, x, y, z, half, n, rng):
         u=y-half+(j+.5)*span
         w=span*rng.uniform(.52,.61)
         h=rng.uniform(1.09,1.34)
-        m.tablet(x+.23,u,z+1.15,1.15,w,h,rng.choice(STONE),.058)
-        m.tablet(x+.24,u,z+1.11+h,1.29,w+.13,.19,ASH,.041)
+        tint=rng.choice(STONE)
+        # A continuous corbel table passes under the high hall. Only
+        # the open portions of the walk receive merlons and capstones.
+        if abs(u-y)>=wall_above:
+            m.tablet(x+.23,u,z+1.15,1.15,w,h,tint,.058)
+            m.tablet(x+.24,u,z+1.11+h,1.29,w+.13,.19,ASH,.041)
         for shift in (-.243,.243):
             profile=((-0.23,-1.9),(.14,-1.9),(.25,-1.65),(.29,-1.18),(.42,-.95),
                      (.54,-.88),(.59,-.56),(.79,-.34),(.81,.01),(-.23,.01))
@@ -120,7 +124,7 @@ def summit(m, rng):
     # of the wall so their clustered ribs still read against a distant sky.
     mid=-29.
     w=17.
-    course(m,mid,0,[(17,18.1,18.1,1.7),(38,18.1,18.1,1.7),(40,w,w,1.4),
+    course(m,mid,0,[(31,18.1,18.1,1.7),(38,18.1,18.1,1.7),(40,w,w,1.4),
                     (93.8,w,w,1.4),(94.,16.8,16.8,1.4)],RUBBLE)
     for rot in circle(4):
         start=len(m.p)
@@ -248,11 +252,32 @@ def turret_slates(m,x,y,top,pitch,radius):
 def drum(m, rng, x, y, r, base, top, pitch, near=False):
     """Round stair tower. Its oversailing watch room rests on stone corbels."""
     n=72 if near else 48
-    m.turn(x,y,0,[(base,r+.28),(base+1.2,r+.28),(base+2.,r),
-                   (top-5.73,r),(top-5.,r+.21),(top-4.94,r+.365),
-                   (top-4.7,r+.38),(top-.4,r+.38),(top,r+.43)],RUBBLE,n)
+    profile=[(base,r+.28),(base+1.2,r+.28),(base+2.,r),
+             (top-5.73,r),(top-5.,r+.21),(top-4.94,r+.365),
+             (top-4.7,r+.38),(top-.4,r+.38),(top,r+.43)]
+    # The four corner drums are occupied. Return their shells into the
+    # curtain instead of taking a full cylinder through the two entries.
+    corner=abs(y)>30. and not near
+    def skin(shape,mat):
+        if not corner:
+            m.turn(x,y,0,shape,mat,n)
+            return
+        for j in range(n):
+            a=(2*pi)*(j+.5)/n
+            section=shape
+            if abs(y+r*sin(a))<37.7 and -59.5<x+r*cos(a)<-5.5:
+                # The archways only interrupt the two occupied floors.
+                # Above the vaults, close the circle beneath the watch
+                # room, including the string courses and corbel sockets.
+                if shape[-1][0]<=17.8: continue
+                if shape[0][0]<17.8:
+                    section=[(17.8,r)]+[(z,w) for z,w in shape if z>17.8]
+            m.loft([[(x+rad*cos(t),y+rad*sin(t),z) for z,rad in
+                     [*section,(section[-1][0],r-.114),(section[0][0],r-.114)]]
+                    for t in ((2*pi)*(j+1.001)/n,(2*pi)*(j-.001)/n)],mat)
+    skin(profile,RUBBLE)
     for dz,a in ((top-12.98,r),(top-5.03,r+.31),(top-1.1,r+.37),(top-.42,r+.4)):
-        m.turn(x,y,dz,[(0,a-.05),(.08,a+.1),(.19,a+.109),(.27,a-.03)],ASH,n)
+        skin([(dz,a-.05),(dz+.08,a+.1),(dz+.19,a+.109),(dz+.27,a-.03)],ASH)
     for a in circle(24 if near else 16):
         k=len(m.p)
         m.loft([[(u,b,w+top) for u,w in
@@ -322,9 +347,9 @@ def drum(m, rng, x, y, r, base, top, pitch, near=False):
     finial(m,x,y,top+pitch-.19)
 
 
-def gallery(m, rng, half, h, n):
+def gallery(m, rng, half, h, n, wall_above=0.):
     """Outside face of a low wing below the battlements."""
-    parapet(m,0,0,h,half,n,rng)
+    parapet(m,0,0,h,half,n,rng,wall_above)
     for z in (.67,h-9.15):
         strip(m,0,0,z,.432,half,.457,EDGE)
     for i in range(n//2):
@@ -357,26 +382,119 @@ def hall_dormer(m,lit):
     m.turn(0,0,5.192,[(0,.19),(.415,.316),(.713,.19),(1.14,.052)],ASH,8)
 
 
-def ward(m, rng):
-    # The first curtain, its flanking bartizans, and the higher returns
-    # behind them. The z=-15 battered base is embedded in the volcanic spur.
-    course(m,-31.5,0,[(-15,28.5,39.7,4.),(-4,28.5,39.7,4.),(.7,27.5,38.5,4.),
-                        (22.3,27.5,38.5,4.5),(22.91,27.,38.,4.51)],RUBBLE)
-    for sign in (-1,1):
+def high_light(m,y,sill,r,h,lit):
+    """A two-light opening with a stepped hood and radiating arch stones."""
+    lancet(m,0.,y,sill,r,h,lit,True)
+    spring=sill+h-1.46*r
+    for side in (-1,1):
+        for j in range(7):
+            rings=[]
+            for t in ((j+.024)/7,(j+.976)/7):
+                u,v=pointed(1.39*r,1.97*r,t)
+                a,b=pointed(1.68*r,2.26*r,t)
+                rings.append([(depth,y+side*q,spring+w) for depth,q,w in
+                              ((-.064,u,v),(.264,u,v),(.216,a,b),(-.064,a,b))])
+            m.loft(rings,STONE[(3*j+side)%len(STONE)])
+        strip(m,0.,y+side*1.37*r,spring-.143,.351,.41*r,.155,EDGE)
+    m.bow(.206,y,spring,1.68*r,2.26*r,.075,ASH,10,6)
+
+
+def hall_ends(m,rng):
+    # The high hall's north gable sits just inside the back curtain.
+    # Its oak boarding and the last truss extend to X = -59.04. A wall
+    # outside that plane carries the roof walk down onto the full curtain.
+    north,south=-59.955,-7.82
+    mid=(south+north)/2
+    half=(south-north)/2
+    course(m,mid,0,[(30.85,half,15.79,.29),(32.72,half,15.79,.29)],HALL)
+    for side in (-1,1):
+        # Solid returns close the ends of the wall walks where the two
+        # long wings stop short of the gable. The gate drums cover the
+        # southern ends. The exposed northern returns have their own walk.
+        m.tablet(mid,15.41*side,22.61,2*half-.51,.78,8.49,RUBBLE)
         k=len(m.p)
-        gallery(m,rng,22.,22.,14)
-        place(m,k,-31.5,sign*38.5,sign*pi/2)
+        parapet(m,0.,0.,32.4,3.67,3,rng)
+        for offset in (-1.53,1.53):
+            lancet(m,0.,offset,25.36,.398,3.24)
+        strip(m,0.,0.,24.83,.41,3.71,.32,ASH)
+        place(m,k,north+4.13,15.80*side,side*pi/2)
+
+    for rear in (True,False):
+        k=len(m.p)
+        m.tablet(-.42,0.,22.58,.84,31.60,8.64,RUBBLE)
+        parapet(m,0.,0.,32.4,15.39,12,rng)
+        strip(m,0.,0.,30.68,.282,15.809,.329,ASH)
+        if rear:
+            # A deep weathered course at the head of the corbel table
+            # casts rain clear of the upper windows of the lower hall.
+            strip(m,0.,0.,23.14,.963,15.89,.37,EDGE)
+            strip(m,0.,0.,24.15,.332,15.81,.283,ASH)
+            high_light(m,0.,24.49,.872,5.231,True)
+        else:
+            strip(m,0.,0.,25.09,.352,12.12,.311,ASH)
+            high_light(m,0.,25.48,.844,4.30,False)
+        for s in (-1,1):
+            sill=24.57 if rear else 25.54
+            lancet(m,0.,s*2.717,sill,.507,28.91-sill)
+            high_light(m,s*6.64,sill,.737,29.254-sill,s<0 and not rear)
+            if rear:
+                high_light(m,s*11.79,sill,.791,29.53-sill,s>0)
+            for y in (4.37,8.98):
+                projection(m,s*y,22.81,30.32,.385,.714)
+            if rear:
+                # The longer headers alternate from face to return. The
+                # inner corner of each block keys into both backing walls.
+                for j in range(15):
+                    width,depth=(.94,.61) if j%2 else (.64,.97)
+                    m.tablet(.124-depth*.5,s*(15.924-width*.5),23.42+j*.486,
+                             depth,width,.48,STONE[j%len(STONE)],.027)
+                # A projecting corner stone ties the two parapets together.
+                # Its sloping underside springs from the long quoins.
+                m.turn(.075,s*15.77,29.76,
+                       [(0.,.278),(.42,.278),(.97,.566),(1.27,.592),
+                        (1.44,.739),(2.38,1.099),(2.68,1.172),(2.91,1.172),
+                        (3.12,1.004),(3.74,1.004),(3.95,.819),(5.14,.817),
+                        (5.24,.928),(5.44,.934),(5.72,.361)],ASH,8)
+        place(m,k,north if rear else south,0.,pi if rear else 0.)
+
+
+def ward(m, rng):
+    # The former solid plinth ran through the gate, the vault and the bone
+    # shelf. Build the perimeter in separate runs around the three floors.
+    # The east range is intact. On the west the vaulted way passes
+    # beneath the kitchens to the lower postern at local X = -31.6.
+    m.tablet(-31.5,-38.22,-22.,55.,.52,44.9,RUBBLE)
+    for a,b in ((4.,29.68),(33.52,59.)):
+        m.tablet(-(a+b)*.5,38.21,-32.,b-a,.54,55.,RUBBLE)
+    m.tablet(-31.6,38.21,-4.34,4.,.54,27.34,RUBBLE)
+    for side in (-1,1):
+        # Close the upper roof beds without crossing either storey.
+        m.tablet(-31.48,25.57*side,17.66,55.,25.80,5.14,RUBBLE)
+        m.tablet(-31.5,28.3*side,-24.,55.,20.41,14.46,RUBBLE)
+    m.tablet(-59.5,0.,-16.,.91,70.,38.9,RUBBLE)
+    for s in (-1,1):
+        m.tablet(-5.2,s*18.65,-16.,2.4,32.1,38.9,RUBBLE)
+    m.tablet(-5.2,0,8.23,2.4,5.4,14.67,RUBBLE)
+    # Ridge of the open hammerbeam roof is 30.43 metres above the hall.
+    # Seat each slope in the end walls beneath the roof walk.
+    for s in (-1,1):
+        m.loft([[(x,y*s,z) for y,z in ((0.,30.8),(13.,20.),(13.,21.),(0.,31.8))]
+                for x in (-59.36,-9.9)],SLATES[0])
+    for sign in (-1,1):
+        if sign<0:
+            k=len(m.p)
+            gallery(m,rng,22.,22.,14)
+            place(m,k,-31.5,sign*38.5,sign*pi/2)
         k=len(m.p)
         gallery(m,rng,10.,22.,7)
         place(m,k,-4.,sign*22.)
-        drum(m,rng,-9.,sign*35.75,5.76,-15.,29.+1.27*sign,13.6)
+        drum(m,rng,-10.72,sign*35.75,5.9,-23.,29.+1.27*sign,13.6)
         drum(m,rng,-55.,sign*35.75,5.42,-15.,24.1,11.47)
     k=len(m.p)
-    gallery(m,rng,31.,22.,20)
-    place(m,k,-59.,0,pi)
+    gallery(m,rng,31.,22.,20,15.8)
+    place(m,k,-59.955,0,pi)
 
-    # Two great halls occupy the ledges on either side of the keep. Soot-
-    # blackened chimneys and steep blue slate hips break the roof profile.
+    # The long west range still overlooks the service ward.
     for sign in (-1,1):
         h=35.4+sign*1.97
         yc=23.74*sign
@@ -413,15 +531,12 @@ def ward(m, rng):
             for s in (-.49,.49):
                 m.turn(x,yc+s,h+13.41,[(0,.412),(.84,.404),(.89,.481),(1.,.48)],GNEISS,9)
 
-    # A raised inner forecourt links the side halls with the high tower.
-    course(m,-28.82,0,[(21.,21.,15.749,1.5),(32.72,21.,15.749,1.5)],HALL)
+    hall_ends(m,Random(1862))
     for sign in (-1,1):
-        k=len(m.p)
-        parapet(m,0,0,32.4,14.5,11,rng)
-        for i in range(-3,4):
-            lancet(m,0,i*3.85,26.,.443,3.02,i==1)
-        place(m,k,-28.82+21.*sign,0,0. if sign==1 else pi)
-        drum(m,rng,-9.18,sign*14.58,3.53,17.,41.,10.36)
+        # Bed the south stairheads in the side roofs (17.66–22.80 m).
+        # Their 3.81 m battered feet reach the high hall at |Y|=10.77,
+        # where the banquet rafters rise to 21 m above the entrance.
+        drum(m,rng,-9.18,sign*14.58,3.53,21.95,41.,10.36)
 
 
 def boss(m,x,y,z,r):
@@ -571,6 +686,7 @@ def ashlar(m,rng):
 
 def gate_hanging(m, sign):
     """Waterlogged wool suspended between the two narrow gate buttresses."""
+    from KeepCloth import settle, sampler
     y=sign*5.418
     for side in (-1,1):
         u=y+side*.843
@@ -580,10 +696,17 @@ def gate_hanging(m, sign):
            [.071,.149,.085,.085,.149,.071],SCALE,9)
     # Give the cloth a real hem on either face. A deep split echoes the keep.
     rng=Random(721+sign)
-    def surface(u,f):
+    def cut(u,f):
         billow=.17*sin(2*pi*f+.4*sign)*f
         x=.33+billow+(.03+.06*f)*sin(9.*u+f*sign*1.6)
         return x,y+.633*u+.08*f*sin(7*f+sign),20.89-f*12.45
+
+    grid=[[cut(i/9.-1.,j/22.) for i in range(19)] for j in range(25)]
+    loops=[round(9+9*s*u) for s in (-1,1) for u in (.36,.72)]
+    pins=[[j==0 and i in loops for i in range(19)] for j in range(len(grid))]
+    panel=sampler(settle(grid,pins,slack=.012,drop=.14,wind=(2.88,sign*.6,0.)))
+    def surface(u,f):
+        return panel(.5+.5*u,f*22/24)
 
     sections=[]
     for i in range(19):
@@ -612,28 +735,89 @@ def gate_hanging(m, sign):
     braid([(0.,.309+j*.017) for j in range(14)],.041)
 
 
+def gate_passage(m):
+    """The street sill and the feast hall share one sloping stone passage."""
+    from ValeTurnpike import lantern
+    rng=Random(5197)
+    start,end=1.12,10.60
+    def grade(d):
+        return .17*(end-d)/(end-start)
+
+    # The middle stones are worn down. Leave the old thickness at the walls
+    # and carry the fall through the joints so daylight cannot show underneath.
+    for j in range(6):
+        y=-2.43+j*.81
+        a=start
+        while a<end:
+            b=a+rng.uniform(.67,1.42)
+            if b>end-.49:b=end
+            cut=rng.uniform(.021,.102)
+            z=rng.uniform(-.002,.002)
+            rings=[]
+            for h,e in ((-.188,.004),(-.023,.004),(-.009,.011),(0.,.022)):
+                lo,hi=a+e,b-e
+                l,r=y+e,y+.81-e
+                p=((lo,l+.025),(lo+.027,l),(hi-cut,l),(hi,l+cut),
+                   (hi,r-.032),(hi-.032,r),(lo+.024,r),(lo,r-.019))
+                rings.append([(-d,u,grade(d)+h+z+.023*(u/2.43)**2)
+                              for d,u in p])
+            m.loft(rings,rng.choice(('43_96_99_100','43_112_109_104','43_115_113_109')))
+            a=b
+    m.loft([[(x,y,grade(-x)+z) for y,z in
+             ((-2.48,-.31),(2.48,-.31),(2.48,-.064),(-2.48,-.064))]
+            for x in (-end-.04,-start+.06)],SHADOW)
+
+    # Dressed quoins and the deep pointed vault continue behind the oak.
+    # Set the first pair of shafts beyond the entire arc of the leaves.
+    for side in (-1,1):
+        m.tablet(-5.68,side*7.16,-.23,9.76,9.48,8.37,HALL)
+        for j in range(12):
+            a=.823
+            while a<end:
+                b=a+rng.uniform(.72,1.33)
+                if b>end-.38:b=end
+                mat=GNEISS if j<2 else rng.choice(STONE)
+                m.tablet(-(a+b)*.5,side*rng.uniform(2.453,2.472),-.013+j*.384,
+                         b-a-.009,.191,.378,mat,rng.uniform(.012,.025))
+                a=b
+        for k in range(24):
+            a,b=pointed(2.4,3.53,k/24)
+            c,d=pointed(2.4,3.53,(k+1)/24)
+            m.loft([[(x,side*y,h) for y,h in ((a,b+4.59),(c,d+4.59),(c,8.31),(a,8.31))]
+                    for x in (-end,-.821)],GNEISS if k%4 else RUBBLE)
+        for z,depth,h in ((.12,.21,.241),(4.28,.27,.147),(4.443,.192,.156)):
+            m.tablet(-5.71,side*2.42,z,9.78,depth,h,ASH,.032)
+        for x in (-3.15,-6.38,-9.56):
+            m.turn(x,side*2.375,-.026,[(0,.206),(.36,.206),(.442,.153),(.473,.172),
+                      (.526,.169),(.618,.116),(4.11,.116),(4.189,.17),(4.24,.152),
+                      (4.433,.209),(4.495,.205),(4.61,.156)],ASH,12)
+            for u in (-.147,.147):
+                m.turn(x+u,side*2.39,.34,[(0,.067),(.21,.079),(.26,.054),
+                         (3.83,.054),(3.887,.081),(4.12,.084)],GNEISS,8)
+            m.tablet(x,side*2.389,4.475,.515,.443,.124,EDGE,.024)
+    for x in (-3.15,-6.38,-9.56):
+        for dx,w,c in ((-.152,.063,GNEISS),(.152,.063,GNEISS),(0.,.143,ASH)):
+            m.bow(x+dx,0,4.59,2.375,3.49,w,c,24,10)
+        m.turn(x,0,7.752,[(0,.051),(.084,.185),(.123,.242),(.199,.213),(.39,.215)],EDGE,12,.09)
+
+    # Share the stair lantern casting but use the outdoor glass and metal finishes.
+    lamp=Carving()
+    lantern(lamp)
+    for x,s in ((-4.66,1),(-8.10,-1)):
+        first=len(m.p)
+        m.p.extend((x+s*u,s*(2.17+v),2.55+h) for u,v,h in lamp.p)
+        for face,slot in zip(lamp.faces,lamp.paint):
+            mat=lamp.materials[slot]
+            if mat.startswith('57_'):mat='23_246_157_71'
+            if mat.startswith('59_'):mat='34_162_119_65'
+            m.face((first+i for i in face),mat)
+
+
 def gate(m,rng,leaves):
     course(m,-5.68,0,[(-15,5.39,12.1,1.1),(-2,5.39,12.1,1.1),
                       (-.22,4.88,11.9,1.1)],HALL)
     course(m,-5.68,0,[(8.08,4.88,11.9,1.1),(25.,4.88,11.9,1.1)],HALL)
-    # The dark gate passage stops against the existing curtain wall.
-    for side in (-1,1):
-        m.tablet(-5.68,side*7.16,-.23,9.76,9.48,8.37,HALL)
-        for k in range(18):
-            a,b=pointed(2.4,3.53,k/18)
-            c,d=pointed(2.4,3.53,(k+1)/18)
-            m.loft([[(x,side*y,h) for y,h in ((a,b+4.59),(c,d+4.59),(c,8.31),(a,8.31))]
-                    for x in (-4.1,-.821)],SHADOW)
-        for j in range(12):
-            m.tablet(-2.41,side*2.456,.09+j*.384,3.21,.169,.381,SHADOW)
-        for y in (.39,1.16,1.93):
-            m.tablet(-3.773,y*side,.06,.18,.102,6.2,SCALE)
-        lancet(m,-3.621,side*1.41,.648,.35,2.4,True)
-    for i in range(6):
-        m.tablet(-2.516,i*.81-2.025,-.243,3.07,.803,.419,ASH)
-    m.tablet(-3.906,0.,0.,.11,4.97,8.21,VOID)
-    for z in (.51,1.75,3.23,4.58):
-        m.tablet(-3.637,0.,z,.119,4.97,.106,IRON)
+    gate_passage(m)
     parapet(m,-.8,0,24.70,10.,8,rng)
     threshold(m,rng)
     ashlar(m,rng)

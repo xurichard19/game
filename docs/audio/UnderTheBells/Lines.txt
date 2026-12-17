@@ -1,0 +1,12 @@
+Executioner_01   Mind your head. Low beam. Last man forgot.
+Executioner_02   That bell was for you. Down on your knees.
+Executioner_03   I've carried bigger men than you up those stairs. Don't make me prove it.
+Ripper_01   Oh, sorry. Am I in your way? Funny. You were in mine a minute ago.
+Ripper_02   Could you walk past the window again? I nearly got your smile right.
+Ripper_03   There you are! I told them you'd come back. Didn't I? Didn't I?
+Doctor_01   Good news. Your pulse is back. I'd be fascinated to know where it's been.
+Doctor_02   Do you hear voices? Excellent. Saves me repeating myself.
+Doctor_03   You've got the constitution of an ox. Regrettably, I've just buried the ox.
+
+Synthetic voice tests made locally with Kokoro v1.0 (bm_lewis, am_michael, bm_daniel). Mono PCM16, 24 kHz.
+https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0

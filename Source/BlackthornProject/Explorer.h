@@ -58,6 +58,8 @@ private:
     void UpdateRiver(float Dt,int32 Rain);
     float Spray = 0.f, Current = 0.f, Bubble = 0.f, Rush = 0.f;
     float Low = 0, High = 0, Impact = 0;
+    TArray<float> CaveTail;
+    int32 CaveWrite=0;
 };
 
 UCLASS()
@@ -92,7 +94,7 @@ private:
     void UpdateBoundary(float Dt);
     void FindReturnPath();
     void SetOverlay(Roam::EOverlay Next);
-    bool FinishTravel(const FVector& Goal, const FRotator& Facing);
+    bool FinishTravel(const FVector& Goal, const FRotator& Facing, bool KeepView=false);
     bool TakeDoor();
     const struct FWyndDoor* FacingHome() const;
     bool CrossThreshold(const struct FWyndDoor& Door);
@@ -111,15 +113,18 @@ private:
     bool FacingWestDoor() const;
     bool FacingGate() const;
     bool bGateOpening=false;
+    float GateReturn=0.f;
     bool bKeepReview=false;
     void InspectKeep();
+    void InspectHollows();
     void MoveWestDoor(float Dt);
     void InspectChurch();
     void InspectFigures();
     void VisitHorse();
     void InspectHorse();
+    void InspectWyndHorse();
     bool bChurchReview=false;
-    enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town, Wynd, Arch, Ford };
+    enum class ELandmark : uint8 { Overlook, Grounds, Crown, Forest, Town, Wynd, Arch, Ford, Hollows };
     bool JumpToLandmark(ELandmark Destination);
     void TickSettings(float Dt);
     FString ControlsIni;
@@ -160,6 +165,7 @@ public:
     FBox2D TownLabel{ForceInit};
     FBox2D ArchLabel{ForceInit};
     FBox2D FordLabel{ForceInit};
+    FBox2D HollowLabel{ForceInit};
     FBox2D OrraLabel{ForceInit};
     FBox2D KeepLabel{ForceInit};
     FBox2D WyndLabel{ForceInit};

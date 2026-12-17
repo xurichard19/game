@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bell Hollows · West Brae</title>
+<style>
+:root{color-scheme:dark;--ink:#eee6d6;--mute:#b6b5aa;--light:#ebc78e;--water:#84cfcd;--line:#40423c;background:#111413;color:var(--ink);font:15px/1.52 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{max-width:1880px;margin:auto;padding:clamp(16px,2vw,38px) clamp(16px,3vw,62px) 50px}
+a{color:var(--light);text-underline-offset:4px}
+h1,h2,p,figure{margin:0}
+h1,h2{font:normal clamp(35px,3.2vw,58px)/1.16 Georgia,serif;letter-spacing:-.025em}
+h2{font-size:clamp(23px,2.05vw,38px);margin:4px 0}
+small,.over{color:var(--light);text-transform:uppercase;font:600 11px/1.45 system-ui;letter-spacing:.18em}
+header,.tools,figcaption,footer,.rule,.keys{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{margin-bottom:1.35rem;align-items:flex-end}
+.tools{gap:0}
+button{background:transparent;color:inherit;font:inherit;cursor:pointer;border:1px solid var(--line);padding:.48em 1em}
+button+button{margin-left:-1px}
+button:hover,button:focus-visible{color:#ffdda0;background:#252923}
+button[aria-pressed=true]{background:var(--light);color:#211d17;border-color:var(--light)}
+main{display:grid;grid-template-columns:minmax(0,2.55fr) minmax(310px,1fr);gap:clamp(16px,2vw,38px)}
+#still{display:block;aspect-ratio:16/9;background:#090b0b;cursor:zoom-in}
+img{display:block;width:100%;aspect-ratio:16/9;height:auto}
+figcaption{padding:15px 0;align-items:flex-start}
+p{color:var(--mute);max-width:66ch}
+aside{border-top:1px solid var(--line);padding-top:.9rem}
+.rule{font-size:.85rem;color:var(--mute)}
+svg{width:100%;display:block;margin:3px 0 10px;background:radial-gradient(60% 59% at 52% 54%,#20282280,transparent)}
+svg text{font:7.9px Georgia,serif;fill:#eee6d6;paint-order:stroke;stroke:#131715;stroke-width:2.4px;stroke-linejoin:round}
+svg a:hover text,svg a:focus text{fill:var(--light);text-decoration:underline}
+svg a circle{fill:#181b19;stroke:var(--ink);stroke-width:1.15}
+svg a path{fill:none;stroke:#a79b80;stroke-width:.44}
+svg a:hover path{stroke:var(--light)}
+#position{pointer-events:none}
+.keys{justify-content:flex-start;gap:1.35em;border-bottom:1px solid var(--line);padding-bottom:13px;margin-bottom:12px;font-size:.87rem}
+.keys span:before{content:"";display:inline-block;width:17px;height:2px;background:currentColor;vertical-align:middle;margin-right:6px}
+aside p{font-size:.94rem;line-height:1.6}
+strong{color:var(--ink)}
+#stops{display:flex;gap:12px;overflow-x:auto;scrollbar-color:#766449 #21231f;padding:6px 0 14px}
+#stops button{flex:0 0 clamp(136px,13vw,240px);padding:0;border:0;text-align:left;font-size:.84rem;color:var(--mute)}
+#stops img{margin-bottom:7px;opacity:.69}
+#stops button[aria-current=true],#stops button:hover{color:var(--light)}
+#stops button[aria-current=true] img,#stops button:hover img{opacity:1;outline:2px solid var(--light);outline-offset:-2px}
+footer{margin-top:18px;color:var(--mute);font-size:.82rem;flex-wrap:wrap}
+#step{color:var(--mute);white-space:nowrap}
+@media(max-width:900px){main{display:flex;flex-direction:column}aside{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;align-items:center}.rule{grid-column:span 2}body{padding-top:14px}.keys{flex-wrap:wrap;gap:9px}aside p{font-size:.86rem}}
+@media(max-width:570px){header{align-items:center;gap:12px}.over{font-size:9px}h1{font-size:29px}button{padding:.45em .62em}aside{display:block}svg{max-height:340px}main{gap:2px}#caption{font-size:.9rem}figcaption{gap:6px}.keys{gap:18px}}
+</style>
+<header>
+  <div><div class="over">Greywater Vale &nbsp; / &nbsp; West Brae</div><h1>Bell Hollows</h1></div>
+  <div class="tools" aria-label="Light"><button id="day">Day</button><button id="night">Night</button></div>
+</header>
+<main>
+<figure>
+  <a id="still" target="_blank" rel="noopener" title="Open full resolution"><img id="frame" alt=""></a>
+  <figcaption>
+    <div aria-live="polite"><small id="step"></small><h2 id="place"></h2><p id="caption"></p></div>
+    <div class="tools"><button id="previous" aria-label="Previous view">←</button><button id="next" aria-label="Next view">→</button></div>
+  </figcaption>
+</figure>
+<aside>
+<div class="rule"><small>Passage survey</small><span id="length"></span></div>
+<svg viewBox="0 0 240 210" role="group" aria-label="Underground routes. Choose a named place to see its view.">
+<defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0,20V0H20" fill="none" stroke="#515b52" stroke-width=".38"/></pattern></defs>
+<rect x="1" y="6" width="238" height="199" fill="url(#grid)" opacity=".62"/>
+<g transform="translate(0 -147)">
+  <g fill="#244f56"><circle cx="85" cy="215" r="9.4"/><circle cx="128" cy="275" r="13.8"/></g>
+  <g id="routes" fill="none" stroke-linejoin="round" stroke-linecap="round"></g>
+  <g id="markers"></g>
+  <g id="position"><circle r="6.8" stroke="#ffefce" stroke-width=".92" fill="#e09e5333"/><circle r="2.9" fill="#fff6db" stroke="#412a1a" stroke-width="1.2"/></g>
+</g>
+<path d="M19 39V22L15 33L19 30L23 33L19 22M12 191V194H37V191" fill="none" stroke="#ebc78e" stroke-width=".9"/>
+<text x="19" y="18" text-anchor="middle">N</text><text x="24" y="187" text-anchor="middle">25 m</text>
+</svg>
+<div>
+<div class="keys"><span style="color:var(--light)">Quarry</span><span style="color:var(--water)">Water</span><span style="color:#c3afa8">Ward</span></div>
+<p>Press <strong>M</strong> and choose <strong>Bell Hollows</strong> for the Cart Door. Follow the ropes down to the cart. Take the dry passage north to the bell or turn east for the mere.</p>
+</div>
+</aside>
+</main>
+<nav id="stops" aria-label="Viewpoints"></nav>
+<footer><span>Unreal Engine 5.9 &nbsp; / &nbsp; 1920 × 1080 &nbsp; / &nbsp; Select a photograph for full size.</span><span>← &nbsp; → &nbsp; Move between views &nbsp; · &nbsp; N &nbsp; Change light</span></footer>
+<script src="hollows/survey.js"></script>
+<script>
+const stops=[
+ ["Approach","West Brae","The quarry road passes a break in the forest. Look west for the dark opening below the pines."],
+ ["Mouth","Cart Door","The first rail marks the lip of the opening. The floor drops nine metres on the way to Hewers’ Hall."],
+ ["Descent","The switchback","Follow the rope around the mineral fans. The lower bend doubles back under the rim."],
+ ["Arch","Looking back","From the foot of the descent you can still see the trees above the road."],
+ ["Hewers","Hewers’ Hall","The cart marks the fork between the upper walk and the water route."],
+ ["Dry","Quarry walk","A string of small lamps leads north between drapes of limestone."],
+ ["Belfry","Bell Vault","The bell hangs over a pool beneath a roof more than twenty metres high. The raised shelf keeps this crossing dry."],
+ ["Vault","The upper shelf","Keep the pool on your left as you cross toward the old lift."],
+ ["Casting","The broken casting","A split runs through the rim of the bell. Two long chains carry the timber yoke into the roof."],
+ ["Windlass","Windlass","The rope drum stands at the high end of the workings. Follow the rising passage east to the forest."],
+ ["Cleft","Raven’s Cleft","The upper opening reaches the north trail fourteen metres above the Cart Door."],
+ ["LowRoad","Low road","Take the eastern branch from the cart. The descent ends at a shallow limestone shelf."],
+ ["Mere","Black Mere","Three paths meet in the water. Cross to the east for the tally desk or take the north bank back to the bell."],
+ ["Shore","Waterline","The pale columns rise from the bed of the pool. The shelf underfoot carries you between them."],
+ ["Climb","Return climb","The north branch winds up thirteen metres from the mere to Bell Vault."],
+ ["Passage","Ward passage","Leave the high shelf by the eastern gallery and follow the bends to the clerk’s desk."],
+ ["Tally","Tally House","Sealed sheets, spilled wax and an open ledger sit beside the scales. The chapel passage branches north here."],
+ ["Chapel","Wax Chapel","The votive stand marks the end of the side passage. Return to the desk to reach the grille."],
+ ["Grille","Ward Grille","The bars lift on approach from inside the workings. Once raised, the gate stays open for the session."],
+ ["Ward","The lower exit","The ward passage comes out on the west side of the vale. This is the view back toward the grille."]
+];
+const byId=id=>document.getElementById(id), colors=['#ebc78e','#84cfcd','#c3afa8'];
+const chart=[['Mouth',97,304,106,313,'Cart Door'],['Hewers',72,273,65,268,'Hewers’ Hall','end'],
+ ['Belfry',91,220,51,218,'Bell Vault','end'],['Windlass',84,178,84,165,'Windlass','middle'],
+ ['Cleft',141,195,148,195,'Raven’s Cleft'],['Shore',128,272,119,296,'Black Mere','middle'],
+ ['Tally',169,263,179,258,'Tally House'],['Chapel',185,213,181,206,'Wax Chapel'],['Grille',187,327,180,341,'Ward Grille','middle']];
+let distance=0;
+walks.forEach((line,i)=>{
+ const tone=colors[i<4?0:i>=6&&i<=8?1:2];
+ line.slice(1).forEach((q,j)=>distance+=Math.hypot(...q.map((v,k)=>v-line[j][k])));
+ const d=line.map(([x,y])=>x+','+y).join(' ');
+ byId('routes').insertAdjacentHTML('beforeend',`<polyline points="${d}" stroke="${tone}" stroke-width="6.5" opacity=".09"/><polyline points="${d}" stroke="${tone}" stroke-width="1.25" ${i===9?'stroke-dasharray="2 2"':''}/>`);
+});
+byId('length').textContent=Math.round(distance)+' m of routes';
+for(const [slug,x,y,a,b,label,align='start'] of chart) byId('markers').insertAdjacentHTML('beforeend',
+ `<a href="#${slug}"><circle cx="${x}" cy="${y}" r="2.3"/><text x="${a}" y="${b}" text-anchor="${align}">${label}</text></a>`);
+for(const link of byId('markers').children){
+ const box=link.getBBox(), dot=link.querySelector('circle'), label=link.querySelector('text').getBBox();
+ const x=dot.cx.baseVal.value, y=dot.cy.baseVal.value;
+ const dx=Math.max(label.x,Math.min(label.x+label.width,x)),dy=Math.max(label.y,Math.min(label.y+label.height,y));
+ if(Math.hypot(x-dx,y-dy)>12)link.insertAdjacentHTML('afterbegin',`<path d="M${x} ${y}L${dx} ${dy}"/>`);
+ link.insertAdjacentHTML('afterbegin',`<rect x="${box.x-2}" y="${box.y-2}" width="${box.width+4}" height="${box.height+4}" fill="transparent"/>`);
+}
+let index=-1, light='';
+const photos=stops.map(([slug,name],i)=>{
+ const b=document.createElement('button');
+ b.innerHTML=`<img alt="" loading="lazy">${String(i+1).padStart(2,'0')} &nbsp; ${name}`;
+ b.onclick=()=>go(i);byId('stops').appendChild(b);return b;
+});
+function go(i,sky=light){location.hash=stops[(i+stops.length)%stops.length][0]+'/'+sky}
+function show(){
+ const [name,sky]=location.hash.slice(1).split('/');
+ const pick=stops.findIndex(stop=>stop[0]===name);
+ index=pick<0?6:pick;
+ const [slug,title,copy]=stops[index], [x,y]=cameras[slug];
+ light=sky==='Night'?'Night':'Day';
+ const file=key=>'hollows/'+light+'/'+key+'.jpg';
+ byId('frame').src=byId('still').href=file(slug);
+ byId('frame').alt=title+' · '+light;
+ byId('step').textContent=String(index+1).padStart(2,'0')+' / '+stops.length+'    ·    E '+x+'   S '+y;
+ byId('place').textContent=title;byId('caption').textContent=copy;
+ byId('position').setAttribute('transform',`translate(${x} ${y})`);
+ byId('day').setAttribute('aria-pressed',light==='Day');byId('night').setAttribute('aria-pressed',light==='Night');
+ byId('markers').querySelectorAll('a').forEach((a,j)=>a.setAttribute('href','#'+chart[j][0]+'/'+light));
+ photos.forEach((b,i)=>{b.setAttribute('aria-current',i===index);b.firstChild.src=file(stops[i][0])});
+ const rail=byId('stops'), b=photos[index];
+ rail.scrollLeft=b.offsetLeft-rail.offsetLeft+(b.offsetWidth-rail.clientWidth)/2;
+}
+byId('previous').onclick=()=>go(index-1);byId('next').onclick=()=>go(index+1);
+byId('day').onclick=()=>go(index,'Day');byId('night').onclick=()=>go(index,'Night');
+window.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey)return;
+ if(e.key==='ArrowLeft')go(index-1);
+ if(e.key==='ArrowRight')go(index+1);
+ if(e.key.toLowerCase()==='n')go(index,light==='Day'?'Night':'Day');
+});
+window.addEventListener('hashchange',show);show();
+</script>
+</html>

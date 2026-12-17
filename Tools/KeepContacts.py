@@ -33,7 +33,9 @@ def section(parts, height):
     and overlapping geometry contribute a single continuous silhouette."""
     for key, pos, flip in parts:
         tris = mesh(key)
-        above = tris[:, :, 2] > height-pos[2]
+        # Room placements also carry an arbitrary heading and scale.
+        level=(height-pos[2])/flip[1] if isinstance(flip,tuple) else height-pos[2]
+        above = tris[:, :, 2] > level
         mask = above.any(axis=1) & ~above.all(axis=1)
         if not mask.any():
             continue
@@ -41,8 +43,9 @@ def section(parts, height):
         sides = above[mask]
         i, j = np.where(sides != np.roll(sides, -1, axis=1))
         a, b = t[i, j], t[i, (j+1)%3]
-        u = (height-pos[2]-a[:, 2:3])/(b[:, 2:3]-a[:, 2:3])
-        p = (a[:, :2]+(b[:, :2]-a[:, :2])*u)*flip+pos[:2]
+        u = (level-a[:, 2:3])/(b[:, 2:3]-a[:, 2:3])
+        xy=a[:, :2]+(b[:, :2]-a[:, :2])*u
+        p=(xy@flip[0] if isinstance(flip,tuple) else xy*flip)+pos[:2]
         yield p[sides[i, j]], p[~sides[i, j]]
 
 
@@ -94,36 +97,37 @@ def bake(out, parts, origin, size, base=0., tabletop=False):
 
 def atlas():
     pixels = np.zeros((H, W, 4), np.uint8)
-    feast = [instance("FeastEnds")]
-    court = [instance("CourtCrown", 48), instance("CourtScreen"), instance("SeatDais"),
-             instance("SeatThrone", 42, 0, .85)]
+    hall = [instance("GrandEnds"), instance("SeatDais", -2), instance("SeatThrone", 40, 0, .85),
+            instance("RoyalScreen"), instance("PorterScreen")]
+    court = [instance("CourtCrown", 48), instance("CourtScreen"), instance("GrandRail", z=-9)]
     gaol = [instance("GaolSluice"), instance("GaolWatch")]
     for s in (-1, 1):
+        gaol.append(instance("GaolWard", 30+6*s, facing=s))
         for x in range(0, 49, 6):
             court.append(instance("CourtPier", x, 7.85*s))
             gaol.append(instance("GaolPier", x, 5.5*s, facing=s))
             if x == 48:
                 continue
-            feast.append(instance("FeastPier", x, 6*s))
-            feast.append(instance("FeastWall" if x else "FeastPass", x+3, 12*s, facing=s))
-            court.append(instance("CourtDoor" if x == 24 and s == 1 else "CourtWall", x+3, 12*s, facing=s))
+            hall.append(instance("FeastPier", x, 6*s))
+            hall.append(instance("FeastPass" if x in (0,36) else "FeastWall", x+3, 12*s, facing=s))
+            court.append(instance("CourtDoor" if x == 36 or (x == 24 and s == 1) else "CourtWall", x+3, 12*s, facing=s))
             opened = x+3 in ((15, 33) if s == 1 else (9, 39))
-            cell = "Entry" if x == 24 else "Open" if opened else "Cell"
+            cell = "Entry" if x == 24 or (x == 30 and s < 0) else "Open" if opened else "Cell"
             gaol.append(instance("Gaol"+cell, x+3, s*5.5, facing=s))
-        for i, x in enumerate((11, 17, 27, 33)):
-            other = (i % 2 == 0) == (s > 0)
-            feast.append(instance("FeastSupper" if other else "FeastBoard", x, 3.87*s, facing=-1 if i>=2 else 1))
-        feast.append(instance("SeatBrazier", 39.5, 4.35*s))
-        for x in (7, 19, 31, 36):
-            court.append(instance("SeatBrazier", x, (4.2 if x == 36 else 5.9)*s))
+        for x in (3, 9):
+            other = (x == 3) == (s > 0)
+            turn = (np.array([[0,s],[-s,0]]),1.)
+            court.append(instance("FeastSupper" if other else "FeastBoard", x, 3*s, facing=turn))
+        for x in (11.96, 23.96, 33.58):
+            hall.append(instance("SeatBrazier", x, 4.43*s))
 
-    for channel, parts in enumerate((feast, court, gaol)):
+    for channel, parts in enumerate((hall, court, gaol)):
         bake(pixels[:, :, channel], parts, (0, -12), (48, 24))
     for i, name in enumerate(("FeastBoard", "FeastSupper")):
         bake(pixels[i*256:i*256+256, :1024, 3], [instance(name)], (-3.072, -.768),
              (6.144, 1.536), .842, True)
     bake(pixels[:, 1024:1536, 3], [instance("GaolWatch")], (2.3, -2.85), (2, 4), .987, True)
-    bake(pixels[512:, :1024, 3], [instance("SeatThrone", 42, 0, .85)], (37, -3), (12, 6), .85)
+    bake(pixels[512:, :1024, 3], [instance("SeatThrone", 40, 0, .85),instance("RoyalScreen")], (35, -3), (12, 6), .85)
     yard = [instance("Yard"+key) for key in ("Gate", "Edge", "Stage", "Relics")]
     bake(pixels[:512, 1536:, 3], yard, (-6.4, -.2), (12.8, 12.8))
     # The moving figure casts live shadows. Don't leave ghost boots behind.

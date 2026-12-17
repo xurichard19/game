@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Floor plans · The Black Keep</title>
+<style>
+:root{color-scheme:dark;--paper:#f5efdf;--ink:#f4e9d6;--gold:#e4bf80;--faint:#c7bcab;--rule:#493f34;--teal:#98cfc4;--red:#f4a78d}
+*{box-sizing:border-box}
+body{margin:auto;background:#141514;color:var(--ink);max-width:1780px;padding:0 clamp(15px,3.6vw,65px) 24px;font:15px/1.5 'Segoe UI',sans-serif}
+header,nav,.switch,.line,footer{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{padding:21px 0 17px}
+h1,h2,p,figure{margin:0}
+h1,h2{font:normal clamp(26px,2.55vw,42px)/1.18 Georgia,serif;letter-spacing:-.02em}
+h2{font-size:clamp(24px,2.1vw,33px);margin:8px 0 9px}
+small,.overline{color:var(--gold);font:600 11px/1.4 'Segoe UI',sans-serif;letter-spacing:.16em;text-transform:uppercase}
+a,button{color:inherit;background:transparent;cursor:pointer;font:inherit;border:0;padding:0;text-decoration:none}
+a:hover,button:hover{color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+nav{border-block:1px solid var(--rule);margin-bottom:20px}
+.levels{display:flex;gap:clamp(17px,2.1vw,33px)}
+.levels button{color:var(--faint);padding:14px 0 13px;border-bottom:2px solid transparent;white-space:nowrap}
+.levels [aria-pressed=true]{border-color:var(--gold);color:var(--ink)}
+.levels b{color:var(--gold);font:italic 16px Georgia,serif;margin-right:7px}
+.switch{gap:0;font-size:14px}
+.switch button{border:1px solid var(--rule);padding:6px 13px;color:var(--faint)}
+.switch button+button{margin-left:-1px}
+.switch [aria-pressed=true]{background:#493324;border-color:#aa8456;color:#ffe3b5;position:relative}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,23vw,370px);gap:clamp(21px,2.5vw,43px);align-items:start}
+figure{min-width:0}
+#sheet svg{display:block;width:100%;height:auto;background:var(--paper)}
+#sheet a:focus-visible{outline:.16px solid #aa4026}
+#sheet a:hover text,#sheet a:focus text{fill:#933312;text-decoration:underline}
+#sheet .step:hover circle,#sheet .step:focus circle{fill:#ac4f2e}
+figcaption,footer,aside p{color:var(--faint)}
+figcaption{margin-top:11px;font-size:13px}
+aside p{margin:8px 0 15px}
+#photo{display:block;position:relative;margin:0 0 18px}
+#photo img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+#photo span{position:absolute;inset:auto 0 0;padding:27px 12px 9px;background:linear-gradient(transparent,#100d0ad9);font-size:13px}
+#connections{margin-top:18px;border-top:1px solid var(--rule)}
+#connections a,.idea{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--rule);line-height:1.36}
+#connections a:hover b{color:var(--gold)}
+#connections i,.idea i{flex:none;width:28px;height:28px;display:grid;place-items:center;border:1px solid var(--teal);border-radius:50%;font:normal 17px Georgia,serif;color:var(--teal)}
+#connections b,.idea b{font-weight:600;color:var(--ink);display:block;font-size:15px;margin-bottom:1px}
+#connections span,.idea span{color:var(--faint);font-size:14px}
+#connections em{margin-left:auto;font:normal 22px Georgia;color:var(--teal)}
+.idea{align-items:start}
+.idea i{color:var(--red);border:1px dashed var(--red)}
+.idea a{color:var(--gold);text-decoration:underline;text-underline-offset:3px}
+footer{margin-top:18px;border-top:1px solid var(--rule);padding:13px 0 5px;font-size:13px;flex-wrap:wrap}
+footer button,header a{color:var(--gold)}
+#paper{display:none}
+@media(max-width:980px){
+main{grid-template-columns:1fr}nav{flex-wrap:wrap;gap:0;padding-bottom:12px}
+.switch{margin-top:10px}aside{display:grid;grid-template-columns:1fr 1.2fr;gap:19px}
+#connections{margin:0}.levels{width:100%}}
+@media(max-width:630px){
+aside{display:block}#connections{margin-top:12px}
+header a{font-size:13px}.switch,.levels{font-size:13px;width:100%;gap:0;justify-content:space-between}
+.switch button{padding:7px 4px;flex:auto}.levels b{display:none}
+.line{align-items:start;flex-wrap:wrap}
+#sheet{overflow-x:auto}#sheet svg{min-width:720px}
+}
+@page{size:A3 landscape;margin:10mm}
+@media print{
+body{margin:0;padding:0;max-width:none;color:black;background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+header,nav,main,footer{display:none}
+#paper{display:block}#paper svg{display:block;width:100%;height:273mm;break-after:page}
+#paper svg:last-child{break-after:auto}
+}
+</style>
+<header>
+  <div><div class="overline">Greywater Vale &nbsp; / &nbsp; The Black Keep</div><h1>Castle plans</h1></div>
+  <a id="tour" href="Keep.html">Return to the tour ↗</a>
+</header>
+<nav aria-label="Drawing selection">
+  <div class="levels" role="group" aria-label="Level">
+    <button data-level="hall"><b>0</b> Entrance</button>
+    <button data-level="upper"><b>+1</b> Upper chambers</button>
+    <button data-level="lower"><b>−1</b> Undercroft</button>
+  </div>
+  <div class="switch" role="group" aria-label="Design">
+    <button data-mode="built">As built</button>
+    <button data-mode="secrets">Secret routes</button>
+    <button data-mode="former">Former layout</button>
+  </div>
+</nav>
+<main>
+  <figure>
+    <div id="sheet"></div>
+    <figcaption class="line"><span id="hint"></span><button id="save">Save plan as PNG ↓</button></figcaption>
+  </figure>
+  <aside aria-live="polite"><div id="detail"></div><div id="connections"></div></aside>
+</main>
+<footer><span>Blackthorn &nbsp; · &nbsp; Schematic plans in metres. Heights are relative to the front door. Selected furnishings shown.</span>
+<button id="print">Print all three levels</button></footer>
+<div id="paper" aria-hidden="true"></div>
+<script src="keep/Plans.js"></script>
+</html>

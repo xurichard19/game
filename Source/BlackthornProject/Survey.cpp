@@ -104,6 +104,45 @@ namespace Survey
         return Plan;
     }
 
+    const TArray<TArray<FVector>>& Hollows()
+    {
+        static const auto Routes=[]
+        {
+            TArray<TArray<FVector>> Walks;
+            auto Way=[&](std::initializer_list<FVector> Stops)
+            {
+                auto& Line=Walks.AddDefaulted_GetRef();
+                for(auto P:Stops) Line.Emplace(500.-P.Y,P.X-500.,P.Z);
+            };
+            const FVector Hewers(72,273,90),Vault(91,220,91),Loft(84,178,106);
+            const FVector Mere(128,272,78),Tally(169,263,91);
+            // Cart Door, the descent through the fallen roof, then the upper walk.
+            Way({{97,304,99},{92,304,99},{85,309,97},{80,309,96},{76,305,95},
+                {78,298,94},{76,294,93},{70,294,92},{65,298,91},{61,295,90},
+                {61,287,90},{68,282,90},Hewers});
+            Way({Hewers,{73,262,90},{68,255,90},{61,253,90.5},{60,246,91},{66,239,91},
+                {75,237,91},{76,231,91},{81,225,91},Vault});
+            Way({Vault,{86,209,92},{74,203,95},{65,201,96},{61,195,98},{65,188,100},
+                {72,188,102},{76,182,104},Loft});
+            Way({Loft,{96,174,107},{104,180,108},{104,186,109},{111,187,110},{115,193,111.5},
+                {124,195,112.5},{131,195,113},{141,195,113}});
+            // Ward passage and the grille, approached from the counting room.
+            Way({Vault,{103,214,91},{109,207,92},{121,207,93},{126,214,94},{138,212,94},
+                {143,219,94},{141,228,93},{150,235,92},{160,236,92},{166,245,91},{165,254,91},Tally});
+            Way({Tally,{180,266,91},{185,273,92},{183,282,92},{190,288,93},{203,285,94},
+                {207,291,95},{201,299,96},{201,311,96.5},{194,320,97},{187,327,97}});
+            // All three approaches touch the same shallow limestone shelf.
+            Way({Hewers,{83,273,90},{89,280,89},{89,288,88},{98,290,87},{106,285,85},
+                {108,277,83},{116,271,80},Mere});
+            Way({Mere,{131,261,80},{126,252,82},{117,251,83},{112,243,85.5},{102,241,87},{96,235,89},Vault});
+            Way({Mere,{140,275,81},{147,282,83},{155,280,85},{156,271,88},{162,265,90},Tally});
+            Way({Tally,{176,253,92},{187,250,92},{193,243,93},{191,234,93},{184,231,94},
+                {180,223,94},{185,213,94}});
+            return Walks;
+        }();
+        return Routes;
+    }
+
     // River cross sections use northing, centreline and half-width. A cubic curve
     // prevents the current and bank texture from kinking at the survey stations.
     static FVector River(double X)
@@ -365,6 +404,35 @@ namespace Survey
                     }
                 });
                 WeatherSlopes();
+                // Extend the bailey's rock west into a spur with a free
+                // face over a ravine. Its lower lip drains south beyond
+                // the end of the pack road. Preserve the surveyed roads.
+                const FVector Hall=KeepHall(),Lip=Postern();
+                for(int I=680;I<=820;++I)
+                for(int J=219;J<=375;++J)
+                {
+                    FCell& Cell=Cells[I*Size+J];
+                    const double X=I-500.-Hall.X,Y=J-500.-Hall.Y;
+                    const double Core=FMath::Max(FMath::Abs(X-23.)-25.,FMath::Abs(Y)-37.);
+                    const double Recess=FMath::Max(FMath::Abs(X-21.)-9.,FMath::Abs(Y+38.)-3.);
+                    const double Cut=FMath::Max(Fade(2.5,0.,Core),Fade(2.,0.,Recess));
+                    if(Cut>0.) Cell.Level=FMath::Lerp(Cell.Level,Hall.Z-KeepRise-3.,Cut);
+                    const double U=I-500.-Lip.X,V=Lip.Y-(J-500.);
+                    if(V< -1. || FMath::Abs(U)>75.) continue;
+                    const double Split=Noise(U,V,11.)*3.1+Noise(V,U,4.)*1.1;
+                    // Hold the service close at the gate elevation to the
+                    // return wall. Start the drop on its outside face.
+                    const double Spur=FMath::Max(Fade(235.,246.,I-500.),Fade(7.,18.,V));
+                    // Break the straight shoulder below the western pack road.
+                    // The road surface and the first 3 m of verge stay fixed.
+                    const double Verge=Fade(3.,8.,Cell.Clear)*Fade(13.,24.,V);
+                    const double Fracture=3.6*Noise(U+.34*V,V,6.8)+1.15*Noise(U,V,2.7);
+                    const double Bank=Fade(3.,15.,Cell.Clear+Verge*Fracture);
+                    const double Shape=Fade(-1.,4.,V+Split*.48)*Fade(73.,12.,FMath::Abs(U))
+                                     *Fade(64.,23.,V+Split)*Bank*Spur;
+                    const double Bed=Lip.Z-34.-.09*V+5.3*Noise(U,V,33.)+Split;
+                    Cell.Level=FMath::Lerp(Cell.Level,FMath::Min(Cell.Level,Bed),Shape);
+                }
             }
 
             // The uphill curves of the cart road can leave steep, isolated cones of

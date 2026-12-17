@@ -22,13 +22,14 @@ if(LiveFlow<.5)
     shift=lerp(shift,float3(-.04,.089*wave,.026*abs(wave)),tail);
 }
 
-// Vary the response of each group of strands. The outer veil is lightest.
-// Adjacent edges of one card share the same phase and longitudinal weight.
+// Carry neighbouring locks on one travelling wave. Independent fast motion
+// throughout the dense layer made bright edges trade places every frame.
+// The outer tips can still break away from the much heavier underlayer.
 float loose=smoothstep(4.,5.,lane);
-float flutter=sin(t*9.2+lane*2.73+4.4*p.x-3.2*u);
-float travel=sin(t*5.37-3.7*u+lane*1.29+3.1*p.x);
+float flutter=sin(t*7.4+lane*2.73+4.4*p.x-3.2*u)*lerp(.20,.74,loose)*freeEnd;
+float travel=sin(t*4.8-3.7*u+lane*.16+4.2*p.x);
 float force=length(shift);
-float flex=.79+.19*loose+.13*travel+.06*flutter;
+float flex=.82+.15*loose+.10*travel+.06*flutter;
 float3 d=shift*flex;
 d.z+=force*(.092*flutter+.12*travel)*u;
 d.y+=force*(.13*flutter+.14*travel)*u;
@@ -36,7 +37,7 @@ d.x+=force*(.14*travel-.053*flutter)*u;
 
 // Sweep over the neck instead of into it. Short reverse-side locks move
 // less. Lift the tips with the arc and stop the tail at the rump.
-float side=p.y<0.?-1.:1.;
+float side=2.*smoothstep(-.024,.024,p.y)-1.;
 float3 fall=d;
 fall.y=side*max(-.006,d.y*side+.23*force);
 fall.x-=.26*abs(min(d.y*side,0.));

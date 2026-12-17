@@ -78,6 +78,8 @@ def step(m,x,z,a,b,rng):
 
 
 def stair(m):
+    import KeepUse
+    KeepUse.stair(m)
     rng=Random(731)
     def level(x): return max(0,min(9,(x-6)*.5))
     for x in [0.,24.]:

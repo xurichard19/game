@@ -5,7 +5,7 @@
 #include "BayManeComponent.generated.h"
 
 class UMaterialInstanceDynamic;
-class USkeletalMeshComponent;
+class USkinnedMeshComponent;
 
 // Displacements relative to the skinned locks, in metres. Each horse carries
 // its own spring history. No position is fed back into the animation pose.
@@ -15,7 +15,7 @@ class UBayManeComponent : public UActorComponent
     GENERATED_BODY()
 public:
     UBayManeComponent();
-    static UBayManeComponent* Attach(USkeletalMeshComponent* Horse, bool bVisit=false);
+    static UBayManeComponent* Attach(USkinnedMeshComponent* Horse, bool bVisit=false);
     virtual void TickComponent(float Dt,ELevelTick Type,FActorComponentTickFunction* Tick) override;
     void Gust() { Burst=0.; }
     void SetSheltered(bool bStill) { bSheltered=bStill; }
@@ -30,7 +30,7 @@ private:
         FVector Rate=FVector::ZeroVector;
         FLinearColor Sent=FLinearColor::Black;
     };
-    UPROPERTY() TObjectPtr<USkeletalMeshComponent> Mesh;
+    UPROPERTY() TObjectPtr<USkinnedMeshComponent> Mesh;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Hair;
     FLock Locks[5];
     double Burst=2.,Time=0.;
