@@ -239,11 +239,14 @@ void UWyndFire::Ignite(UPointLightComponent* Lamp,float Delay)
     Positions.SetNumUninitialized(Count);
     Radiance.SetNumUninitialized(Count);
     DrawFire();
-    TArray<int32> Indices;
-    Indices.Reserve(Count*6);
-    int32 Base=0;
-    for(int32 I=0;I<JetCount;++I,Base+=Rows*Stride) Connect(Indices,Base,Rows);
-    for(int32 I=0;I<Cinders;++I,Base+=SparkRows*Stride) Connect(Indices,Base,SparkRows);
+    static const TArray<int32> Indices=[] {
+        TArray<int32> Result;
+        Result.Reserve(Count*6);
+        int32 Base=0;
+        for(int32 I=0;I<JetCount;++I,Base+=Rows*Stride) Connect(Result,Base,Rows);
+        for(int32 I=0;I<Cinders;++I,Base+=SparkRows*Stride) Connect(Result,Base,SparkRows);
+        return Result;
+    }();
     CreateMeshSection(0,Positions,Indices,{},{},Radiance,{},false);
 }
 

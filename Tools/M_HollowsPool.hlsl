@@ -81,10 +81,10 @@ Reflectance=.265+.024*rings;
 SurfaceRoughness=.091+.052*meniscus+.038*rings;
 Density=cover*saturate(.11+.68*water+.29*fresnel+.060*rings);
 
-// Dim retracing of the mineral sky light. The actual reflected highlights
-// come from the per-pixel cave lamps and the projected wave normal.
-float3 shallows=float3(.006,.036,.031);
-float3 deep=float3(.0018,.009,.012);
+// Keep the stone visible under the shallows. Only a trace of diffuse
+// bounce remains in shadow, so the water never lights the cave itself.
+float3 shallows=float3(.008,.025,.024);
+float3 deep=float3(.002,.007,.010);
 float3 tint=lerp(shallows,deep,smoothstep(.015,1.04,depth));
-Scattering=tint*(.016+.023*rings);
+Scattering=tint*(.004+.009*rings);
 return tint*(1.+.18*meniscus+.29*rings);

@@ -21,6 +21,8 @@ public:
     void SetSheltered(bool bStill) { bSheltered=bStill; }
     double ManeReach() const;
     double TailReach() const;
+    void Stream(double Speed,double Cycle,double Bank,double Dt);
+    double StreamStrength() const { return StreamPose.R; }
 private:
     struct FLock
     {
@@ -33,6 +35,8 @@ private:
     UPROPERTY() TObjectPtr<USkinnedMeshComponent> Mesh;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Hair;
     FLock Locks[5];
+    FLinearColor StreamPose=FLinearColor::Black;
+    double StreamPhase=0.,StreamLoad=0.;
     double Burst=2.,Time=0.;
     bool bWarm=false, bWalkUp=false, bSheltered=false;
 };

@@ -1,5 +1,7 @@
 #include "GroundsMode.h"
 #include "WyndPhysician.h"
+#include "VillageWalk.h"
+#include "VesperStalker.h"
 #include "WyndHorse.h"
 #include "Survey.h"
 #include "Masonry.h"
@@ -61,11 +63,19 @@ void AGroundsMode::BuildWorld()
     Kit.Prepare();
     ValeTerrain(Estate,Surface,Water,Kit,GroundPlans);
     Vale.StreetLife();
+    // Read the junction triangles before Submit transfers the mesh data.
+    const bool RigCheck=FParse::Param(FCommandLine::Get(),TEXT("DunInspect")) &&
+                        FParse::Param(FCommandLine::Get(),TEXT("ValeVillagers"));
+    if(!RigCheck && !FParse::Param(FCommandLine::Get(),TEXT("ValeCast")))
+    {
+        Villagers=GetWorld()->SpawnActor<AVillageWalk>();
+        if(Villagers) Villagers->SetStreet(Kit.Models,Vale.Trim);
+    }
     Vale.Floor.Submit(Estate,Surface,true,false,true,true);
     Vale.Blockers.Submit(Estate,Surface,true,false,false,true);
     Vale.Trim.Submit(Estate,Surface,false);
     Wilds(Estate,Surface,Leaves,Kit,Plots);
-    WardGrille=Hollows::Build(Estate,Kit);
+    Hollows::Build(Estate,Kit);
     StoneMaterial=UMaterialInstanceDynamic::Create(
         LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Inn.M_Inn")),Estate);
     check(StoneMaterial);
@@ -82,6 +92,7 @@ void AGroundsMode::BuildWorld()
     BuildPortal(Estate,false);
     BuildPortal(Estate,true);
     BuildHouseDoors(Estate);
+    UVesperStalker::Watch(Estate);
     BuildWestCliff();
     UE_LOG(LogTemp,Display,TEXT("VALE_LOAD %.3f seconds including asset loads"),FPlatformTime::Seconds()-Began);
     // Sculpted banks occupy the hollows below the skyline. Back faces give
@@ -412,7 +423,29 @@ void AGroundsMode::SetSky(Roam::ESky Sky)
     Haze->SetDirectionalInscatteringColor(Grey?FLinearColor(.26f,.27f,.27f):
                                          bNight?FLinearColor(.023f,.033f,.061f):FLinearColor(.44f,.254f,.058f));
     SkyLight->RecaptureSky();
+    if(HollowDepth>0.f)
+    {
+        const float Depth=HollowDepth;
+        HollowDepth=0.f;
+        SetHollowLight(Depth);
+    }
     UE_LOG(LogTemp,Display,TEXT("BLACKTHORN_SKY %s"),Grey?TEXT("Overcast"):bNight?TEXT("Night"):TEXT("Sunrise"));
+}
+
+// The outdoor sky capture otherwise fills every sealed chamber. Use the
+// surveyed cut to ease out of the daylight, including after fast travel.
+void AGroundsMode::SetHollowLight(float Depth)
+{
+    if(HollowDepth==Depth || !SkyLight || !Sun || !Haze) return;
+    HollowDepth=Depth;
+    const bool Grey=CurrentSky==Roam::ESky::Overcast,Night=CurrentSky==Roam::ESky::Night;
+    const FLinearColor Sky=Grey?FLinearColor(.89f,.95f,1.f):
+        Night?FLinearColor(.97f,1.f,1.f):FLinearColor(.61f,.82f,1.f);
+    SkyLight->SetLightColor(FMath::Lerp(Sky,FLinearColor(.48f,.76f,1.f),Depth));
+    SkyLight->SetIntensity((Grey?1.12f:Night?3.04f:2.26f)*FMath::Lerp(1.f,Night?.48f:.31f,Depth));
+    Sun->SetIntensity((Grey?1.12f:Night?.96f:4.35f)*(1.f-Depth));
+    Haze->SetVolumetricFogDistance(FMath::Lerp(26400.f,6900.f,Depth));
+    Haze->SetVolumetricFogExtinctionScale(FMath::Lerp(Night?.63f:.56f,1.27f,Depth));
 }
 
 void AGroundsMode::SetBoundaryMist(float Amount)

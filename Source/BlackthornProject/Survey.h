@@ -59,6 +59,8 @@ namespace Survey
     double Channel(double North);
     double Radius(double North);
     double Water(double North);
+    // Quay paving and goods sit 12 cm above the loading stages.
+    FVector Quay(double North,double Bank,double Datum=10.12);
     // The two spillways lie on the outfield grid, beyond the walkable bed.
     namespace Falls
     {

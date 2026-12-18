@@ -165,43 +165,35 @@ void UFigureMovement::PoseAt(int32 Index,double WalkWeight)
         Path.Walk->Evaluate(Data,Path.Time,Out);
         Mesh.SetWorldLocationAndRotation(Out[0].GetLocation(),Out[0].GetRotation());
         Out[0]=FTransform::Identity;
-        Mesh.MarkRefreshTransformDirty();
-        Mesh.RefreshBoneTransforms();
-        return;
     }
-    auto Sample=[&](int32 First,int32 Frames,double At,int32 Bone)
-    {
-        const int32 A=FMath::FloorToInt(At);
-        const auto& X=Data.Samples[(First+A%Frames)*Count+Bone];
-        const auto& Y=Data.Samples[(First+(A+1)%Frames)*Count+Bone];
-        FTransform Result;
-        Result.Blend(X,Y,At-A);
-        return Result;
-    };
-    const int32 FirstPose=Data.IdleFrames+Data.WalkFrames;
-    for(int32 I=0;I<Count;++I)
-    {
-        const FTransform& Stand=Data.Samples[(FirstPose+Path.Pose)*Count+I];
-        if(!Path.Stone && !Still)
-            Out[I]=Sample(Data.IdleFrames,Data.WalkFrames,
-                          FMath::Fmod(Path.Time*30.,double(Data.WalkFrames)),I);
-        else if(Crypt)
-            Out[I].Blend(Stand,Data.Samples[(FirstPose+Path.Pose+CryptPoses)*Count+I],WalkWeight);
-        else if(WalkWeight>0.)
-            Out[I].Blend(Stand,Sample(Data.IdleFrames,Data.WalkFrames,Path.Phase*Data.WalkFrames,I),WalkWeight);
-        else Out[I]=Stand;
-    }
-    if(!Path.Stone && !Still)
+    else if(!Path.Stone && !Still)
     {
         // The root and every joint come from the same pair of samples.
         // Apply the travel only once, to the component, so that the bounds
         // travel too. This includes all the individual steps of a turn.
+        const double Frame=FMath::Fmod(Path.Time*30.,double(Data.WalkFrames));
+        Data.Loop(Data.IdleFrames,Data.WalkFrames,Frame,Count).Write(Out);
         const FQuat Axis=DownWynd.Rotation().Quaternion();
         const FVector Step=Out[0].GetTranslation();
         FVector Where=Path.Home.GetLocation()*100.+Axis.RotateVector(Step);
         Where.Z-=Step.X*.25/FMath::Sqrt(170.);
         Mesh.SetWorldLocationAndRotation(Where,Axis*Out[0].GetRotation());
         Out[0]=FTransform::Identity;
+    }
+    else
+    {
+        const int32 Start=(Data.IdleFrames+Data.WalkFrames+Path.Pose)*Count;
+        if(Crypt)
+        {
+            for(int32 I=0;I<Count;++I)
+                Out[I].Blend(Data.Samples[Start+I],Data.Samples[Start+CryptPoses*Count+I],WalkWeight);
+        }
+        else if(WalkWeight>0.)
+        {
+            const auto Walk=Data.Loop(Data.IdleFrames,Data.WalkFrames,Path.Phase*Data.WalkFrames,Count);
+            for(int32 I=0;I<Count;++I) Out[I].Blend(Data.Samples[Start+I],Walk[I],WalkWeight);
+        }
+        else for(int32 I=0;I<Count;++I) Out[I]=Data.Samples[Start+I];
     }
     Mesh.MarkRefreshTransformDirty();
     Mesh.RefreshBoneTransforms();

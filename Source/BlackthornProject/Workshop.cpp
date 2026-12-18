@@ -76,6 +76,11 @@ void Masonry::FWorkshop::Submit(AActor* Owner,UMaterialInstanceDynamic* StoneMat
         const bool Fern=Name.StartsWith(TEXT("Fern")) || Name.StartsWith(TEXT("Sedge"));
         const bool Rock=Name.StartsWith(TEXT("MossRock"));
         auto* Parts=MakeGroup(Rock || IsOutcrop(Name));
+        if(Is({TEXT("ValeCragBed"),TEXT("ValeCragTalus"),TEXT("ValeCragOrgan"),
+               TEXT("ValeCragCandles"),TEXT("ValeCragCurtain"),TEXT("ValeCragPendants")}))
+            Parts->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Hollows.M_Hollows")));
+        // A source inside the horn panes must illuminate the surrounding shelf.
+        if(Name==TEXT("ValeMereLantern")) Parts->SetCastShadow(false);
         const bool Gutter=Name.StartsWith(TEXT("ValeGutter"));
         const bool Tuft=Is({TEXT("WyndTuft"),TEXT("WyndLeaves")});
         const bool Underwood=Is({TEXT("ValeBent"),TEXT("ValeBracken"),TEXT("ValeHeather"),

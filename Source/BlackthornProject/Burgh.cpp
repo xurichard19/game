@@ -275,21 +275,46 @@ namespace
 
     constexpr double Jetty[]={0.,.70,.36,0.,.56,.70,0.};
     constexpr double DoorCentres[]={1.06,-.52,-3.1,1.11,1.04,-.52,1.04};
+    // Match porch() in ValeHouses.py. The merchant front brings its
+    // entrance inboard to leave room for the right-hand interior.
+    double OpenCentre(int Form) { return Form==2?-2.54:DoorCentres[Form]; }
+
+    void Plinth(FVale& Town,const Survey::FTownPlot& Plot,double Cellar,bool Hollow=false)
+    {
+        if(Cellar<=1.78) return;
+        // A rubble plinth with a dressed weather course runs round all
+        // three returns. Keep the middle clear under a working trapdoor.
+        const V F=Plot.Face,R=Z^F;
+        auto Course=[&](double Drop,double Lip,double Height,FColor Tint,int Finish)
+        {
+            const V Base=Plot.Origin-Z*Drop;
+            const V U=F*(Plot.HalfDepth+Lip),W=R*(Plot.HalfWidth+Lip);
+            if(!Hollow) Town.Trim.Block(Base,U,W,Height,Tint,Finish);
+            else for(double S:{-1.,1.})
+            {
+                Town.Trim.Block(Base+(U-F*.09)*S,F*.09,W,Height,Tint,Finish);
+                Town.Trim.Block(Base+(W-R*.09)*S,U-F*.18,R*.09,Height,Tint,Finish);
+            }
+        };
+        Course(Cellar,.036,Cellar-.36,Stone,13);
+        Course(.395,.082,.153,FColor(124,120,111),32);
+    }
 
     void OpenHouse(FVale& Town,Survey::FTownPlot& Plot,V Scale,int Form,double Cellar,FWyndDoor& Door)
     {
         Plot.Occupied=true;
-        Door.HouseScale=Scale;
-        Door.Form=Form;
         Door.Passage=Form==1 || Form==4 || Form==5;
         const V F=Plot.Face,R=Z^F;
         const V P=Plot.Origin+F*Plot.HalfDepth;
         const double Yaw=F.Rotation().Yaw;
+        const bool Hollow=Door.Home==EWyndHome::Ripper;
+        Plinth(Town,Plot,Cellar,Hollow);
         if(Form<0) Town.Kit.Add(TEXT("ValeHouseOpenInn"),P,Yaw);
         else
         {
             const FString Suffix=FString::Chr(TCHAR('A'+Form));
-            Town.Kit.Add(FName(*(TEXT("ValeHouseOpen")+Suffix)),P,Yaw,Scale);
+            const FName Shell=Hollow?FName(TEXT("ValeHouseCellar")):FName(*(TEXT("ValeHouseOpen")+Suffix));
+            Town.Kit.Add(Shell,P,Yaw,Scale);
             Town.Kit.Add(FName(*(TEXT("ValeFaceOpen")+Suffix)),P,Yaw,Scale);
         }
         Town.Kit.Add(Door.Passage?TEXT("ValeOpenPassage"):TEXT("ValeOpenJamb"),Door.Sill,Yaw);
@@ -336,8 +361,22 @@ namespace
         return P.Y>98. && P.Y<214. && P.X> -144. && P.X< -26.;
     }
 
+    bool CloseHouse(const Survey::FTownPlot& Plot,const FTenement& House)
+    {
+        // Include both sides of the boundary lane. On a bend the door can
+        // be in the Close while the plot centre lies across the boundary.
+        const V Front=Plot.Origin+Plot.Face*Plot.HalfDepth;
+        return InVesperClose(Plot.Origin) || InVesperClose(Front) || InVesperClose(House.Sill)
+            || InVesperClose(Front+(Z^Plot.Face)*(OpenCentre(House.Form)*House.Scale.Y));
+    }
+
     void VesperHomes(FVale& Town,TArray<FTenement>& Houses,TArray<FWyndDoor>& Doors)
     {
+        const int Start=Doors.Num();
+        int Frontages=0;
+        for(const auto& House:Houses)
+            if(CloseHouse(Town.Plots[House.Plot],House)) ++Frontages;
+
         // Pick finished plots along the lanes, never plot indices. Their order
         // can change when the survey rejects a house elsewhere in the burgh.
         const V Crossing=Survey::TownPin()/Survey::WorldScale;
@@ -358,13 +397,15 @@ namespace
             for(auto& House:Houses)
             {
                 const auto& Plot=Town.Plots[House.Plot];
-                if(Plot.Occupied) continue;
+                // ValeHouseCellar shares the openings, wall lean and
+                // joinery of the timber-framed factor's lodging (E).
+                if(Plot.Occupied || (Outer && House.Form!=4)) continue;
                 const V Face=Plot.Face,Across=Z^Face;
                 int Form=House.Form;
                 const FWyndDoor Plan{House.Sill,Face,Address.Home};
                 // Align the real interior jamb, including a full-width
                 // garret, rather than letting a side wall enter a neighbour.
-                auto Offset=[&](){return (Form==2?-2.54:DoorCentres[Form])*House.Scale.Y;};
+                auto Offset=[&](){return OpenCentre(Form)*House.Scale.Y;};
                 if(FMath::Abs(Offset()+Plan.Jamb())+Plan.HalfWidth()>Plot.HalfWidth-.34)
                     Form=Plan.Jamb()<0.?0:1;
                 if(FMath::Abs(Offset()+Plan.Jamb())+Plan.HalfWidth()>Plot.HalfWidth-.34) continue;
@@ -415,6 +456,86 @@ namespace
                 Town.Kit.Add(TEXT("WyndLantern"),Lamp,F.Rotation().Yaw-13.);
                 Town.Lights.Add(Lamp+F*.22+Z*.238);
             }
+        }
+
+        // Keep the four landmarks first. Fit every remaining household to
+        // its street opening without narrowing the door or scaling furniture.
+        using Home=EWyndHome;
+        constexpr Home Plans[]={Home::Saltwife,Home::Cobbler,Home::Carter,Home::Charwoman,
+            Home::Widow,Home::Potter,Home::Tallow,Home::Trapper,Home::Lodging,
+            Home::Sailmaker,Home::SpinnerLoft};
+        constexpr int Count=UE_ARRAY_COUNT(Plans);
+        const bool Audit=FParse::Param(FCommandLine::Get(),TEXT("ValeVesperCheck"));
+        int32 Households[int(Home::Count)]{};
+        int Variant=0;
+        for(auto& House:Houses)
+        {
+            auto& Plot=Town.Plots[House.Plot];
+            if(Plot.Occupied || !CloseHouse(Plot,House)) continue;
+            const V F=Plot.Face,R=Z^F,Front=Plot.Origin+F*Plot.HalfDepth;
+            int BestScore=MAX_int32;
+            const int Original=House.Form;
+            FWyndDoor Best{};
+            // Prefer the surveyed facade. On the narrowest merchant lots
+            // the casement can pass through a party wall even in a small
+            // room. The stone frontage has the same lamp and a closer jamb.
+            for(int Form:{Original,0,1})
+            {
+                const double Offset=OpenCentre(Form)*House.Scale.Y;
+                const V Sill=Front+R*Offset;
+                const Survey::FTownPlot Approach{Sill+F*1.35,F,.58,1.1};
+                if(Town.Plots.ContainsByPredicate([&](const Survey::FTownPlot& P)
+                    { return Overlaps(Approach,P); })) continue;
+                for(int I=0;I<Count;++I)
+                {
+                    const FWyndDoor Plan{Sill,F,Plans[(Variant+I)%Count]};
+                    // The front wall spans 6.8 m even in the smallest
+                    // room, and the side wall boxes extend another 32 cm.
+                    const double Half=FMath::Max(3.41,Plan.HalfWidth()+.34);
+                    if(FMath::Abs(Offset+Plan.Jamb())+Half>Plot.HalfWidth ||
+                       Plan.Depth()+Plan.Reveal+.34>2.*Plot.HalfDepth) continue;
+                    // Spread repeat trades out along the street, preferring
+                    // a less common plan when several fit the same jamb.
+                    int Score=0;
+                    for(const auto& Other:Doors)
+                        if(Other.Home==Plan.Home)
+                            Score+=V::DistSquared2D(Other.Sill,Sill)<24.*24.?3:1;
+                    if(Score>=BestScore) continue;
+                    BestScore=Score;
+                    Best=Plan;
+                    House.Form=Form;
+                }
+                if(BestScore!=MAX_int32) break;
+            }
+            if(BestScore==MAX_int32)
+            {
+                UE_LOG(LogTemp,Error,TEXT("VESPER_DOOR no clear approach at %s"),*Front.ToString());
+                continue;
+            }
+            Best.Variant=++Variant;
+            Best.Household=Households[int(Best.Home)]++;
+            House.Sill=Best.Sill;
+            Doors.Add(Best);
+            OpenHouse(Town,Plot,House.Scale,House.Form,House.Cellar,Doors.Last());
+            if(Audit)
+            {
+                const V Toe=Best.Sill+F*2.19;
+                const double Rise=Best.Sill.Z-Understory::FloorAt(Toe.X,Toe.Y)-.104*Survey::Path(Toe.X,Toe.Y);
+                UE_LOG(LogTemp,Display,TEXT("VESPER_DOOR %d variant=%d plan=%d household=%d form=%d/%d sill=%s facing=%.1f rise=%.2f"),
+                    Doors.Num()-1,Variant,int(Best.Home),Best.Household,House.Form,Original,
+                    *Best.Sill.ToString(),(-F).Rotation().Yaw,Rise);
+            }
+        }
+        const int Opened=Doors.Num()-Start;
+        if(Opened!=Frontages || Opened-Variant!=int(UE_ARRAY_COUNT(Addresses)))
+        {
+            UE_LOG(LogTemp,Error,TEXT("VESPER_COVERAGE FAIL %d/%d frontages (%d landmark homes)"),
+                Opened,Frontages,Opened-Variant);
+        }
+        else
+        {
+            UE_LOG(LogTemp,Display,TEXT("VESPER_COVERAGE %d/%d frontages (%d additional homes)"),
+                Opened,Frontages,Variant);
         }
     }
 
@@ -658,7 +779,7 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
         const int Model=Croft?6:Loft?5:Style;
         const V Scale(1.,Width*.1,Croft?.50+.74*Height:Height);
         // ValeHouseOpenC brings the jamb inboard to clear the fitted room.
-        const V Jamb=R*((Inn?2.4:Home && Model==2?-2.54:DoorCentres[Model])*Scale.Y);
+        const V Jamb=R*((Inn?2.4:Home?OpenCentre(Model):DoorCentres[Model])*Scale.Y);
         if(!Fixed)
         {
             const V Sill=P+Jamb+Face*.47;
@@ -675,13 +796,10 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
             WyndDoors.Add({P+Jamb,Face,*Home});
             OpenHouse(*this,Plots.Last(),Scale,Model,Cellar,WyndDoors.Last());
         }
-        else if(Croft) Blockers.Block(Plot.Origin-Z*Cellar,U,W,Cellar+Height*13.6,Stone);
-        if(Drop>.58)
+        else if(Croft)
         {
-            // A rubble plinth with a dressed weather course runs round all
-            // three returns. Keep both below the threshold and the windows.
-            Trim.Block(Plot.Origin-Z*Cellar,U+Face*.036,W+R*.036,Cellar-.36,Stone,13);
-            Trim.Block(Plot.Origin-Z*.395,U+Face*.082,W+R*.082,.153,FColor(124,120,111),32);
+            Blockers.Block(Plot.Origin-Z*Cellar,U,W,Cellar+Height*13.6,Stone);
+            Plinth(*this,Plot,Cellar);
         }
         // Maintain a level doorway even when the approach changes grade.
         const double Reach=Inn?1.45:1.08;
@@ -849,15 +967,10 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
     MillSupports(*this);
     for(double Side:{-1.,1.})
     {
-        // Lift the cambered paving clear of the flat terrain shelf. Keep the
-        // same datum for the unloading places in StreetLife.cpp.
-        auto Quay=[Side](double N) {
-            return V(N,Survey::Channel(N)+Side*(Survey::Radius(N)+.75),10.12+(N+178.)*.042);
-        };
         V PreviousToe=V::ZeroVector;
         for(int I=0;I<11;++I)
         {
-            const V A=Quay(-170.+I*11.),B=Quay(-159.+I*11.);
+            const V A=Survey::Quay(-170.+I*11.,Side),B=Survey::Quay(-159.+I*11.,Side);
             const V F=-Side*(Z^(B-A).GetSafeNormal2D());
             const V M=(A+B)*.5;
             const bool Mill=Side<0. && (I==2 || I==3);
@@ -1043,6 +1156,7 @@ void FVale::Houses(TArray<FWyndDoor>& WyndDoors)
         const auto& Plot=Plots[T.Plot];
         if(Plot.Occupied) continue;
         const V F=Plot.Face,U=F*Plot.HalfDepth,W=(Z^F)*Plot.HalfWidth;
+        Plinth(*this,Plot,T.Cellar);
         Stoop(T.Sill,F,T.Scale.Y);
         Blockers.Block(Plot.Origin-Z*T.Cellar,U,W,T.Cellar+T.Scale.Z*13.6,Stone);
         Kit.Add(Family[T.Form],Plot.Origin+U,F.Rotation().Yaw,T.Scale);

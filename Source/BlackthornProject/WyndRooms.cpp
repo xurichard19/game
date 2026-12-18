@@ -1,5 +1,6 @@
 #include "WyndRooms.h"
 #include "VesperStalker.h"
+#include "VesperHatch.h"
 #include "WyndFire.h"
 #include "WyndImpact.h"
 #include "WyndAcoustics.h"
@@ -41,7 +42,18 @@ namespace Wynd
         {TEXT("Open the laundress's door"),    -1,5.92,2.92, .28,false,false},
         {TEXT("Open the ragpicker's door"),     0,6.60,3.30,-.43,false,false},
         {TEXT("Open the smokehouse door"),      1,5.88,2.84,3.92,true,false},
-        {TEXT("Open the Ripper's door"),       -1,6.65,3.08,2.98,true,true}
+        {TEXT("Open the Ripper's door"),       -1,6.65,3.08,0.,false,false},
+        {TEXT("Open the fishwife's door"),     -1,5.38,2.69,3.68,true,false},
+        {TEXT("Open the cobbler's door"),       1,5.34,2.68,-.12,false,true},
+        {TEXT("Open the carter's door"),        0,5.67,2.75,3.61,true,false},
+        {TEXT("Open the washerwoman's door"),  -1,5.18,2.72,.51,false,false},
+        {TEXT("Open the widow's door"),         1,5.31,2.58,3.88,true,true},
+        {TEXT("Open the potter's door"),        0,5.84,2.81,-.57,false,false},
+        {TEXT("Open the tallow maker's door"), -1,5.63,2.84,-.26,false,true},
+        {TEXT("Open the trapper's door"),       1,5.83,2.81,3.73,true,false},
+        {TEXT("Open the lodging house door"),  -1,6.60,3.30,.27,false,true},
+        {TEXT("Open the sailmaker's door"),     0,6.60,3.30,-.54,false,false},
+        {TEXT("Open the flax worker's door"),  -1,6.60,3.30,.21,false,true}
     };
     static_assert(UE_ARRAY_COUNT(Plans)==int(Home::Count));
 
@@ -58,11 +70,11 @@ namespace Wynd
             return Item;
         }
 
-        void Block(V Base,V Size,double Yaw=0.,FName Surface=NAME_None)
+        void BoxAt(V Centre,V Size,FRotator Rotation,FName Surface=NAME_None)
         {
-            auto* Box=Part<UBoxComponent>(Base+V(0,0,Size.Z*.5));
+            auto* Box=Part<UBoxComponent>(Centre);
             Box->SetMobility(EComponentMobility::Static);
-            Box->SetRelativeRotation(FRotator(0,Yaw,0));
+            Box->SetRelativeRotation(Rotation);
             Box->InitBoxExtent(Size*(.5*Survey::WorldScale));
             Box->SetCanEverAffectNavigation(false);
             Box->SetGenerateOverlapEvents(false);
@@ -70,6 +82,11 @@ namespace Wynd
             Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
             if(!Surface.IsNone()) Box->ComponentTags.Add(Surface);
             Box->RegisterComponent();
+        }
+
+        void Block(V Base,V Size,double Yaw=0.,FName Surface=NAME_None)
+        {
+            BoxAt(Base+V(0,0,Size.Z*.5),Size,FRotator(0,Yaw,0),Surface);
         }
 
         void Place(FName Model,V Foot,V Size,double Yaw=0.)
@@ -149,14 +166,15 @@ namespace Wynd
             Light->RegisterComponent();
         }
 
-        void NightLight(V Wall,double Angle)
+        void NightLight(V Wall,double Angle,float Lumens=43.f)
         {
             Kit.Add(TEXT("ValeNightLight"),Wall,Angle);
-            Warm(Wall+FRotator(0,Angle,0).RotateVector({-.225,0,.489}),43.f,4.65f,.061f,true);
+            Warm(Wall+FRotator(0,Angle,0).RotateVector({-.225,0,.489}),Lumens,4.65f,.061f,true);
         }
 
-        void Garret(Home Kind)
+        void Garret(const FWyndDoor& Door)
         {
+            const Home Kind=Door.Home;
             Kit.Add(TEXT("ValeGarretStair"),{0,0,0});
             Kit.Add(TEXT("ValeGarretDeck"),{0,0,0});
             Kit.Add(TEXT("ValeGarretFront"),{0,0,3.16});
@@ -174,15 +192,8 @@ namespace Wynd
             Block({.63,2.42,3.16},{.14,1.74,1.04});
             Block({3.02,1.73,0},{4.06,.14,3.16});
             const FRotator Pitch=V(4.,0,3.16).Rotation();
-            auto* Ramp=Part<UBoxComponent>(V(3.05,2.475,1.58)-Pitch.RotateVector({0,0,.12}));
-            Ramp->SetMobility(EComponentMobility::Static);
-            Ramp->SetRelativeRotation(Pitch);
-            Ramp->InitBoxExtent(V(FMath::Sqrt(16.+3.16*3.16),1.45,.24)*(.5*Survey::WorldScale));
-            Ramp->SetCanEverAffectNavigation(false);
-            Ramp->SetGenerateOverlapEvents(false);
-            Ramp->SetCollisionProfileName(TEXT("BlockAll"));
-            Ramp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-            Ramp->RegisterComponent();
+            BoxAt(V(3.05,2.475,1.58)-Pitch.RotateVector({0,0,.12}),
+                  {FMath::Sqrt(16.+3.16*3.16),1.45,.24},Pitch);
             WindowLight({-.15,-1.145,4.84},10.);
             NightLight({4.09,-3.19,4.49},-90.);
             Warm({3.52,1.26,4.94},51.f,5.4f,.52f,false);
@@ -190,7 +201,29 @@ namespace Wynd
             Kit.Add(TEXT("ValePegRail"),{2.66,-3.142,3.16},180.);
             Kit.Add(TEXT("ValeRoomRushes"),{5.42,1.15,3.16},34.);
             Kit.Add(TEXT("ValeRoomWard"),{6.52,-2.29,3.16});
-            if(Kind==Home::Inn)
+            if(Door.Household==2)
+            {
+                // A curtained berth by the window, with a workbench on the far side.
+                Bed({1.94,-2.36,3.16},true,true);
+                Place(TEXT("ValeRoomScreen"),{3.23,-2.31,3.16},{.18,1.69,2.63});
+                Table({5.13,-2.34,3.16},87.,Kind==Home::Lodging?TEXT("ValeMeal"):TEXT("ValeMending"),false);
+                Bed({2.41,.73,3.16},true,false);
+                Kit.Add(TEXT("ValeRoomRug"),{4.46,-.66,3.16},-5.);
+                Pail({3.97,.95,3.16},24.);
+            }
+            else if(Door.Household==1 || Door.Household==3)
+            {
+                Bed({4.89,-2.38,3.16},Door.Household==1,false);
+                if(Kind==Home::Lodging) Bed({2.17,-2.42,3.16},true,true);
+                else if(Kind==Home::Sailmaker) Rack(TEXT("ValeLoom"),{1.87,-3.14,3.16},-90.);
+                else Rack(TEXT("ValeFlaxWheel"),{1.87,-3.14,3.16},-90.);
+                if(Door.Household==1) Wash({1.61,.71,3.16},81.);
+                else Bed({2.1,.82,3.16},true,true);
+                Chest({3.94,.96,3.16},87.);
+                Kit.Add(TEXT("ValeWashLine"),{3.29,-.38,5.915});
+                Kit.Add(TEXT("ValeHamper"),{5.93,-.97,3.16},12.);
+            }
+            else if(Kind==Home::Inn)
             {
                 Bed({5.04,-2.42,3.16},false,false);
                 Bed({2.26,-2.39,3.16},true,true);
@@ -226,6 +259,33 @@ namespace Wynd
                 Kit.Add(TEXT("ValeHamper"),{3.26,.94,3.16},9.);
                 Kit.Add(TEXT("ValeCloseShards"),{4.23,-1.46,3.16},-29.);
             }
+            else if(Kind==Home::Lodging)
+            {
+                // Three beds let by the night, a partition for the last.
+                Bed({1.76,-2.45,3.16},true,true);
+                Bed({2.18,.73,3.16},true,false);
+                Bed({5.07,-2.37,3.16},true,false);
+                Place(TEXT("ValeRoomScreen"),{3.46,-2.32,3.16},{.18,1.69,2.63});
+                Chest({3.98,.84,3.16},86.);
+                Pail({.68,-2.65,3.16},21.);
+            }
+            else if(Kind==Home::Sailmaker)
+            {
+                Bed({2.19,-2.44,3.16},true,true);
+                Table({5.52,-1.54,3.16},173.,TEXT("ValeMending"),false);
+                Place(TEXT("ValeRagBale"),{3.63,-2.37,3.16},{.74,.52,.42},-14.);
+                Place(TEXT("ValeRagBale"),{3.93,-1.74,3.16},{.74,.52,.42},7.);
+                Wash({1.31,.83,3.16},89.);
+            }
+            else if(Kind==Home::SpinnerLoft)
+            {
+                Bed({4.94,-2.34,3.16},false,false);
+                Bed({2.23,-2.41,3.16},true,true);
+                Kit.Add(TEXT("ValeRoomRug"),{3.39,-.46,3.16},11.);
+                Kit.Add(TEXT("ValeWashLine"),{1.73,-.19,5.915});
+                Kist({1.85,.89,3.16},180.);
+                Kit.Add(TEXT("ValeCloseLath"),{1.51,-3.3,4.93},-90.);
+            }
             else
             {
                 Rack(TEXT("ValeFishery"),{6.43,-1.75,3.16},0.);
@@ -236,8 +296,13 @@ namespace Wynd
             }
         }
 
-        void Furnish(Home Kind)
+        void Furnish(const FWyndDoor& Door)
         {
+            const Home Kind=Door.Home;
+            // Houses sharing a trade vary independently in where they work
+            // and how they sleep. The doorway and loft approach stay clear.
+            const bool Second=(Door.Household&1)!=0;
+            const bool Rear=Door.Household>=2;
             switch(Kind)
             {
             case Home::Inn:
@@ -356,20 +421,107 @@ namespace Wynd
                 Kit.Add(TEXT("ValeCloseShards"),{2.93,2.18,0},-16.);
                 break;
             case Home::Ripper:
-                // The screen hides the sleeping place. Leave the upright
-                // Watchman's shoulders and clasped hands clear of the post.
-                Place(TEXT("ValeRoomScreen"),{4.4085,.901,0},{.18,1.694,2.63});
-                Place(TEXT("ValeCloseBlock"),{3.58,-1.62,0},{.78,1.16,.87},-13.);
-                Rack(TEXT("ValeHideFrame"),{6.49,-1.47,0},0.);
-                Kit.Add(TEXT("ValeCloseLath"),{6.65,1.21,1.92},0.,{1,.85,1.07});
-                Bed({5.43,2.29,0},true,false);
-                Wash({1.42,1.93,0},-77.);
-                Kit.Add(TEXT("ValeCloseShards"),{1.29,1.02,0},22.);
-                NightLight({4.36,-2.95,1.27},-90.);
-                Kit.Add(TEXT("ValePegRail"),{2.19,-2.93,0},180.);
-                Pail({3.68,-2.54,0},28.);
-                Kit.Add(TEXT("ValeRoomWard"),{6.56,2.26,0});
-                UVesperStalker::Station(Owner,{4.79,-.42,0.},-167.);
+                // The empty room and its cellar are built as a single shell.
+                break;
+            case Home::Saltwife:
+                Table({1.51,Rear?1.84:1.49,0},Rear?-87.:-5.,TEXT("ValeSaltCatch"),false);
+                Bed({Rear?2.97:3.92,-1.91,0},!Second,!Rear);
+                if(Rear) Chest({4.72,-1.77,0},2.);
+                Rack(TEXT("ValeFishery"),{5.24,.14,0},0.);
+                Kit.Add(TEXT("ValeDryFish"),{3.29*5.38/6.6,1.47,2.88});
+                Kit.Add(TEXT("ValeCloseShards"),{3.68,-.64,0},41.);
+                if(Second) Ale({.50,Rear?1.23:2.03,0}); else Pail({.48,1.67,0},69.);
+                break;
+            case Home::Cobbler:
+                Table({Rear?3.75:1.64,-1.91,0},89.,TEXT("ValeCobblerTools"),false);
+                Rack(TEXT("ValeHideFrame"),{Rear?1.54:3.77,-2.53,0},-90.);
+                Bed({3.82,1.90,0},!Second,Rear);
+                Kit.Add(TEXT("ValePegRail"),{3.88,2.53,0});
+                Kit.Add(TEXT("ValeCloseLath"),{1.24,2.68,1.63},90.);
+                if(Second) Supper({.63,-1.18,0},-19.); else Pail({.43,-2.13,0},-27.);
+                break;
+            case Home::Carter:
+                Rack(TEXT("ValeGrainWeights"),{5.54,.22,0},0.);
+                Bed({Rear?1.78:4.16,2.04,0},true,Rear);
+                Place(TEXT("ValeBench"),{Rear?4.02:1.71,2.08,0},{.34,1.22,.44},92.);
+                Supper({Rear?4.22:1.92,2.05,.44},-17.);
+                Chest({1.04,-1.82,0},3.);
+                Ale({1.84,-2.19,0});
+                if(Second) Ale({1.75,-1.53,0}); else Pail({1.77,-1.46,0},-7.);
+                Kit.Add(TEXT("ValeDryHerbs"),{1.73*5.67/6.6,1.66,2.76});
+                break;
+            case Home::Charwoman:
+                Wash({Rear?3.41:1.32,1.55,0},Rear?71.:-22.);
+                Kit.Add(TEXT("ValeWashLine"),{1.73*5.18/6.6,1.28,2.76});
+                Place(TEXT("ValeRagBale"),{Rear?1.29:2.68,2.09,0},{.74,.52,.42},17.);
+                Bed({3.75,-1.95,0},true,Second);
+                Kit.Add(TEXT("ValeCloseLath"),{3.62,2.72,1.46},90.);
+                Pail({Rear?2.16:2.36,1.33,0},68.);
+                NightLight({2.96,-2.58,1.42},-90.);
+                if(Second) Kist({Rear?1.49:4.21,Rear?-2.14:2.05,0},9.);
+                break;
+            case Home::Widow:
+                Bed({3.87,1.79,0},true,Second);
+                if(Rear) Chest({2.49,1.61,0},1.);
+                else Place(TEXT("ValeRoomScreen"),{2.61,1.42,0},{.18,1.69,2.63});
+                Table({1.74,Rear?-1.79:-1.42,0},Rear?86.:-6.,Second?TEXT("ValeMeal"):TEXT("ValeFlaxWork"),false);
+                Kit.Add(TEXT("ValeDryHerbs"),{1.73*5.31/6.6,-1.59,2.76});
+                Kit.Add(TEXT("ValeRoomWard"),{5.16,1.79,0});
+                Kit.Add(TEXT("ValeCloseShards"),{3.67,.52,0},-62.);
+                Kit.Add(TEXT("ValeHamper"),{.61,Rear?-.91:-1.47,0});
+                break;
+            case Home::Potter:
+                Table({Rear?3.38:2.25,1.98,0},-88.,TEXT("ValeKilnWare"),false);
+                Rack(TEXT("ValeRoomPantry"),{5.67,1.52,0},0.,true);
+                Bed({Rear?3.52:1.88,-2.06,0},true,true);
+                Kit.Add(TEXT("ValeCloseShards"),{3.56,1.46,0},-16.);
+                Kit.Add(TEXT("ValeCloseShards"),{4.45,1.77,0},155.);
+                if(Second) Pail({Rear?1.67:3.63,-2.21,0},11.); else Chest({Rear?1.53:3.75,-2.19,0},90.);
+                NightLight({3.87,2.69,1.33},90.);
+                break;
+            case Home::Tallow:
+                Rack(TEXT("ValeRoomDips"),{Rear?1.56:3.97,2.68,0},90.);
+                Table({Rear?3.84:1.54,1.68,0},Rear?178.:-7.,Second?TEXT("ValeKilnWare"):TEXT("ValeMeal"),false);
+                Bed({4.26,-2.12,0},!Second,false);
+                Pail({Rear?1.89:3.61,1.37,0},71.);
+                Kit.Add(TEXT("ValeCloseLath"),{1.36,2.84,1.93},90.);
+                Kit.Add(TEXT("ValeDryHerbs"),{3.29*5.63/6.6,1.82,2.88});
+                break;
+            case Home::Trapper:
+                Rack(TEXT("ValeHideFrame"),{5.69,.27,0},0.);
+                Bed({Rear?3.18:4.25,2.06,0},true,Rear);
+                Kit.Add(TEXT("ValePegRail"),{4.13,2.65,0});
+                Wash({1.44,-1.74,0},68.);
+                Pail({1.96,-1.01,0},-23.);
+                Place(TEXT("ValeCloseBlock"),{Rear?1.3:3.45,Rear?.29:.16,0},{.78,1.16,.87},Rear?80.:-7.);
+                if(Rear) Ale({4.91,2.11,0});
+                if(Second) Supper({.44,-1.77,0},18.);
+                break;
+            case Home::Lodging:
+                Table({Rear?3.97:2.81,Rear?-1.56:.19,0},Rear?2.:88.,Second?TEXT("ValeDraughts"):TEXT("ValeMeal"),true);
+                Rack(TEXT("ValeRoomPantry"),{Rear?2.91:4.52,-3.15,0},-90.,true);
+                Ale({1.07,-2.65,0}); Ale({1.81,-2.64,0});
+                Kist({4.74,1.17,0},180.);
+                Kit.Add(TEXT("ValeCloseShards"),{4.46,-1.82,0},56.);
+                break;
+            case Home::Sailmaker:
+                Rack(TEXT("ValeLoom"),{Rear?1.87:4.45,-3.13,0},-90.);
+                Table({Rear?4.12:1.81,-1.87,0},86.,Second?TEXT("ValeMending"):TEXT("ValeFlaxWork"),false);
+                Kit.Add(TEXT("ValePegRail"),{Rear?4.12:1.88,-3.15,0},180.);
+                Place(TEXT("ValeRagBale"),{2.65,1.03,0},{.74,.52,.42},-9.);
+                Chest({4.27,1.,0},89.);
+                if(Second) Pail({Rear?1.89:3.57,-1.67,0},37.);
+                else Kit.Add(TEXT("ValeHamper"),{Rear?1.89:3.57,-1.67,0});
+                break;
+            case Home::SpinnerLoft:
+                Rack(TEXT("ValeFlaxWheel"),{Rear?1.63:4.37,-3.15,0},-90.);
+                Table({Rear?3.85:2.81,Rear?-1.74:.54,0},Rear?88.:-89.,TEXT("ValeFlaxWork"),false);
+                Place(TEXT("ValeRagBale"),{4.56,1.06,0},{.74,.52,.42},-5.);
+                if(Second) Chest({2.67,1.01,0},90.);
+                else Place(TEXT("ValeRagBale"),{Rear?2.5:1.31,Rear?.99:-2.62,0},{.74,.52,.42},4.);
+                if(Second) Wash({1.34,.62,0},82.);
+                else Kit.Add(TEXT("ValeHamper"),{1.09,.73,0});
+                Kit.Add(TEXT("ValeCloseLath"),{4.39,-3.3,1.95},-90.);
                 break;
             case Home::Count:
                 checkNoEntry();
@@ -419,14 +571,75 @@ namespace Wynd
             Strip({3.06,2.24,1.12},{-16,-90,0},.38f,.27f,{.48f,.73f,1.f},2.5f,1.22f,false);
         }
 
-        void Build(const FWyndDoor& Door)
+        void SlaughterCellar(UMaterialInterface* Finish)
+        {
+            using namespace Vesper;
+            constexpr double Z=-Depth;
+            for(const TCHAR* Mesh:{TEXT("ValeHatchDeck"),TEXT("ValeHatchStair"),TEXT("ValeCellar")})
+                Kit.Add(Mesh,{0,0,0});
+            // Do not leave a solid floor across the hatch. The four strips
+            // also act as the ceiling of the room below.
+            auto Slab=[&](double X1,double X2,double Y1,double Y2)
+            {
+                Block({(X1+X2)/2,(Y1+Y2)/2,-.22},{X2-X1,Y2-Y1,.22});
+            };
+            Slab(-.12,Back+.1,Work-.1,Left);
+            Slab(-.12,Back+.1,Right,Side+.1);
+            Slab(-.12,Head,Left,Right);
+            Slab(End,Back+.1,Left,Right);
+            Block({End+.104,Centre,0.},{.14,1.85,.956},0.,WoodTag);
+            constexpr double MidX=(Front+Back)/2,MidY=(Work+Side)/2;
+            Block({MidX,MidY,Z-.26},{Back-Front+.22,Side-Work+.22,.26});
+            for(double Y:{Work-.06,Side+.06}) Block({MidX,Y,Z},{Back-Front+.2,.28,3.2});
+            for(double X:{Front-.06,Back+.06}) Block({X,MidY,Z},{.28,Side-Work+.2,3.2});
+            Block({1.73,Centre,Z},{.26,1.75,3.1});
+            for(double Y:{Left-.05,Right+.05}) Block({3.84,Y,Z},{4.41,.23,3.11});
+            // A continuous ramp carries the capsule. One tread is visible
+            // above and below each end so a step never catches the player.
+            const FRotator Grade=V(Foot-Head,0,Z).Rotation();
+            BoxAt(V((Head+Foot)/2,Centre,Z/2)-Grade.RotateVector({0,0,.105}),
+                  {FMath::Sqrt(FMath::Square(Foot-Head)+Depth*Depth),1.735,.21},Grade);
+
+            constexpr double Bench=-2.08;
+            Place(TEXT("ValeButcherTable"),{3.22,Bench,Z},{.99,2.26,.88},180.);
+            Kit.Add(TEXT("ValeButcherDrain"),{4.62,Bench,Z},180.);
+            Kit.Add(TEXT("ValeButcherHooks"),{2.83,Bench,-.38},180.);
+            Place(TEXT("ValeButcherChair"),{1.06,-1.73,Z},{.84,.87,1.43},163.);
+            Place(TEXT("ValeButcherBones"),{1.02,1.67,Z},{.72,1.23,.57},180.);
+            Rack(TEXT("ValeButcherShelf"),{Back-.11,-1.87,Z},0.,true);
+            NightLight({Back-.10,1.47,Z+1.01},0.,16.f);
+            NightLight({.15,-1.94,Z+1.39},180.,14.f);
+            Warm({2.91,Bench-.85,Z+1.18},32.f,3.52f,.08f,true);
+            Warm({3.79,Bench+.30,Z+1.83},8.f,3.45f,.47f,false);
+            // A cool spill marks the bottom landing from above. Keep its
+            // radius short enough that it cannot light the empty house.
+            auto* Spill=Warm({5.75,1.35,-1.42},11.f,2.81f,.46f,true);
+            Spill->SetLightColor(FLinearColor(.45f,.61f,.71f),false);
+            auto* CellarFill=Warm({4.9,-.91,Z+1.64},14.f,5.48f,.72f,false);
+            CellarFill->SetLightColor(FLinearColor(.46f,.56f,.64f),false);
+            for(double X:{1.37,4.35,5.84}) Kit.Add(TEXT("ValeCloseSill"),{X,Work+.07,Z},-90.);
+            Kit.Add(TEXT("ValeCloseSill"),{Back-.09,1.45,Z});
+            Kit.Add(TEXT("ValeCloseSill"),{6.61,Side-.04,Z},90.);
+            Kit.Add(TEXT("ValeCloseTread"),{6.73,1.95,Z},-100.);
+            Kit.Add(TEXT("ValeCloseTread"),{-.09,-1.36,0});
+            for(double Y:{-2.14,-.47,1.95}) Kit.Add(TEXT("ValeCloseSill"),{6.63,Y,0});
+            for(double X:{1.06,3.41,5.77}) Kit.Add(TEXT("ValeCloseSill"),{X,-3.06,0},-90.);
+            Kit.Add(TEXT("ValeCloseSill"),{4.43,3.06,0},90.);
+            auto* Blue=Warm({2.81,-.44,1.99},94.f,7.52f,.91f,false);
+            Blue->SetLightColor(FLinearColor(.46f,.59f,.67f),false);
+            if(auto* Resident=UVesperStalker::Station(Owner,{4.79,-1.18,0.},180.))
+                Resident->FitWindow(Finish,Blue,{.76,1.16,0.});
+        }
+
+        void Build(const FWyndDoor& Door,UMaterialInterface* Finish)
         {
             const Home Kind=Door.Home;
             const auto& P=Plans[int(Kind)];
             const double S=P.Door<0?1.:-1., W=P.HalfWidth, L=P.Depth;
             const double Window=P.Door==0?-1.94:S*1.39;
             const bool Loft=Door.HasGarret();
-            Block({L/2,0,-.25},{L+.3,W*2+.3,.25},0.,P.Oak?WoodTag:NAME_None);
+            const bool Oak=Door.Household==1?!P.Oak:P.Oak;
+            if(Kind!=Home::Ripper) Block({L/2,0,-.25},{L+.3,W*2+.3,.25},0.,Oak?WoodTag:NAME_None);
             const double Top=Loft?6.4:3.1;
             Block({L+.09,0,-.1},{.46,W*2+.3,Top+.1});
             // The jamb is offset in most plans. Fit each shoulder to the
@@ -446,25 +659,32 @@ namespace Wynd
                 return;
             }
             const V FloorSize(L/6.6,W/3.3,1.);
-            Kit.Add(P.Oak?TEXT("ValeRoomOak"):TEXT("ValeRoomFlags"),{0,0,0},0.,FloorSize);
-            Kit.Add(P.Door<0?TEXT("ValeRoomLeft"):P.Door>0?TEXT("ValeRoomRight"):TEXT("ValeRoomMid"),{0,0,0});
+            if(Kind!=Home::Ripper) Kit.Add(Oak?TEXT("ValeRoomOak"):TEXT("ValeRoomFlags"),{0,0,0},0.,FloorSize);
+            Kit.Add(Kind==Home::Ripper?TEXT("ValeBareFront"):
+                    P.Door<0?TEXT("ValeRoomLeft"):P.Door>0?TEXT("ValeRoomRight"):TEXT("ValeRoomMid"),{0,0,0});
             Kit.Add(P.SideFire?TEXT("ValeRoomLime"):TEXT("ValeRoomStone"),{L,0,0},0.,{1,W/3.3,1});
             Kit.Add(P.SideFire?TEXT("ValeRoomStone"):TEXT("ValeRoomLime"),{L/2,S*W,0},90.*S,{1,L/6.6,1});
             Kit.Add(Kind==Home::Mender || Kind==Home::Spinner || Kind==Home::Cooper ||
-                    Kind==Home::Ripper || Kind==Home::Laundress ?
+                    Kind==Home::Ripper || Kind==Home::Laundress || Door.Household>=2 ?
                     TEXT("ValeRoomBoards"):TEXT("ValeRoomLime"),{L/2,-S*W,0},-90.*S,{1,L/6.6,1});
-            if(Loft) Garret(Kind);
+            if(Loft) Garret(Door);
             else
             {
                 Kit.Add(TEXT("ValeRoomJoists"),{0,0,0},0.,FloorSize);
                 Block({L/2,0,2.73},{L+.3,W*2+.3,.56});
             }
             WindowLight({-.15,Window+.255,1.68},-S*11.);
+            if(Kind==Home::Ripper)
+            {
+                SlaughterCellar(Finish);
+                return;
+            }
             const V Fire=P.SideFire?V(P.Chimney,S*(W-.13),0.):V(L-.12,P.Chimney,0.);
             const double Angle=P.SideFire?90.*S:0.;
             const auto At=[&](V D){return Fire+FRotator(0,Angle,0).RotateVector(D);};
             Kit.Add(TEXT("ValeHearth"),Fire,Angle);
-            const bool OpenFire=Kind==Home::Smoker || Kind==Home::Ripper;
+            const bool OpenFire=Kind==Home::Smoker || Kind==Home::Trapper || Kind==Home::Potter ||
+                                Kind==Home::Tallow || Kind==Home::Carter;
             Kit.Add(OpenFire?TEXT("ValeCloseFire"):TEXT("ValeHearthDress"),Fire,Angle);
             Block(At({-.49,0,0}),{1.,2.,2.74},Angle);
             Block(At({-.406,-1.19,0}),{.67,.38,.56},Angle);
@@ -485,7 +705,7 @@ namespace Wynd
             Bounce->SetVolumetricScatteringIntensity(0.f);
             Bounce->RegisterComponent();
             Warm({1.19,P.Door*1.36+.56*S,1.69},23.f,3.5f,.48f,false);
-            Furnish(Kind);
+            Furnish(Door);
             if(Door.InClose())
             {
                 Kit.Add(TEXT("ValeCloseTread"),{0,Door.Jamb(),0});
@@ -493,7 +713,7 @@ namespace Wynd
                 Kit.Add(TEXT("ValeCloseSill"),{L*.34,-S*W,0},-90.*S);
                 Kit.Add(TEXT("ValeCloseSill"),{L*.72,S*W,0},90.*S,{.87,1.24,.93});
             }
-            FRandomStream Sweep(741+int(Kind));
+            FRandomStream Sweep(741+int(Kind)+Door.Variant*67);
             for(V Patch:{V(.65,Door.Jamb(),0.),V(L*.66,-S*1.84,0.),V(L*.39,S*1.57,0.),At({-1.27,.77,0.})})
                 Kit.Add(TEXT("ValeRoomRushes"),Patch,Sweep.FRandRange(-35,35));
         }
@@ -535,8 +755,14 @@ void AGroundsMode::PrepareWynd(FVector Where)
         Paths.Emplace(TEXT("/Game/Materials/M_Figures.M_Figures"));
         Paths.Emplace(TEXT("/Game/Figures/ValeWatchman_Body.ValeWatchman_Body"));
         for(const TCHAR* Key:{TEXT("VesperFace"),TEXT("CloseTread"),TEXT("CloseSill"),TEXT("CloseShards"),
-                TEXT("CloseBlock"),TEXT("WashLine"),TEXT("RagBale"),
-                TEXT("CloseFire"),TEXT("CloseLath")})
+                TEXT("VesperEye"),TEXT("WashLine"),TEXT("RagBale"),TEXT("RoomDips"),TEXT("RoomPantry"),
+                TEXT("BareFront"),TEXT("ShutterL"),TEXT("ShutterR"),
+                TEXT("HatchDeck"),TEXT("HatchLeaf"),TEXT("HatchStair"),TEXT("Cellar"),
+                TEXT("ButcherTable"),TEXT("ButcherDrain"),TEXT("ButcherHooks"),TEXT("ButcherShelf"),
+                TEXT("ButcherBones"),TEXT("ButcherChair"),TEXT("GrainWeights"),TEXT("DryHerbs"),
+                TEXT("CloseFire"),TEXT("CloseLath"),TEXT("CloseBlock"),TEXT("CobblerTools"),
+                TEXT("KilnWare"),TEXT("SaltCatch"),TEXT("FlaxWork"),TEXT("Loom"),TEXT("Draughts"),
+                TEXT("BoxBed"),TEXT("RoomRug")})
             Paths.Emplace(FString::Printf(TEXT("/Game/Workshop/Vale%s.Vale%s"),Key,Key));
         Assets=StreamRoom(MoveTemp(Paths));
         return;
@@ -566,8 +792,8 @@ void AGroundsMode::PrepareWynd(FVector Where)
 bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
 {
     const double Start=FPlatformTime::Seconds();
-    if(Room!=EOrraRoom::Outside || HouseDoor==&Door || !HouseLeaves.IsValidIndex(int(Door.Home))) return false;
-    auto* Leaf=HouseLeaves[int(Door.Home)].Get();
+    if(Room!=EOrraRoom::Outside || HouseDoor==&Door || !HouseLeaves.IsValidIndex(Door.LeafIndex)) return false;
+    auto* Leaf=HouseLeaves[Door.LeafIndex].Get();
     auto* Finish=Leaf?Cast<UMaterialInstanceDynamic>(Leaf->GetMaterial(0)):nullptr;
     if(!Finish) return false;
     // A narrow close may put the opposite latch within reach before the
@@ -589,11 +815,19 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
     case EWyndHome::Brewhouse: Dye=FLinearColor(.48f,.295f,.183f,1.f); break;
     case EWyndHome::Chandler:
     case EWyndHome::NetLoft: Dye=FLinearColor(.31f,.36f,.18f,1.f); break;
-    default: break;
+    default:
+        if(Door.Variant)
+        {
+            FRandomStream Wool(8971+Door.Variant*11);
+            Dye=FLinearColor(Wool.FRandRange(.16f,.46f),Wool.FRandRange(.15f,.34f),
+                             Wool.FRandRange(.12f,.32f),1.f);
+        }
+        break;
     }
     HouseMaterial->SetVectorParameterValue(TEXT("Dye"),Dye);
     Wynd::FRoom House{Interior,{}};
-    House.Build(Door);
+    House.Build(Door,Finish);
+    if(Door.Home==EWyndHome::Ripper) UVesperHatch::Fit(Interior,Finish);
     DisplayItems.Reset();
     if(Door.Home==EWyndHome::Armory)
     {
@@ -643,7 +877,7 @@ bool AGroundsMode::OpenHouse(const FWyndDoor& Door)
 #endif
     HouseDoor=&Door;
     LightWynd();
-    UE_LOG(LogTemp,Display,TEXT("WYND_LOAD %d %.1f ms"),int(Door.Home),1000.*(FPlatformTime::Seconds()-Start));
+    UE_LOG(LogTemp,Display,TEXT("WYND_LOAD %d %.1f ms"),Door.LeafIndex,1000.*(FPlatformTime::Seconds()-Start));
     return true;
 }
 
@@ -698,14 +932,17 @@ void AGroundsMode::LightWynd()
     const bool Grey=CurrentSky==Roam::ESky::Overcast;
     HouseMaterial->SetScalarParameterValue(TEXT("Moonlight"),Dark?1.f:0.f);
     HouseMaterial->SetScalarParameterValue(TEXT("Overcast"),Grey?1.f:0.f);
-    if(auto* Resident=Interior->FindComponentByClass<UVesperStalker>()) Resident->SetNight(Dark);
+    auto* Resident=Interior->FindComponentByClass<UVesperStalker>();
+    if(Resident) Resident->SetNight(Dark);
     // The open threshold shares the exterior sky and fog. Only the light
     // through the casements changes here. The armory has no windows.
     if(HouseDoor->Home==EWyndHome::Armory) return;
     TInlineComponentArray<URectLightComponent*> Windows(Interior);
     for(auto* Window:Windows)
     {
-        Window->SetIntensity(Dark?104.f:Grey?311.f:381.f);
+        const float Lumens=Dark?104.f:Grey?311.f:381.f;
+        if(Resident) Resident->LightWindow(Lumens);
+        else Window->SetIntensity(Lumens);
         Window->SetLightColor(Dark?FLinearColor(.32f,.57f,1.f):Grey?
             FLinearColor(.59f,.78f,1.f):FLinearColor(.76f,.88f,1.f),false);
     }

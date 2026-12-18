@@ -23,7 +23,8 @@ Thirteen [Blender modules](architecture.md#rebuilding-the-blender-models) genera
 | [ValeIron.py](../Tools/ValeIron.py) | `ValeRail`, `ValeMooring` | Forged rails along Crown Stair and iron-bound oak moorings fitted to quay height. |
 | [ValeCrags.py](../Tools/ValeCrags.py) | `ValeCragA`, `ValeCragB`, `ValeCragC`, `ValeShelfA`, `ValeShelfB`, `ValeSpall` | Basalt outcrops, fractured ledges and rockfall. Blender joins fractured blocks and reduces the eroded surface before export. |
 | [ValeSpeleothem.py](../Tools/ValeSpeleothem.py) | `ValeCragBed`, `ValeCragTalus`, `ValeCragOrgan`, `ValeCragCandles`, `ValeCragPendants`, `ValeCragCurtain` | Original limestone beds, collapse debris, fluted stalagmites, stalactite clusters and sheets of flowstone. |
-| [ValeBellHollows.py](../Tools/ValeBellHollows.py) and [ValeHollowRail.py](../Tools/ValeHollowRail.py) | `ValeHollowBell`, `ValeHollowWindlass`, `ValeHollowShrine`, `ValeHollowRail`, `ValeHollowTally` | Original cracked casting and suspension, quarry hoist, votive stand, rope rail and clerk’s desk. |
+| [ValeMereLantern.py](../Tools/ValeMereLantern.py) | `ValeMereLantern` | Original portable oil lantern with a pivoting handle, horn panels, vented cap and wick. The light sits 16 cm above the base on the east shore of Black Mere. |
+| [ValeBellHollows.py](../Tools/ValeBellHollows.py) and [ValeHollowRail.py](../Tools/ValeHollowRail.py) | `ValeHollowBell`, `ValeHollowWindlass`, `ValeHollowShrine`, `ValeHollowRail`, `ValeHollowTally` | Retired cave props. The original casting, hoist, votive stand, rail and desk remain in the workshop archive. |
 | [ValeCrofts.py](../Tools/ValeCrofts.py) | `ValeHouseH`, `ValeHouseI`, `ValeFaceDairy`, `ValeFaceFleece`, `ValeFaceLouvre` | Original dairy and wool loft on the G footprint with separate implements and a louvred drying bay for rear lanes. |
 | [ValeTrade.py](../Tools/ValeTrade.py) | `ValeCart`, `ValeStall`, `ValeWell`, `ValeCooper`, `ValeWoodpile`, `ValeTrough`, `ValeShingle`, `ValeFaceDyeLine`, `ValeFaceHouseLine`, `ValeFaceWashday`, `ValeFaceRiddles` | Carts, covered pitches, wells, barrels, log stores, water troughs and hanging signs. |
 | [ValeBanks.py](../Tools/ValeBanks.py) | `ValeRush`, `ValeDrift`, `ValeGravel` | Reed stands, fallen branches and shingle. Place at grade and align gravel with the terrain normal. |
@@ -110,15 +111,20 @@ Seven Blender modules produce 46 meshes, including four objects from Poly Haven.
 | [ValeRemnants.py](../Tools/ValeRemnants.py) | `ValeWashTub`, `ValeHideFrame`, `ValeDryHerbs`, `ValeDryFish`, `ValeFlaxWheel`, `ValeGrainWeights`, `ValeNightLight` | The two lines hang from the underside of a joist. The tallow light mounts on a wall. |
 | [ValeGoods.py](../Tools/ValeGoods.py) | `ValePail`, `ValeHamper`, `ValeSeaChest`, `ValeOnion` | Recentered on the base with the source scale and mapped surfaces intact. |
 
-The four houses in Vesper Close share the Wynd kit, scanned materials and Poly Haven household goods. Three original Blender modules add nine meshes. Only the Vesper rooms supply the `CloseSill` parameter to [M_Bothy.hlsl](../Tools/M_Bothy.hlsl). It anchors damp on the lower courses, muddy foot traffic at the entrance and soot beneath the joists.
+The 43 houses in Vesper Close share the Wynd kit, scanned materials and Poly Haven household goods. The Close has its own fixtures and a workshop beneath one house. Only the Vesper rooms supply the `CloseSill` parameter to [M_Bothy.hlsl](../Tools/M_Bothy.hlsl). It anchors damp on the lower courses, mud at the entrance and soot beneath the joists. The outer house has heavier mould around the flags and the stairwell.
 
 | Module | Exports | Origin |
 | --- | --- | --- |
 | [ValeClose.py](../Tools/ValeClose.py) | `ValeCloseTread`, `ValeCloseSill`, `ValeCloseShards`, `ValeCloseBlock`, `ValeCloseLath`, `ValeCloseLeaf` | Tracks start at the doorway. The damp skirting and broken lath face −X from the wall. The block and broken bowl sit on the floor. The straight pull door shares the Wynd hinge pin. |
 | [ValeLinen.py](../Tools/ValeLinen.py) | `ValeWashLine`, `ValeRagBale` | The line hangs along Y from the underside of a joist. Each tied bundle sits on its base. |
 | [ValePeat.py](../Tools/ValePeat.py) | `ValeCloseFire` | Shares the hearth origin and flame positions with `ValeHearthDress`. |
+| `ValeTenants.py` | `ValeCobblerTools`, `ValeKilnWare`, `ValeSaltCatch`, `ValeFlaxWork` | Original trade settings share the trestle surface and candle position. |
+| `ValeHouseCellar.py`, `ValeRooms.py` | `ValeHouseCellar`, `ValeBareFront` | The street shell has an open foundation. The casement and door frame inside have no household ornaments. |
+| `ValeShutters.py` | `ValeShutterL`, `ValeShutterR` | Each slatted oak blind turns around a vertical iron hinge. The left leaf seats first, then the right covers the joint. The sockets and stops are part of `ValeBareFront`. |
+| `ValeCellar.py` | `ValeHatchDeck`, `ValeHatchLeaf`, `ValeHatchStair`, `ValeCellar` | The sill sets floor zero. The door pin runs along local X. A pair of leaves covers the 3.47 m by 1.76 m opening. The floor below is at −3.32 m. |
+| `ValeButchery.py` | `ValeButcherTable`, `ValeButcherChair`, `ValeButcherHooks`, `ValeButcherBones`, `ValeButcherShelf`, `ValeButcherDrain` | Original workshop models use the existing bone studies and ironwork. The hanging rail mounts to the bottom of a ceiling beam. |
 
-Use `-- --vale ValeClose ValeLinen ValePeat` with `Workshop.py` and set `BLACKTHORN_MODELS` to `ValeCloseTread,ValeCloseSill,ValeCloseShards,ValeCloseBlock,ValeCloseLath,ValeCloseLeaf,ValeWashLine,ValeRagBale,ValeCloseFire` for `ImportWorkshop.py`. Rebuild `M_Bothy` when its inputs change.
+Use `-- --vale ValeClose ValeLinen ValePeat ValeTenants ValeHouseCellar ValeRooms ValeShutters ValeCellar ValeButchery` with `Workshop.py`. For `ImportWorkshop.py`, set `BLACKTHORN_MODELS` to a comma-separated list of the changed exports above. Rebuild `M_Bothy` when its inputs change.
 
 The Wynd police armory uses ten original display and room meshes. Each primary also exports a separate view mesh and animated insert with a shared origin. [ValeArmory.py](../Tools/ValeArmory.py) and [ValeDisplay.py](../Tools/ValeDisplay.py) share the door origin. [ValeLockers.py](../Tools/ValeLockers.py) supplies the five lockers and reusable transit case. [ValeConsole.py](../Tools/ValeConsole.py) supplies the desk, chair and noticeboard.
 
@@ -225,7 +231,9 @@ Open [GreywaterCast-v4.blend](design/characters/GreywaterCast-v4.blend) in Blend
 - **Plague Doctor.** The 1.95 m [physician](../Tools/Figures/Pestilence.py) retains the [stitched beak and smoked lenses](../Tools/Figures/PhysicMask.py) and [fitted cape and sleeves](design/characters/ThreeStrangers-v4-Physician.png). The supplied photograph guided his tailoring and pose.
 - **Marble angel.** [LamentFinish.py](../Tools/Figures/LamentFinish.py) retains the [closed and open eyes](design/characters/HighWynd-v2-Vigil.png) and [carved wings](design/characters/HighWynd-v2-Wings.png) of the previous study. The figure measures 2.40 m at rest and 2.55 m to the raised wings in pursuit.
 
-Use frames 1, 61, 121 and 181 in ThreeStrangers-v8 for the front, profile, back and opposite profile during its ten-second turntable. Cameras 03 and 13 through 16 cover the Knight. Use camera 15 for the breastplate and shoulder and camera 16 at frame 121 for the back of the mantle. The studies are for Blender review. The playable rigs and Unreal packages still use the existing game assets.
+Use frames 1, 61, 121 and 181 in ThreeStrangers-v8 for the front, profile, back and opposite profile during its ten-second turntable. Cameras 03 and 13 through 16 cover the Knight. Use camera 15 for the breastplate and shoulder and camera 16 at frame 121 for the back of the mantle.
+
+The seated Hollow Knight in Black Mere comes from this studio. Run [Regent.py](../Tools/Figures/Regent.py) in background Blender from the project root, then [RegentImport.py](../Tools/Figures/RegentImport.py) in the Unreal Python commandlet. It builds `ValeRegent` and a 27-joint rig with independent elbow plates, knee plates, tassets, gauntlets and mantle. [RegentPose.cpp](../Source/BlackthornProject/RegentPose.cpp) animates the bind pose. Export [ValeRegentBlade](../Tools/ValeRegentBlade.py) with `Workshop.py -- --vale ValeRegentBlade` and import it with `BLACKTHORN_MODELS=ValeRegentBlade`. Keep the primary grip at the origin, the pommel on +Z and the point 1.65 m below the grip.
 
 Previous studies include [V1](design/characters/ThreeStrangers.blend), [V2](design/characters/ThreeStrangers-v2.blend), [V3](design/characters/ThreeStrangers-v3.blend), [V4](design/characters/ThreeStrangers-v4.blend), [V5](design/characters/ThreeStrangers-v5.blend), [V6 before the two openings and cape tears](design/characters/ThreeStrangers-v6.blend), [V7 with both holes in the chest](design/characters/ThreeStrangers-v7.blend), the [previous lean](design/characters/HighWynd-v3.blend), the [first lineup](design/characters/GreywaterCast.blend), [second lineup](design/characters/GreywaterCast-v2.blend) and [third lineup](design/characters/GreywaterCast-v3.blend).
 
@@ -254,7 +262,9 @@ In ordinary play, descend the church stairs to see six angels on each side of th
 
 The two studio cameras show the [Ripper's hair and expressions](design/characters/WyndHair.png) and the [sorcerer's stained robes](design/characters/WyndCloth.png).
 
-[VesperFace.py](../Tools/Figures/VesperFace.py) fits the Ripper’s night grin to the upright Watchman’s head joint. Run it with Blender from the project root, set `$env:BLACKTHORN_MODELS` to `ValeVesperFace`, and run the `ImportWorkshop.py` command below. The original standing model supplies his daytime face, dark coat and fixed pose in Vesper Close.
+[VesperFace.py](../Tools/Figures/VesperFace.py) fits the Ripper’s grin to the upright Watchman’s head joint. `Tools/Figures/VesperGaze.py` fits his neutral portrait to the street rig and builds the moving eyes shared by both poses. Run both with Blender from the project root, set `BLACKTHORN_MODELS` to `ValeVesperFace,ValeVesperCalm,ValeVesperEye` and use `ImportWorkshop.py`. For just the eyes, pass `-- --eye-only` to the gaze script and import only `ValeVesperEye`. The cornea picks up reflections from the scene. Check the hazel irises and lid shadows under both skies and at the hatch.
+
+The upright portrait has its own tapered mouth corners. The rest of the sculpt is shared. `VesperStalker.cpp` synthesizes the pivot steps, overhead run, iron hinges and closing wood. `VesperWindow.cpp` times those sounds to the boots and blinds.
 
 [Procession.py](../Tools/Figures/Procession.py) assembles [Stature](design/characters/Stature.blend) and [Figures-v5](design/characters/Figures-v5.blend). It scales each root uniformly, fits dark hair to the Ripper's scalp and adds stains to the sorcerer's plum cloth. [Cast.py](../Tools/Figures/Cast.py) bakes those scales into the street meshes after projecting the knight's wear map. It also bakes short-range visibility. The character material uses the wear map and the existing Watchman concept sheet.
 
@@ -400,6 +410,82 @@ The five human bodies share 13,380 vertex indices, UVs and a 22-bone hierarchy. 
 
 Rebuild from the project root with Blender 5.3 using `blender -b --factory-startup --python-exit-code 1 -P Tools/Figures/ValeBases.py`. The [generator](../Tools/Figures/ValeBases.py) uses the HM08 assets credited above and two additional MakeHuman [macro targets](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data/targets/macrodetails), caucasian-female-old and caucasian-male-child. Both retain their September 2020 CC0 notices in Tools/Figures. Ages are approximate blends. The horse, clothing and accessories are generated locally.
 
+### Greywater villagers
+
+[ValeVillagers.blend](design/characters/ValeVillagers.blend) contains three standalone Blender 5.3 collection assets. Compare the [full-length lineup](design/characters/ValeVillagers.png) with the [three portraits](design/characters/ValeVillagers-Faces.png). The original six bases remain in ValeBases.
+
+| Portrait | Work clothes |
+| --- | --- |
+| [Iain, 67](design/characters/Iain.png) | Felt cap, pinned and patched shoulder mantle, moss wool and a hemp girdle |
+| [Donnchadh, 42](design/characters/Donnchadh.png) | Faded madder tunic, laced neck, leather purse and spiral leg wraps |
+| [Mairi, 22](design/characters/Mairi.png) | Linen kerchief, woad-blue gown and a mended work apron |
+
+Append a collection and clear the armature's location and rotation to centre a new variant. Use Cycles rendered shading to see the skin, hair and cloth. Camera 01 shows the group, cameras 02–04 frame the individual faces and camera 05 shows the back. The portrait renders use a 6:7 frame. Each body retains the HM08 topology and UVs, plus a separate fitted facial UV layer and a mask for skin under the clothes.
+
+The [clothing close-ups](design/characters/ValeVillagers-Cloth.png) use cameras 06–08. Iain’s mantle hangs from a ring pin, Donnchadh’s sleeves gather at the inner elbow and Mairi’s apron pulls up at the knot. The folds are modelled in the resting garments. The `Exposure` colour attribute controls soil, edge wear and crease shading in its red, green and blue channels. Hide the separate `Dried clay`, `Caught straw`, `Grass husks` and `Hemp lint` objects for a cleaner variant. The embedded `VillageTailor.py` builds the folds, patches, loose threads and debris from fixed seeds.
+
+The anatomy uses the CC0 MakeHuman base and age targets credited above. The packed facial colour reference was generated with OpenAI image generation for this project. The eyes, hair strands, garments, fastenings and fabric finishes were built in Blender. The build scripts are embedded as text blocks. The sculpt library retains the shared 22-bone base with its fitting weights.
+
+#### Walking and resting
+
+Watch the [Market Bridge walk](design/characters/ValeVillagers-Motion.mp4) or inspect the [game meshes in studio light](design/characters/ValeVillagers-Materials.png). [The motion library](design/characters/ValeVillagers-Motion.blend) has three independent rigs. Each has four in-place actions sampled at 30 Hz. In Blender, select the armature and switch actions in the Action Editor. Idle and Walk loop. StepOff leaves the standing pose and Settle returns to it.
+
+| Unreal asset prefix | Speed (m/s) | Distance per four steps (m) | Walk | StepOff / Settle | Idle | Triangles at LOD 0 / 1 / 2 / 3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ValeIain | 0.712 | 2.018 | 85 | 53 / 53 | 260 | 90,009 / 22,502 / 11,250 / 5,625 |
+| ValeDonnchadh | 1.257 | 2.682 | 64 | 40 / 40 | 228 | 74,759 / 18,688 / 9,343 / 4,671 |
+| ValeMairi | 1.079 | 2.409 | 67 | 42 / 42 | 242 | 66,139 / 16,533 / 8,264 / 4,133 |
+
+Durations count frame intervals. The end key closes each loop. One walk cycle covers two strides, with individual timings for each foot. The ankle path, push-off, weight shift and shoulder motion use the CMU 36_02 and 38_04 recordings credited above. Each heel stays fixed as the sole rolls down. The knee bends and the hips settle over the planted leg before the trailing foot rolls over its ball and toe. Iain keeps both feet on the ground together longer and his swinging boot travels lower. The first and last steps use the same planted footprints as the resting pose.
+
+To check for sliding, sample the skinned boots in world space at 60 Hz with the listed travel speed on level ground. Track each sole vertex that stays within 2 mm of the ground for two consecutive samples. The largest horizontal shift per sample in the steady walks fell from 4.02 to 0.83 mm for Iain, 2.41 to 0.95 mm for Donnchadh and 5.77 to 1.10 mm for Mairi. This measures motion in the exported poses before the bridge adjustment.
+
+The hands clear the moving clothes during the bake. The eyes, lids, shawl, skirt, apron, veil, ties and pouches have their own tracks. The Wynd adds knee and hem corrections to the level-ground cloth tracks. The fabric has no live wind or collision response.
+
+All three use one opaque two-sided material with two shared streaming 4096 × 4096 textures. `T_VillageCloth` stores colour and `T_VillageRelief` packs the two tangent-space normal components and roughness. Each uses BC7 compression. Each character has one mesh section per level and at most four joint influences per vertex.
+
+Pair each `_Body` in `/Game/Figures` with its own `_Idle`, `_StepOff`, `_Walk` and `_Settle`. Drive the walk by distance, scaling playback by actual speed divided by the listed speed. For the exact joins use the phase and travel curves in `VillageWalk.cpp`. The opening and closing clips each cover one stride. The bridge sequence travels five, seven and six strides respectively, so the two men enter Settle half a cycle later than Mairi relative to the walk loop.
+
+#### Villagers among the lower burgh houses
+
+Run `.\Play.cmd villagers` to face the first block of houses. Mairi starts here, Donnchadh midway up the street and Iain on the upper residential block. Their 176.5 m route begins beyond the bridge approach and turns back before the bend into High Wynd. All three change pace, ease around bends, take breaks and favour open ground away from the others' planned stops. They can yield to a player in their path and turn back if the way stays blocked.
+
+During a close pass a villager may carry on, glance across or finish the current steps and pause. The eyes, head, neck and upper body turn toward the player's viewpoint and ease back as the player leaves. A villager can also notice someone standing still. A sight check, a cooldown and one decision per encounter keep them from repeatedly staring. The three remain nonblocking and have no dialogue or combat behaviour.
+
+`VillageStreet.cpp` follows the residential streets in `Survey.cpp`, including one flight of individual stone steps. The game samples the paving and junction triangles when planning footsteps. It uses separate foot placements for heel strike and toe roll while the player keeps continuous collision. After changing the paving, regenerate `WyndFooting` with `UFigurePaving::BakePaving`. For the bridge and the individual treads, run `Tools/Figures/VillageImport.py` in Unreal with `VILLAGE_STAGE=floor` to rebuild `VillageFooting`.
+
+`VillagePatrol.cpp` streams the three rigs when the player first comes within 86 m of the route, which can leave a short delay on arrival. They stay resident for the level. The game skips off-camera poses, limits updates to 30 Hz beyond 8 m and 15 Hz beyond 16 m, and hides bodies at 38 m. Walking pauses outside the 86 m area. Only nearby encounters need sight checks, at most once every 160 ms per villager.
+
+Run `.\Play.cmd villagecheck 1080p wyndtest` for the 20-minute group simulation, player encounters and a separate walk up and down the full route with each rig. The closest two villagers stayed 27.17 m apart in this simulation. The closest measured steps were 9.24 m inside town from the end of Market Bridge and 45.06 m from the High Wynd travel point. The test samples the soles at 60 Hz and recorded no measurable planted slip, with up to 5.03 mm of penetration during movement.
+
+Watch the [daylight walkthrough of the three residential blocks](design/characters/ValeVillagers-Houses.mp4). Use `wyndfilm` in place of `wyndtest` to record the route, `wynd` for daylight stills or `wyndbench` for the repeated approach with one villager visible and hidden.
+
+The December 17 stair benchmark used Unreal 5.9 offscreen on an RTX 4060, before the lower end of the route moved to the first houses. Both conditions keep the three rigs resident and repeat the same approach to Iain. In the hidden condition the game skips posing and drawing him. Each result covers 600 frames after warmup. At 1080p the three packages streamed in 1.18 s with 0.91 ms of final setup.
+
+| Output | Average FPS hidden | Average FPS visible | Median frame time hidden / visible | 95th percentile hidden / visible |
+| --- | ---: | ---: | ---: | ---: |
+| 1920 × 1080 | 63.59 | 62.69 | 15.71 / 15.97 ms | 20.00 / 19.02 ms |
+| 2560 × 1440 | 56.74 | 56.06 | 17.63 / 17.83 ms | 18.28 / 18.57 ms |
+
+#### Offline rig comparison
+
+The original three-person bridge sequence is reserved for the offline animation comparison. Interactive play uses the houses route.
+
+`VillageFooting` samples the visible Market Bridge paving every 2 cm. The preview checks five points along each boot and adjusts the pelvis and knees as weight passes from one foot to the other. It keeps the leg lengths and boot angles from the clip, allows 1 mm for sole compression and leaves player collision unchanged. This adjustment applies only to the bridge preview. Rebuild the surface with `VILLAGE_STAGE=floor` if the bridge mesh changes.
+
+Run `.\Play.cmd villagecheck 1080p` for stills, then append `night`, `film` or `bench` for the matching night shots, 450-frame sequence or uncapped warm comparison. The benchmark repeats the same camera path with all three visible and hidden, discarding startup and the first 30 frames of each block. It measures ongoing frame cost with the assets resident. Initial load is logged separately under `VILLAGE_WALK`.
+
+The December 17 bridge test used Unreal 5.9 in offscreen game mode on an RTX 4060. Each test measured 600 frames per condition. Loading the three villagers and the paving data took 517–528 ms at startup in the two benchmark runs. The preview keeps the full mesh until about 5.7 metres to preserve the hair and beard during a close pass. These results cover this bridge shot with three characters. Small differences can vary between runs.
+
+| Output | Average FPS hidden | Average FPS visible | Median frame time hidden / visible | 95th percentile hidden / visible |
+| --- | ---: | ---: | ---: | ---: |
+| 1920 × 1080 | 94.66 | 93.56 | 10.53 / 10.65 ms | 11.19 / 11.30 ms |
+| 2560 × 1440 | 82.05 | 82.24 | 11.88 / 12.06 ms | 14.23 / 13.12 ms |
+
+The 450-frame day and night runs both reported a maximum estimated gap of 0.00 mm and a maximum depth of 1.62 mm at the planted soles. `VILLAGE_CONTACT` checks the boot probes when the source clip places a sole within 1 mm of level ground. It does not test every point on the boot or the moving skirt.
+
+To rebuild, extract the six Python text blocks from the motion library to `Tools/Figures` alongside `WalkTakes.npz`. Run `blender -b docs/design/characters/ValeVillagers.blend -P Tools/Figures/VillageSkin.py` from the project root. Run `Tools/Figures/VillageImport.py` with the Unreal Python commandlet, then repeat in a new process with `VILLAGE_STAGE=verify` to read back the compressed bone tracks. The static Workshop copies supply the source points for the skeletal importer.
+
 ### Greywater Bay horse study
 
 [ValeHorse.blend](design/characters/ValeHorse.blend) adds a separate high-resolution horse asset. Append the Greywater Bay collection to work at the origin. The Studio collection holds the [full-body camera](design/characters/ValeHorse.png) and [portrait camera](design/characters/ValeHorse-Head.png). Use rendered shading to see the Bay vertex colors. Paint that attribute on Horse | Body to change the coat and markings. The mane, forelock, tail, fetlock hair, face fittings and hoof layers are separate meshes. The original lineup remains in ValeBases.blend.
@@ -497,9 +583,9 @@ V9 corrects the pitch of the trunk about the hip and lets the shoulder blade sli
 
 [GreywaterFlow.py](../Tools/Figures/GreywaterFlow.py) samples the motion of the head, neck, trunk and tail. Damped springs produce a staggered response along the crest. Each loop starts in steady motion. In the studio file, edit **Forelock**, **ManeHigh**, **ManeLow** and **TailTip** under the rig's custom properties. These offsets affect the studio groom and viewport. The game exporter recalculates follow-through from the body animation for seven tip bones. The roots stay attached and shorter locks move less. No cloth simulation runs in the game.
 
-In normal play, open the map with **M** and choose **High Wynd**. The bay wanders between the Moon Inn and the cooper’s shop. Walk past it and look back as you head uphill. It approaches a visible player within 10 m, waits about 3 m away and resumes wandering if you go indoors, leave its sight or move over 15 m away. It stays on the street and the adjoining steps.
+You start beside the bay on Market Bridge. The turquoise horseshoe on **M** shows its current location and distance, and **H** toggles the minimap. Leave the horse untaken and it wanders near the crossing. A nearby player in sight can draw it closer within that area.
 
-To ride, stand near the bay, look at it and press **E**. Hold **W** to walk or **Shift + W** to sprint. **A** and **D** steer, **S** backs up and the mouse turns your head independently. Press **Space** for one jump, standing or moving. The horse can leave the Wynd under player control. Press **E** on the ground to get off. The game tries both sides for a safe landing. The horse waits there for another ride and returns to High Wynd after you leave the area. Fast travel leaves the horse behind.
+Look at the horse and press **E** to mount. Hold **W** to walk or **Shift + W** to sprint. **A / D** and **Left / Right** steer. **S** backs up. Mouse look stays independent. Press **Space** for a standing or running jump. Press **E** on clear ground to dismount. The game checks both flanks for a safe landing. After a short pause, the horse wanders within 6.5 m of this new spot. Fast travel leaves it at the departure point.
 
 Pick up a weapon at the High Wynd armory before riding. The rider keeps the selected item, magazine and reload progress. Aim with the mouse while steering with **A** and **D**. Left click fires a single pistol shot. Hold it for automatic fire with the rifle or SMG. **R** reloads, **Q** stows or draws and **1 / 2 / 3** select a primary, pistol or knife.
 
@@ -509,15 +595,15 @@ The horse can step over a 68 cm broken tread and accept a short slope up to 54 d
 
 [Riding.cpp](../Source/BlackthornProject/Riding.cpp) moves the horse and rider with the player's capsule. Walk, trot and both canter leads share one stride clock. Steering into a right turn as the horse enters canter selects the right lead. The diagonal pair separates into two beats at a gallop. Each planted hoof completes its contact distance before the next swing adapts to a change of gait.
 
-The horse extends its neck as it accelerates and gathers when slowing down. The rider follows a point on the back with a small filtered movement in all three axes. The camera keeps the horizon level. Jump timing follows vertical speed, with separate foreleg tuck, hind leg follow-through and landing compression.
+The horse extends its neck as it accelerates and gathers when slowing down. The rider follows a point on the back with a small filtered movement in all three axes. The camera keeps the horizon level. Jump timing follows vertical speed, with separate foreleg tuck, hind leg follow-through and landing compression. Steering reaches 49 degrees per second at a full gallop. A delayed movement of the grip follows the stride and settles in flight. Both wrists follow the weapon without disturbing the camera or the shot direction.
 
-[WyndHorse.cpp](../Source/BlackthornProject/WyndHorse.cpp) uses the street actor bank for breathing and the four-beat walk. The horse walks at 0.77–0.96 m/s on the landing and follows at up to 1.18 m/s. It shortens its stride on stairs and tight bends, shifts weight over the supporting legs and settles onto the forelegs when braking. The game streams the shared bank on approach and releases the mesh, collision and hair simulation beyond the neighbourhood. The six-character cast study keeps the landing free for its own walkers.
+[WyndHorse.cpp](../Source/BlackthornProject/WyndHorse.cpp) checks for footing, headroom and clearance before each short walk. The horse ambles at 0.54–0.78 m/s, slows on tight bends and approaches at up to 0.98 m/s. On bridges it favors a shoulder so the middle stays open. Beyond 104 m the simulation continues at four updates per second without the mesh, collision or hair. The game starts loading them again at 82 m.
 
 [WyndHooves.cpp](../Source/BlackthornProject/WyndHooves.cpp) samples the rig’s heel roll and toe lift. Before lifting a heel, it finds room for the whole hoof on the next stone. The planted toe holds its world position and heading as the leg bends above it. A turning hoof changes direction in the air. When stopping, the bay finishes any step under way and gathers trailing feet before standing still.
 
-Run `.\Play.cmd horse` for the separate idle preview on Market Bridge. Press **G** to send a gust along the crest, or walk past the mane and tail to disturb the hair. The [wind test](design/characters/ValeHorse-Wind.mp4) holds the horse still through a gust, recovery and return to ambient wind. Normal play keeps the original empty crossing.
+Run `.\Play.cmd horse` for the separate idle preview on Market Bridge. Press **G** to send a gust along the crest, or walk past the mane and tail to disturb the hair. The [wind test](design/characters/ValeHorse-Wind.mp4) holds the horse still through a gust, recovery and return to ambient wind.
 
-[BayManeComponent.cpp](../Source/BlackthornProject/BayManeComponent.cpp) samples the forelock, three points along the crest and the tail after animation. Each spring responds to the passing walker, wind, velocity and changes in direction. [BayWind.hlsl](../Tools/BayWind.hlsl) bends the free ends of material slot 1, leaving the roots, lashes, whiskers and coat attached. The material uses current and previous offsets for motion vectors. For another horse, call `UBayManeComponent::Attach(Mesh)` once after assigning the skeletal mesh and its materials. The **G** shortcut belongs to the walk-up preview. Without the component the material shows a light breeze in the asset viewer.
+[BayManeComponent.cpp](../Source/BlackthornProject/BayManeComponent.cpp) samples the forelock, three points along the crest and the tail after animation. Each spring responds to the passing walker, wind, velocity and changes in direction. [BayWind.hlsl](../Tools/BayWind.hlsl) bends the free ends of material slot 1, leaving the roots, lashes, whiskers and coat attached. While riding, the measured speed and gait drive a wave from the poll to the withers. Longer tips lift out of the underlying layer. The material uses current and previous offsets for motion vectors. For another horse, call `UBayManeComponent::Attach(Mesh)` once after assigning the skeletal mesh and its materials. The **G** shortcut belongs to the walk-up preview. Without the component the material shows a light breeze in the asset viewer.
 
 In the game Blender file, select the **ValeHorse** armature and open **Object Properties → Custom Properties**. **Breeze** sets the strength during playback. Drag **Gust** from 0 to 1 and back to sweep the hair even on a paused frame. These Blender preview controls drive shape keys independently of the nine actions. Unreal calculates the live response from the moving mesh.
 
@@ -573,7 +659,7 @@ Copy-Item Saved/Dev/Valehorsecheck/Saved/Screenshots/WindowsEditor/BayHead.png d
 Copy-Item Saved/Dev/Valehorsenight/Saved/Screenshots/WindowsEditor/Bay030.png docs/design/characters/ValeHorse-Night.png
 ```
 
-#### High Wynd horse check
+#### Horse controls and movement checks
 
 Run `.\Play.cmd horsecheck 900p ride` to test the riding keys, jump, camera movement, dismount, remount, map travel and return to walking. Add `night` for the same ride after dark or `film` for the first-person sequence. Look for `HORSE_REVIEW PASS ride` in the log. The camera span is measured relative to the collision capsule during the approach, excluding the jump.
 
@@ -583,9 +669,9 @@ Run `.\Play.cmd horsecheck 900p ride arms` to fire the pistol at a walk, at spee
 
 Run `.\Play.cmd horsecheck 900p ride roads` to sprint each surveyed segment in both directions. The check stages each entrance separately, steers toward the opposite end and reports any stall with the survey index and world position. Segments that reach the mist stop just inside the return boundary. Use `.\Play.cmd roam` for boundary travel.
 
-Run `.\Play.cmd horsecheck 900p wynd` for the approach from below the inn. Add `night` for the same walk after dark or `film` to capture the first 26 seconds at 30 fps. Use `.\Play.cmd horsecheck 900p wynd feet` for low side views of the descent, turn, stop and climb. The frames go to `Saved/Dev/Valehorsewyndfeet/Saved/Screenshots/WindowsEditor`.
+Run `.\Play.cmd horsecheck 900p bridge` for the Market Bridge spawn and map. Append `night` for the same route after dark, `film` for the first 26 seconds at 30 fps or `feet` for a low side view. The original `wynd` command also runs this check.
 
-The [review](../Source/BlackthornProject/WyndHorseReview.cpp) moves the player along the street. The horse uses its normal sight and movement code. Look for `WYND_FEET` and `HORSE_REVIEW PASS Wynd` in the corresponding `Saved/Logs/Valehorsewynd*.log`. The check measures toe travel and heading changes from touchdown, samples nine points on each sole against the paving and counts supporting feet. Heel lift before a step is intentional. Run `.\Play.cmd walk` and `.\Play.cmd reverse` to exercise the street with normal player collision.
+The [review](../Source/BlackthornProject/WyndHorseReview.cpp) checks the mount prompt, local wandering, hoof placement, map position and distance culling during a round trip to High Wynd. Look for `WYND_FEET` and `HORSE_REVIEW PASS bridge` in `Saved/Logs/Valehorsebridge.log`. Run `.\Play.cmd horsecheck 900p ride stay` to dismount on the sloping street and check that the horse walks nearby. Use `ride reins` to test both arrow keys at speed and measure the hand motion with a pistol equipped. Append `film` to capture that ride with audio.
 
 #### Hair stability on Market Bridge
 

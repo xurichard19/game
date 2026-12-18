@@ -21,7 +21,7 @@ public:
     virtual void StartPlay() override;
     void SetSky(Roam::ESky Sky);
     void SetRain(int32 Rain);
-    void ApproachGrille(FVector Point,double Dt);
+    void SetHollowLight(float Depth);
     void Footfall(FVector Foot,bool Right);
     void SetBoundaryMist(float Amount);
     void SetRoom(EOrraRoom Room);
@@ -37,6 +37,9 @@ public:
     bool OpenHouse(const FWyndDoor& Door);
     void UpdateHouse(FVector WorldPoint,double Dt);
     void ReleaseHouse();
+    void ShutRipperDoor(double Travel);
+    bool RipperDoorShut() const { return HouseLatch==EHouseLatch::Shut; }
+    void OpenRipperExit();
     AActor* WyndInterior() const { return HouseDoor?Interior.Get():nullptr; }
     class UStaticMeshComponent* WyndLeaf() const;
     int32 RackItemAt(FVector Eye,FVector Look) const;
@@ -44,6 +47,7 @@ public:
     Roam::ESky GetSky() const { return CurrentSky; }
     UMaterialInstanceDynamic* RainMaterial() const { return RainStreaks; }
     const TArray<Survey::FTownPlot>& TownPlots() const { return Plots; }
+    UPROPERTY() TObjectPtr<class AVillageWalk> Villagers;
 private:
     EOrraRoom Room=EOrraRoom::Outside;
     UPROPERTY() TObjectPtr<AActor> Interior;
@@ -62,9 +66,8 @@ private:
     void ReleaseChurch();
     void LightChurch();
     void BuildPortal(AActor* Estate,bool Keep);
+    static void PanelCollision(UStaticMeshComponent* Oak,FVector Centre,FVector Extent);
     void BuildWestCliff();
-    UPROPERTY() TObjectPtr<class UGroundsMesh> WardGrille;
-    double GrilleRise=0.;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> YardFinish;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GuardSkin;
     UPROPERTY() TObjectPtr<AActor> CliffWatch;
@@ -92,6 +95,8 @@ private:
     UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> HouseLeaves;
     float HouseSwing=0.f;
     bool bHouseClosing=false;
+    enum class EHouseLatch : uint8 { Free, Shut, Outward };
+    EHouseLatch HouseLatch=EHouseLatch::Free;
     TArray<TWeakObjectPtr<class UStaticMeshComponent>> DisplayItems;
     TMap<Wynd::EItem,int32> EmptyBrackets;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HouseMaterial;
@@ -102,6 +107,7 @@ private:
     Roam::ESky CurrentSky = Roam::ESky::Sunrise;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> StoneMaterial;
     float Mist = 0.f;
+    float HollowDepth = 0.f;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> SkyMaterial;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> RainStreaks;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> MistMaterial;

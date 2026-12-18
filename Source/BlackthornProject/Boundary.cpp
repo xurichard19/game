@@ -1,6 +1,7 @@
 #include "Explorer.h"
 #include "GroundsMode.h"
 #include "Survey.h"
+#include "Async/ParallelFor.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -95,11 +96,10 @@ void ASurveyHUD::DrawMist(float Weight,Roam::ESky Sky)
         // Periodic samples keep the cloud continuous across every wrap.
         constexpr int Side=192;
         TArray<FColor> Pixels;
-        Pixels.Reserve(Side*Side);
-        for(int Row=0;Row<Side;++Row)
-        for(int Col=0;Col<Side;++Col)
+        Pixels.SetNumUninitialized(Side*Side);
+        ParallelFor(TEXT("MistPixels"),Pixels.Num(),Side*8,[&](int Index)
         {
-            const double U=double(Col)/Side,V=double(Row)/Side;
+            const double U=double(Index%Side)/Side,V=double(Index/Side)/Side;
             double Value=.47;
             for(int Octave=0;Octave<4;++Octave)
             {
@@ -110,8 +110,8 @@ void ASurveyHUD::DrawMist(float Weight,Roam::ESky Sky)
                 const double Bottom=FMath::Lerp(Noise(P-FVector2D(0,K)),Noise(P-FVector2D(K,K)),U);
                 Value+=FMath::Lerp(Top,Bottom,V)*(.64/(1<<Octave));
             }
-            Pixels.Add(FColor(255,255,255,uint8(FMath::Clamp(Value,0.,1.)*255.)));
-        }
+            Pixels[Index]=FColor(255,255,255,uint8(FMath::Clamp(Value,0.,1.)*255.));
+        });
         Cloud=UTexture2D::CreateTransient(Side,Side,PF_B8G8R8A8,NAME_None,
             TConstArrayView64<uint8>((const uint8*)Pixels.GetData(),Pixels.Num()*sizeof(FColor)));
         Cloud->AddressX=TA_Wrap;

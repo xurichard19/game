@@ -1,5 +1,6 @@
 #include "Explorer.h"
 #include "WyndHorse.h"
+#include "BayManeComponent.h"
 #include "WyndSidearm.h"
 #include "WyndReelAudio.h"
 #include "GroundsMode.h"
@@ -45,7 +46,8 @@ namespace
     }
 }
 
-// Drive the real input path. Only the approach to the loose horse is staged.
+// Stage the bay at the historic Wynd test start. Production and the
+// unattended horse test both start at Market Bridge.
 void ARoamController::InspectRide()
 {
     auto Fail=[](const TCHAR* Why)
@@ -62,6 +64,9 @@ void ARoamController::InspectRide()
         bMinimap=false;
         SetLighting(FParse::Param(FCommandLine::Get(),TEXT("AuditNight")));
         if(!JumpToLandmark(ELandmark::Wynd)) return Fail(TEXT("arrival"));
+        auto* Start=StreetHorse.Get();
+        if(!Start) return Fail(TEXT("missing bay"));
+        Start->SetHome(Start->Street(6.8,-.97),(-Start->UpStreet).Rotation().Yaw);
         ++InspectionFrame;
         return;
     }
@@ -114,7 +119,7 @@ void ARoamController::InspectRide()
         OriginalSlope=Move->GetWalkableFloorAngle();
     }
     // Aim across the lane for the second shot, independently of the reins.
-    if(Armed && I>=69 && I<=107)
+    if(Armed && !Stride && I>=69 && I<=107)
     {
         const double Time=double(TickIndex)/Samples;
         const double Across=Survey::Fade(69.,85.,Time)*(1.-Survey::Fade(91.,107.,Time));
@@ -161,6 +166,25 @@ void ARoamController::InspectRide()
     if(I>280 && I<=312)
         JumpHeight=FMath::Max(JumpHeight,(Walker->GetActorLocation().Z-StillZ)/Survey::WorldScale);
     if(TickIndex%Samples) return;
+    if(I>=256 && FParse::Param(FCommandLine::Get(),TEXT("HorseStay")))
+    {
+        static double Furthest;
+        if(I==256) Furthest=0.;
+        FVector Point;
+        if(Riding() || !HorsePosition(Point) || FVector::Dist2D(Point,Bay->Home)>6.51)
+            return Fail(TEXT("wandering after dismount"));
+        Furthest=FMath::Max(Furthest,FVector::Dist2D(Point,Bay->Home));
+        SetControlRotation((Point*Survey::WorldScale+FVector::UpVector*130.-PlayerCameraManager->GetCameraLocation()).Rotation());
+        if(I%90==0)
+            UE_LOG(LogTemp,Display,TEXT("BAY_STAY t=%d point=%s speed=%.2f"),I,*Point.ToString(),Bay->Speed);
+        if(I==976)
+        {
+            if(Furthest<1.) return Fail(TEXT("no movement after dismount"));
+            UE_LOG(LogTemp,Display,TEXT("HORSE_REVIEW PASS dismount wander=%.2fm"),Furthest);
+            FPlatformMisc::RequestExit(false);
+        }
+        return;
+    }
     // The existing offline audio renderer mixes in 1/60 s blocks. Capture
     // every second image, including shots and reloads, for a 30 fps film.
     if(FParse::Param(FCommandLine::Get(),TEXT("HorseMix")))
@@ -176,7 +200,7 @@ void ARoamController::InspectRide()
     };
     if(I==11 && !CanMount()) return Fail(TEXT("mount prompt"));
     Hold(EKeys::E,12,14);
-    if(Armed)
+    if(Armed && !Stride)
     {
         auto* Rider=CastChecked<AWalker>(Walker);
         auto* Weapon=Rider->HeldItem();
@@ -223,6 +247,7 @@ void ARoamController::InspectRide()
     if(Stride)
     {
         if(I>=18 && !Riding()) return Fail(TEXT("stride rider"));
+        if(I==173 && (!Bay->Mane || Bay->Mane->StreamStrength()<.62)) return Fail(TEXT("sprint mane"));
         if(I==27)
         {
             const FVector Start(-178.,-14.,0.);
@@ -234,14 +259,36 @@ void ARoamController::InspectRide()
         }
         Hold(EKeys::W,40,235);
         Hold(EKeys::LeftShift,100,235);
-        Hold(EKeys::D,106,111);
-        Hold(EKeys::A,111,116);
+        Hold(EKeys::Right,106,111);
+        Hold(EKeys::Left,111,116);
+        static double Right,Left,Slow,Fast;
+        if(I==31) Right=Left=Slow=Fast=0.;
+        if(Armed)
+        {
+            Hold(EKeys::Right,164,170);
+            Hold(EKeys::Left,170,176);
+            if(I==170) Right=Bay->YawRate;
+            if(I==176) Left=Bay->YawRate;
+            FVector Motion=FVector::ZeroVector;
+            FRotator Tilt=FRotator::ZeroRotator;
+            ReinMotion(Motion,Tilt);
+            if(I>=65 && I<=96) Slow=FMath::Max(Slow,Motion.Size());
+            if(I>=160 && I<=186) Fast=FMath::Max(Fast,Motion.Size());
+        }
         if(I==158 && !Bay->RightLead) return Fail(TEXT("right canter lead"));
         Hold(EKeys::SpaceBar,187,189);
         if(I%15==0) UE_LOG(LogTemp,Display,TEXT("STRIDE t=%d v=%.2f pos=%s slip=%.3fmm"),
             I,Speed,*(Walker->GetActorLocation()/Survey::WorldScale).ToString(),Slip*1000.);
         if(I==300)
         {
+            if(Armed)
+            {
+                UE_LOG(LogTemp,Display,TEXT("RIDE_REINS right=%.2f left=%.2f walk=%.2fmm sprint=%.2fmm"),
+                    Right,Left,Slow*1000.,Fast*1000.);
+                if(Right<42. || Left>-38. || Slow<.001 || Slow>.004 || Fast<.013 || Fast>.032 ||
+                   !CastChecked<AWalker>(Walker)->HeldItem()->Ready())
+                    return Fail(TEXT("arrows or rein motion"));
+            }
             UE_LOG(LogTemp,Display,TEXT("RIDE_CONTACT frames=%d slip=%.3fmm correction=%.3fm max_poll_speed=%.2f"),
                 ContactFrames,Slip*1000.,Reach,PeakPoll);
             if(TopSpeedTime<1.2 || !Move->IsMovingOnGround() || Speed>.05 || ContactFrames<70 ||
@@ -275,6 +322,8 @@ void ARoamController::InspectRide()
         return Fail(TEXT("steering or stop"));
     if(I==255)
     {
+        if(FVector::Dist2D(Bay->Home,Bay->GetActorLocation()/Survey::WorldScale)>.18)
+            return Fail(TEXT("dismount home"));
         if(Riding() || !Bay->GetActorEnableCollision() || !Move->IsMovingOnGround() ||
             Move->MaxStepHeight!=OriginalStep || !FMath::IsNearlyEqual(Move->GetWalkableFloorAngle(),OriginalSlope) ||
             FMath::Abs(Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-Before)>.01)
@@ -304,7 +353,10 @@ void ARoamController::InspectRide()
         UE_LOG(LogTemp,Display,TEXT("RIDE_CONTACT frames=%d slip=%.3fmm correction=%.3fm max_poll_speed=%.2f"),
             ContactFrames,Slip*1000.,Reach,PeakPoll);
         if(ContactFrames<30 || Slip>.002) return Fail(TEXT("ridden hoof contact"));
-        if(Bay->Steps || !Move->IsMovingOnGround()) return Fail(TEXT("release"));
+        FVector Marker;
+        if(Bay->Steps || !Move->IsMovingOnGround() || !HorsePosition(Marker) ||
+           FVector::Dist2D(Marker,Bay->Home)>6.51 || FVector::Dist2D(Marker,Bay->Base)>55.)
+            return Fail(TEXT("release or horse marker"));
         if(MaxEye-MinEye<.008 || MaxEye-MinEye>.09) return Fail(TEXT("vertical camera travel"));
         UE_LOG(LogTemp,Display,TEXT("HORSE_REVIEW PASS ride walk=%.2f sprint=%.2f takeoff=%.2f camera_span=%.3fm jump=%.2fm"),
             WalkSpeed,MaxSpeed,Peak,MaxEye-MinEye,JumpHeight);

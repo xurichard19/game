@@ -1,5 +1,6 @@
 #include "Explorer.h"
 #include "WyndHorse.h"
+#include "BayManeComponent.h"
 #include "WyndSidearm.h"
 #include "Survey.h"
 #include "FigureSteps.h"
@@ -13,7 +14,7 @@
 namespace
 {
     constexpr double HorseRadius=.49,HorseHalf=1.37;
-    constexpr double RideWalk=1.65,RideSprint=11.;
+    constexpr double RideWalk=1.65,RideSprint=AWyndHorse::SprintSpeed;
     constexpr double TakeOff=5.85;
     constexpr double SeatHeight=2.53;
 
@@ -85,7 +86,7 @@ const TCHAR* ARoamController::InteractionPrompt() const
         if(GetWorld()->GetTimeSeconds()<Ride->BlockedUntil) return TEXT("Move to clear ground to dismount");
         if(GetCharacter()->GetCharacterMovement()->IsFalling()) return nullptr;
         if(GetWorld()->GetTimeSeconds()-SeatChange<5.)
-            return TEXT("Dismount     W  Walk     Shift + W  Sprint     A / D  Steer     S  Back     Space  Jump");
+            return TEXT("Dismount     W  Walk     Shift + W  Sprint     A / D or arrows  Steer     S  Back     Space  Jump");
         return GetPawn()->GetVelocity().Size2D()<10.?TEXT("Dismount"):nullptr;
     }
     if(const auto* Door=DoorPrompt()) return Door;
@@ -103,12 +104,11 @@ void ARoamController::MountHorse(AWalker& Walker)
     SeatChange=GetWorld()->GetTimeSeconds();
     SeatFrom=PlayerCameraManager->GetCameraLocation();
     LookFrom=GetControlRotation();
-    Bay.Saddle=Frame;
+    Bay.BodyFrame=Frame;
     Bay.Bend=0.;
     Bay.RideYaw=Frame.Rotator().Yaw;
     Bay.YawRate=0.;
-    Bay.Following=Bay.Waiting=Bay.Backing=false;
-    Bay.Turn=Bay.Rest=Bay.Approach=0.;
+    Bay.Following=Bay.Backing=false;
     Bay.SetActorEnableCollision(false);
     Bay.SetInstigator(&Walker);
     auto* Move=Walker.GetCharacterMovement();
@@ -191,7 +191,7 @@ void ARoamController::LeaveHorse(AWalker& Walker,bool Travelled)
         Bay->RemoveTickPrerequisiteComponent(Move);
         Bay->SetInstigator(nullptr);
         Bay->SetActorEnableCollision(true);
-        Bay->YawRate=0.;
+        Bay->SetHome(Bay->GetActorLocation()/WorldScale,Bay->RideYaw);
     }
     Walker.GetCapsuleComponent()->SetCapsuleSize(Ride->Radius,Ride->Half);
     Walker.StopJumping();
@@ -218,13 +218,16 @@ void ARoamController::RideInput(AWalker& Walker,float Dt)
     auto* Move=Walker.GetCharacterMovement();
     const bool Ground=Move->IsMovingOnGround();
     const int Forward=int(IsInputKeyDown(EKeys::W))-int(IsInputKeyDown(EKeys::S));
-    const int Steer=int(IsInputKeyDown(EKeys::D))-int(IsInputKeyDown(EKeys::A));
+    const int Steer=int(IsInputKeyDown(EKeys::D) || IsInputKeyDown(EKeys::Right))-
+        int(IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::Left));
     const bool Sprint=IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
     const double Speed=Walker.GetVelocity().Size2D()/WorldScale;
     const double Target=Forward>0?(Sprint?RideSprint:RideWalk):Forward<0?-1.1:0.;
     const double Step=FMath::Min(.1,double(Dt));
-    const double Rate=Steer*FMath::Lerp(88.,41.,Survey::Fade(1.5,RideSprint,Speed));
-    Bay->YawRate=Ground?FMath::FInterpTo(Bay->YawRate,Rate,Step,9.):0.;
+    const double Fast=Survey::Fade(1.5,RideSprint,Speed);
+    const double Rate=Steer*FMath::Lerp(88.,49.,Fast);
+    const double Response=9.+Fast*(Steer?3.:6.);
+    Bay->YawRate=Ground?FMath::Lerp(Bay->YawRate,Rate,1.-FMath::Exp(-Response*Step)):0.;
     const double Turn=Bay->YawRate*Step;
     const FVector Facing=FRotator(0.,Bay->RideYaw+Turn,0.).Vector();
     const FVector P=Walker.GetActorLocation();
@@ -267,6 +270,32 @@ void ARoamController::RideInput(AWalker& Walker,float Dt)
     // The reins own movement. Weapons keep the walker's selection,
     // trigger and reload path, after both mouse look and steering.
     if(auto* Item=Walker.HeldItem()) Item->Input(this);
+}
+
+bool ARoamController::HorsePosition(FVector& Position) const
+{
+    const auto* Bay=StreetHorse.Get();
+    if(!Bay) return false;
+    Position=Bay->GetActorLocation()/Survey::WorldScale;
+    return true;
+}
+
+void ARoamController::ReinMotion(FVector& Offset,FRotator& Tilt) const
+{
+    const auto* Bay=StreetHorse.Get();
+    if(!Bay || !Riding()) return;
+    // Follow the barrel with a short delay at the wrist. Trot has two
+    // diagonal impacts, canter and gallop have one longer suspension.
+    const double Beat=UE_TWO_PI*Bay->Cycle;
+    const double Load=Bay->Weight*(1.-Bay->Air)*Survey::Fade(.08,.56,GetWorld()->GetTimeSeconds()-SeatChange);
+    const double Trot=Bay->RunWeight*(1.-Bay->CanterWeight);
+    const double Amount=Load*(.12+.32*Bay->RunWeight+.56*Bay->Extension);
+    const double Rise=FMath::Lerp(FMath::Cos(Beat-1.04)+.18*FMath::Cos(2.*Beat-.51),
+        FMath::Cos(2.*Beat-.60),Trot);
+    const double Roll=FMath::Sin(Beat-.47);
+    const double Lag=FMath::Sin(Beat-1.18);
+    Offset=FVector(.008*Lag,.014*Roll-.006*Bay->Lean,-.017*Rise)*Amount;
+    Tilt=FRotator(-1.24*Rise,.84*Lag,1.87*Roll+.64*Bay->Lean)*Amount;
 }
 
 bool ARoamController::RiderCamera(FMinimalViewInfo& View) const
@@ -325,16 +354,15 @@ bool AWyndHorse::ReadGaits()
 
 double AWyndHorse::RidingFloor(FVector Point) const
 {
-    const APawn* Pawn=GetWorld()->GetFirstPlayerController()->GetPawn();
     FCollisionQueryParams Query(SCENE_QUERY_STAT(MountedHoof),false,this);
-    Query.AddIgnoredActor(Pawn);
+    if(const auto* PC=GetWorld()->GetFirstPlayerController()) Query.AddIgnoredActor(PC->GetPawn());
     FHitResult Hit;
     return GetWorld()->LineTraceSingleByChannel(Hit,(Point+FVector::UpVector*.5)*Survey::WorldScale,
         (Point-FVector::UpVector*.65)*Survey::WorldScale,ECC_Pawn,Query) && Hit.ImpactNormal.Z>.6 ?
         Hit.ImpactPoint.Z/Survey::WorldScale:Point.Z;
 }
 
-void AWyndHorse::RidePose(const ARoamController& PC,double Dt)
+void AWyndHorse::RidePose(const ARoamController& PC,double Dt,double WalkSpeed)
 {
     using Survey::WorldScale;
     const double Previous=Speed;
@@ -347,8 +375,8 @@ void AWyndHorse::RidePose(const ARoamController& PC,double Dt)
     }
     const auto* Move=Walker->GetCharacterMovement();
     const bool Aloft=Mounted && Move->IsFalling();
-    const FVector Velocity=Mounted?Walker->GetVelocity()/WorldScale:FVector::ZeroVector;
     const FVector Facing=FRotator(0.,RideYaw,0.).Vector();
+    const FVector Velocity=Mounted?Walker->GetVelocity()/WorldScale:Facing*WalkSpeed;
     Speed=Velocity.Size2D();
     Backing=(Velocity|Facing)<-.01;
     const bool WasWalking=RunWeight<.5 && Air<=0.;
@@ -368,7 +396,8 @@ void AWyndHorse::RidePose(const ARoamController& PC,double Dt)
     const double Walk=FMath::Lerp(FMath::Min(1.6,.93+.42*Speed),.82,Survey::Fade(.25,1.25,Rate));
     const double Canter=2.64+.37*FMath::Max(0.,Speed-4.);
     Stride=FMath::Lerp(Walk,FMath::Lerp(2.08,Canter,CanterWeight),RunWeight);
-    PhaseStep=Still<2.1?Dt*FMath::Clamp(Travel/Stride,.85,2.18):0.;
+    const double Cadence=Mounted?.85:.85+.19*Survey::Fade(.1,.58,Rate);
+    PhaseStep=Still<2.1?Dt*FMath::Clamp(Travel/Stride,Cadence,2.18):0.;
     Cycle=FMath::Fmod(Cycle+PhaseStep,1.);
     Idle=FMath::Fmod(Idle+Dt*30.,double(Steps->IdleFrames));
     Weight+=(Survey::Fade(.01,.92,Travel)-Weight)*Blend;
@@ -396,16 +425,17 @@ void AWyndHorse::RidePose(const ARoamController& PC,double Dt)
         Centre.Z-=HorseHalf+Gap;
         const FVector Normal=Move->CurrentFloor.HitResult.ImpactNormal;
         const double Slope=Aloft?0.:FMath::RadiansToDegrees(FMath::Atan2(-(Facing|Normal),Normal.Z));
-        const double Pitch=FMath::Lerp(Saddle->Rotator().Pitch,FMath::Clamp(Slope,-23.,23.),
+        const double Pitch=FMath::Lerp(BodyFrame.Rotator().Pitch,FMath::Clamp(Slope,-23.,23.),
             1.-FMath::Exp(-(Aloft?3.5:8.)*Dt));
-        Saddle=FTransform(FRotator(Pitch,RideYaw,0.),Centre);
+        BodyFrame=FTransform(FRotator(Pitch,RideYaw,0.),Centre);
 
         const double Eye=Centre.Z+SeatHeight;
         Seat.EyeHeight=Eye+FMath::Clamp(Seat.EyeHeight-Eye,-.19,.19)*FMath::Exp(-18.*Dt);
     }
     bool Supporting[4];
     for(int32 K=0;K<4;++K) Supporting[K]=Feet[K].Loaded;
-    Pose(Walker->GetActorLocation()/WorldScale,Dt);
+    if(Mane) Mane->Stream(Speed,Cycle,Lean,Dt);
+    Pose(Dt);
     if(!Mounted) return;
 
     // Sample the seat on the posed barrel after the legs have taken
@@ -576,13 +606,18 @@ void AWyndHorse::CarryRider()
 
     // Extend over the bit on acceleration and gather on the slowdown.
     // The neck balances the grade and jump independently of the barrel.
-    const double Slope=Saddle->Rotator().Pitch;
+    const double Slope=BodyFrame.Rotator().Pitch;
     const double Nod=1.25*Walk*FMath::Sin(2.*Beat-.25);
     const double Reach=-3.45*Drive-3.8*Extension;
     const double Counter=-.96*Slope-1.22*Gather;
-    const double Dip=Nod+Counter+Reach-4.1*Air-2.4*Settle;
+    // The neck loads with the leading fore and releases into suspension.
+    // Delay the poll slightly so the ears don't pitch in lockstep.
+    const double Bound=CanterWeight*(1.-Air);
+    const double Rocking=Bound*(1.42*FMath::Sin(Beat-1.24)+.34*FMath::Sin(2.*Beat-.35));
+    const double Dip=Nod+Counter+Reach-4.1*Air-2.4*Settle+Rocking;
     const FQuat NeckTurn=FRotator(Dip,Bend,.84*Lean).Quaternion();
-    const FQuat Poll=FRotator(-.64*Dip-.26*Slope-1.8*Settle,.42*Bend,-3.8*Lean).Quaternion();
+    const FQuat Poll=FRotator(-.64*Dip-.26*Slope-1.8*Settle+.77*Bound*FMath::Sin(Beat-1.94),
+        .42*Bend+.52*Bound*FMath::Sin(Beat+.33),-3.8*Lean).Quaternion();
     Bones[Neck].SetRotation(NeckTurn*Bones[Neck].GetRotation());
     Bones[Head].SetRotation(Poll*Bones[Head].GetRotation());
 }

@@ -1,10 +1,10 @@
 #include "Hollows.h"
+#include "RegentVigil.h"
 #include "Masonry.h"
 #include "Workshop.h"
 #include "Async/ParallelFor.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
-#include "GroundsMode.h"
 #include "Engine/World.h"
 
 namespace Hollows
@@ -22,8 +22,16 @@ namespace
     constexpr FRoom Halls[]={
         {74,302,16.5,13.,94,17.5}, {72,273,11,12,90,12},
         {91,220,17.6,15.7,91,22.8},{84,178,10,8,106,10.5},
-        {128,272,16.8,13.6,78,14.8},{169,263,11.8,10,91,10},
+        {128,272,19.25,15.75,78.4,16.1},{169,263,11.8,10,91,10},
         {185,213,8.7,10.8,94,11.2}};
+
+    // Use the same ellipse for carving, clearances and encounter boundaries.
+    double MereRadius(double N,double E)
+    {
+        constexpr auto& Hall=Halls[4];
+        return FMath::Sqrt(FMath::Square((N-500.+Hall.South)/Hall.RadiusS)
+                         + FMath::Square((E+500.-Hall.East)/Hall.RadiusE));
+    }
     struct FBore
     {
         V A,Dir;
@@ -104,6 +112,30 @@ namespace
                 const double Rise=FMath::Max(0.,Bed-W.Level-.22);
                 Bed=FMath::Lerp(Bed,Terrace+Rise*Fade(5.4,1.1,Path),Shore);
             }
+            // Shallow silt over the limestone pavement. The three surveyed
+            // ramps lose their grade before the waterline. Allow the floor
+            // to rise at their mouths, never along the path across the pool.
+            if(N>206. && N<250. && E> -399. && E< -345.)
+            {
+                const double R=MereRadius(N,E);
+                if(R<1.32)
+                {
+                    const double Blend=Fade(1.30,1.01,R);
+                    const double Shore=V::Dist2D(P,V(Pools[1].N,Pools[1].E,0.))+.68*Fold+.27*Grain;
+                    const double Shelf=Fade(6.8,12.1,Shore);
+                    const double Run=Sum>0.? FMath::Max(0.,Level/Sum-Halls[4].Bed) : 0.;
+                    const double Ramp=Run*Fade(8.5,1.35,Path);
+                    const double Bench=Fade(5.7,2.6,V::Dist2D(P,FRegentPath::Origin()));
+                    double Floor=FMath::Lerp(Pools[1].Level-.175,Halls[4].Bed,Shelf);
+                    Floor=FMath::Lerp(Floor,FRegentPath::H,Bench);
+                    Bed=FMath::Lerp(Bed,Floor+Ramp+.034*Fold+.019*Grain,Blend);
+                    // Retain the jagged crown, but round off pinches at the
+                    // water's edge. The same surface stops feet and projectiles.
+                    Rock*=1.-.52*Blend;
+                    const double Oval=(1.-R)*Halls[4].RadiusS;
+                    Gap=FMath::Max(Gap,Oval+.42*Bank+.19*Fold);
+                }
+            }
             // Constrain headroom where real roads pass above the cut. At the
             // mouths the air above the ground and the passage merge smoothly.
             const double Hall=FMath::Max(Span,5.35+2.2*Karst+1.1*Bank+.53*Fold);
@@ -114,12 +146,6 @@ namespace
                 Roof=FMath::Max(Roof,Bed+Opening*12.);
             }
             if(Edge<2.6 && !Approach) Roof=FMath::Min(Roof,Turf-2.36);
-            if(FMath::Abs(N-195.)<3.1 && FMath::Abs(E+299.)<6.)
-            {
-                const double Bar=Fade(3.,1.,FMath::Abs(N-195.));
-                Gap=FMath::Lerp(Gap,1.68-FMath::Abs(E+299.),Bar);
-                Roof=FMath::Lerp(Roof,Bed+3.6,Bar);
-            }
         }
 
         float Air(double N,double E,double H) const
@@ -130,13 +156,18 @@ namespace
                 const double Height=H-Bed;
                 const double Down=Roof-H;
                 const double Joint=H+.117*N-.067*E;
-                const double Course=Noise(.24*N+.21*E,Joint,1.47);
+                // Differential erosion exposes irregular ledges along the
+                // dipping beds. Cross joints cut those beds at steep angles.
+                const double Lamina=Noise(.21*N+.23*E,Joint,1.26);
                 const double Ribs=Noise(N+H*.31,E-H*.15,2.4);
                 const double Broken=Noise(E+H*.91,N-H*.53,.95);
-                const double Scar=FMath::Abs(Course)*1.12+Ribs*.63+.43*Broken-.11;
+                const double Layer=Joint+.21*Ribs+.073*Broken;
+                const double Recess=Fade(.28,.04,FMath::Abs(Noise(.046*N+.039*E,Layer,1.11)));
+                const double Seam=Fade(.22,.012,FMath::Abs(Noise(.89*N+.36*E+.065*H,H*.18,3.1)));
+                const double Scar=.74*FMath::Abs(Lamina)+Ribs*.60+.35*Broken+.36*Recess+.39*Seam-.24;
                 const double Arc=1.28*Fade(2.6,-.2,Down)+.55*Fade(1.2,0.,Height);
                 const double Wall=Gap+Rock*(Scar-Arc-.32);
-                Void=FMath::Min3(Height,Down+.58*Ribs+.31*Broken,Wall);
+                Void=FMath::Min3(Height,Down+.58*Ribs+.31*Broken+.28*Seam,Wall);
             }
             return float(FMath::Max(Void,H-Outer));
         }
@@ -333,8 +364,22 @@ namespace
             double Root=C.Roof-1.25;
             if(C.Air(N,E,Root)<=0.) return;
             while(Root<C.Roof+1.2 && C.Air(N,E,Root)>0.) Root+=.12;
-            if(Root+.32>=C.Outer || Root-C.Bed<3.13+3.4*Scale.Z) return;
-            Kit.Add(Name,V(N,E,Root+.54*Scale.Z),A,Scale);
+            if(Root+.32>=C.Outer || Root-C.Bed<3.4+3.4*Scale.Z) return;
+            // Seat the whole root in the rock, not just the centre point.
+            // A sloping roof can otherwise expose the base of the colony.
+            const double Reach=Name==TEXT("ValeCragCurtain")?1.46:1.;
+            const FRotator Frame(0.,A,0.);
+            double Socket=Root+.45*Scale.Z;
+            for(const V End:{V(.7,0.,0.),V(-.7,0.,0.),V(0.,Reach,0.),V(0.,-Reach,0.)})
+            {
+                const V Q=V(N,E,0.)+Frame.RotateVector(End*Scale);
+                FSection Adj;
+                Adj.Sample(Q.X,Q.Y,Lines);
+                if(Adj.Outer<Root+1.) return;
+                Socket=FMath::Max(Socket,Adj.Roof+.28*Scale.Z);
+            }
+            if(Socket-Root<1.68*Scale.Z)
+                Kit.Add(Name,V(N,E,Socket),A,Scale);
         };
         for(int I=0;I<34000;++I)
         {
@@ -344,28 +389,47 @@ namespace
             if(C.Gap<.15 || C.Roof-C.Bed<3.3 || C.Path>18.) continue;
             const double Loft=C.Roof-C.Bed;
             const double A=Rand(-179,179);
-            const bool Gate=FMath::Abs(N-195.)<5. && FMath::Abs(E+299.)<5.;
-            if(Gate || (FMath::Abs(N-285.)<4. && FMath::Abs(E+415.)<4.)) continue;
+            const double Vault=MereRadius(N,E);
+            // Most dripstone grows along the same two sets of cross joints.
+            // Keep curtains on sloping soffits, with smaller pendants above
+            // the flat crowns. Both sides of a drip line share its strike.
+            const double JointA=FMath::Abs(Noise(.89*N+.36*E+.065*C.Roof,C.Roof*.18,3.1));
+            const double JointB=FMath::Abs(Noise(E-.39*N,.15*C.Roof,4.7));
+            const double Axis=(JointA<JointB?22.:-69.)+.085*A;
             if(I%4==0 && C.Gap>1. && C.Roof<C.Outer-1. && Loft>5.)
             {
-                const double Drop=FMath::Min((Loft-3.9)/3.4,Rand(.24f,1.54f));
-                if(Drop<.28 || Noise(N,E,6.)<-.1) continue;
-                Drip(I%12?TEXT("ValeCragPendants"):TEXT("ValeCragCurtain"),
-                    N,E,C,A,V(Drop*.91,Drop*1.15,Drop));
+                const double Drop=FMath::Min((Loft-(Vault<1.12?6.4:4.1))/3.4,Rand(.24f,1.54f));
+                if(Drop<.28 || FMath::Min(JointA,JointB)>.27 || Noise(N,E,6.)<-.14) continue;
+                const bool Fold=C.Gap<3.2 && I%12==0;
+                Drip(Fold?TEXT("ValeCragCurtain"):TEXT("ValeCragPendants"),
+                    N,E,C,Axis,V(Drop*.91,Drop*1.15,Drop));
+                if(I%16==0 && C.Path>3.1 && C.Gap>1.4 && Vault>1.15 && C.Bed>C.Water)
+                {
+                    const double S=FMath::Min(.69*Drop,(C.Path-1.5)/2.2);
+                    Kit.Add(TEXT("ValeCragCandles"),V(N,E,C.Bed-.17*S),Axis,V(S,S,.92*S));
+                }
             }
+            // No boulders on the mere's banks or in its exit throats.
+            if(Vault<1.17) continue;
             if(C.Path<1.55 || C.Gap<.35) continue;
             const double Size=FMath::Min3(Rand(.38f,1.45f),(C.Path-1.12)/2.53,Loft*.25);
             const V Foot(N,E,C.Bed);
-            const double Clear=FMath::Min3(V::Dist2D(Foot,Station(83,173,0)),V::Dist2D(Foot,Station(173,259,0)),
-                V::Dist2D(Foot,Station(66,274,0)));
-            if(Clear<2.05+1.6*Size) continue;
             if(I%5==1 && Size>.24 && C.Gap<3.)
             {
-                const bool Lime=Noise(N,E,8.)>.04 && C.Edge<0.;
-                const FName Name=Lime?(I%3?TEXT("ValeCragCandles"):TEXT("ValeCragOrgan")):
-                    (I%3?TEXT("ValeCragTalus"):TEXT("ValeCragBed"));
-                Kit.Slope(Name,Foot-Z*(.24*Size),FRotator(Rand(-5.,5.),A,Rand(-6.,6.)),
-                          V(Size,Size,Size*Rand(.72f,1.16f)));
+                const bool Lime=Noise(N,E,8.)>.05 && C.Edge<0. && FMath::Min(JointA,JointB)<.30;
+                if(Lime)
+                {
+                    Kit.Add(I%3?TEXT("ValeCragCandles"):TEXT("ValeCragOrgan"),Foot-Z*(.24*Size),
+                        Axis,V(Size,Size,Size*Rand(.72f,1.16f)));
+                }
+                else
+                {
+                    // Intact bedding follows the dip. Only roof falls tumble.
+                    const FRotator Tip=I%3?FRotator(Rand(-17.,17.),A,Rand(-14.,14.)):
+                        FRotationMatrix::MakeFromZX(V(.117,-.067,1.),FRotator(0.,A,0.).Vector()).Rotator();
+                    Kit.Slope(I%3?TEXT("ValeCragTalus"):TEXT("ValeCragBed"),Foot-Z*(.24*Size),Tip,
+                        V(Size,Size,Size*Rand(.72f,1.16f)));
+                }
             }
             else if(I%4!=0 && C.Gap<4.8)
             {
@@ -374,23 +438,74 @@ namespace
                         V(S*.96,S*.84,S*.4));
             }
         }
-        // Calcite islands climb toward their matching drapes over the mere.
-        // Each fan has a broken foot at water level and a lower satellite.
-        for(auto P:{Station(130,281,1.52),Station(135,280,1.12),Station(122,279,.78),
-                    Station(125,265,1.06),Station(137,268,.83),Station(78,216,1.3),
-                    Station(91,211,1.23),Station(82,302,1.14),Station(71,310,1.14)})
+        // Along the upper pool a column bridges the bedding fracture. Its
+        // two halves overlap, with narrow satellite growths on the same line.
+        for(auto P:{Station(82.4,215,1.78),Station(83.7,213.4,1.22),Station(87,216.4,.84),
+                    Station(78,216,1.3),Station(91,211,1.23),Station(82,302,1.14),
+                    Station(71,310,1.14),Station(68,268,1.06),Station(181,210,1.1),
+                    Station(84,173,1.18),Station(173,259,.97)})
         {
             FSection C;
             C.Sample(P.X,P.Y,Lines);
-            const double S=FMath::Min(P.Z,(C.Path-1.42)*.42);
+            const double S=FMath::Min(P.Z,(C.Path-1.58)*.42);
             if(S<.48 || C.Gap<.6 || C.Bed>C.Outer) continue;
             P.Z=C.Bed;
-            const double A=Rand(-155,155);
-            const double Stretch=P.X<205.?.79:1.09+.22*Noise(P.X,P.Y,5.);
-            Kit.Add(TEXT("ValeCragOrgan"),P-Z*(.32*S),A,V(S,.95*S,Stretch*S));
-            Kit.Add(TEXT("ValeCragCandles"),P+V(.72,-.53,-.18)*S,A-76,V(.8*S,.9*S,1.24*S));
+            const bool Column=S>1.6;
+            const double A=-41.+Rand(-13.,13.);
+            const double Stretch=Column?(C.Roof-C.Bed)*.212:S*Rand(.88f,1.47f);
+            Kit.Add(TEXT("ValeCragOrgan"),P-Z*(.30*S),A,V(S,.95*S,Stretch));
+            Kit.Add(TEXT("ValeCragCandles"),P+V(.72,-.53,-.18)*S,A-54,V(.8*S,.9*S,1.27*S));
             Kit.Add(TEXT("ValeCragTalus"),P-Z*(.36*S),A+98,V(1.1*S,1.12*S,.92*S));
-            Drip(TEXT("ValeCragCurtain"),P.X,P.Y,C,A-12,V(S,S,S*1.16));
+            if(Column)
+                Kit.Add(TEXT("ValeCragPendants"),V(P.X,P.Y,C.Roof+1.15),A,V(1.28*S,1.37*S,(C.Roof-C.Bed)*.21));
+            else
+                Drip(TEXT("ValeCragCurtain"),P.X,P.Y,C,A-12,V(S,S,S*1.16));
+        }
+        // Flowstone aprons emerge from the outer wall. Trace the limestone
+        // face from inside so each toe intersects the rock instead of
+        // leaving a narrow slot between the deposit and the bank.
+        const auto& Room=Halls[4];
+        const V Centre=Station(Room.East,Room.South,Room.Bed);
+        for(const FVector2D Run:{FVector2D(54.,1.31),FVector2D(166.,.82),
+                                 FVector2D(203.,1.18),FVector2D(313.,.92)})
+        {
+            for(int Rib=-3;Rib<=3;++Rib)
+            {
+                const double Degrees=Run.X+Rib*4.44+Rand(-.73f,.73f);
+                const V Out=FRotator(0.,Degrees,0.).Vector();
+                V Toe=Centre+Out*13.;
+                FSection Edge;
+                for(int Step=0;Step<42;++Step)
+                {
+                    Edge=FSection{};
+                    Edge.Sample(Toe.X,Toe.Y,Lines);
+                    if(Edge.Air(Toe.X,Toe.Y,Edge.Bed+.64)<.49) break;
+                    Toe+=Out*.19;
+                }
+                if(Edge.Path<4.4 || Edge.Gap<.05 || Edge.Gap>2. || Edge.Bed>80. ||
+                    V::Dist2D(Toe,FRegentPath::Origin())<4.2) continue;
+                Toe.Z=Edge.Bed;
+                const double S=Run.Y*(1.-.121*FMath::Abs(Rib));
+                const double Axis=Degrees+Rand(-11.f,11.f);
+                // Older broad deposits alternate with short tapered fans.
+                // Do not clamp every tip to the same height under a low roof.
+                const double Crown=FMath::Min((Edge.Roof-Edge.Bed)*.234,S*Rand(1.01f,1.67f));
+                const double H=Crown*(Rib==0?1.08:Rib==-1?.42:Rib==1?.61:Rib==2?.31:.68);
+                if(Rib==-2 || Rib==3)
+                    Kit.Add(TEXT("ValeCragBed"),Toe-Z*.23,Axis,V(.87*S,1.11*S,.72*S));
+                else
+                    Kit.Add(TEXT("ValeCragOrgan"),Toe+Out*.21-Z*.29,Axis+(Rib==1?152.:0.),
+                        V((Rib==0?1.19:.84)*S,.88*S,H));
+                Kit.Add(Rib%2?TEXT("ValeCragTalus"):TEXT("ValeCragCandles"),
+                    Toe-Out*(.56*S)-Z*.21,Axis+Rand(-18.f,18.f),V(.71*S,1.02*S,.66*S));
+                if(Rib%2==0)
+                {
+                    const V Lip=Toe-Out*1.12;
+                    FSection Roof;
+                    Roof.Sample(Lip.X,Lip.Y,Lines);
+                    Drip(TEXT("ValeCragCurtain"),Lip.X,Lip.Y,Roof,Axis,V(.93*S,S,1.15*S));
+                }
+            }
         }
         // Low, broken stone beds in the pockets beside the walked shelf.
         for(int I=0;I<13800;++I)
@@ -401,174 +516,79 @@ namespace
             if(C.Gap<.55 || C.Path<.94 || C.Path>5. || C.Roof<C.Bed+2.6) continue;
             if(Noise(N,E,2.8)<-.19) continue;
             const double S=FMath::Min(.6*(C.Path-.78),.08+.48*FMath::Square(double(R.FRand())));
+            if(MereRadius(N,E)<1.1 && (S>.18 || MereRadius(N,E)<.73)) continue;
             Kit.Slope(TEXT("ValeSpall"),V(N,E,C.Bed-.066*S),FRotator(Rand(-9,9),Rand(-178,178),Rand(-9,9)),
                 V(S,S*.79,S*.38));
         }
     }
-    // An abandoned lift line disappears below the surface of Black Mere.
-    // Alternate the forged links, with a slight twist over the whole drop.
-    void LiftChain(Batch& Work,Batch& Stops,const TArray<FBore>& Lines)
+    void LightCaves(AActor* Owner,FWorkshop& Kit,const TArray<FBore>& Lines)
     {
-        const V Bottom=Station(127,278,77.24);
-        FSection C;
-        C.Sample(Bottom.X,Bottom.Y,Lines);
-        const int Count=FMath::CeilToInt((C.Roof+.96-Bottom.Z)/.342);
-        constexpr int Rings=20,Sides=8;
-        for(int Link=0;Link<Count;++Link)
+        // Cold light from the open sink and a little sky returning off the
+        // two pools. There are no artificial light sources on the routes.
+        const FLinearColor Sky(.43f,.59f,.74f);
+        Shaft(Owner,Station(84,302,105),Station(67,295,91),Sky,1850,46);
+        Glow(Owner,Station(75,298,99),Sky,243,17);
+        const FLinearColor Bounce(.23f,.47f,.62f);
+        Glow(Owner,Station(89,219,95.2),Bounce,421,18);
+        Glow(Owner,Station(126,274,83.6),Bounce,546,20);
+        Glow(Owner,Station(118,270,82.6),Sky,303,14);
+        Glow(Owner,Station(136,265,83.3),Sky,342,14);
+        // Subtle diffuse spill above the bends. Broad sources with no
+        // specular image keep the next footing just visible at night.
+        for(auto P:{Station(72,273,95),Station(66,241,95),Station(82,179,111),
+                    Station(170,263,96),Station(184,214,99),Station(126,253,86),
+                    Station(108,276,87),Station(137,261,84.6),Station(117,266,84.7)})
         {
-            const V Mid=Bottom+Z*(Link*.342);
-            const double Twist=.41+Link*1.592+.035*FMath::Sin(Link*.81);
-            const V Axis(FMath::Cos(Twist),FMath::Sin(Twist),0.);
-            const V Across=Z^Axis;
-            const int First=Work.Pos.Num();
-            for(int I=0;I<Rings;++I)
-            {
-                const double A=I*UE_DOUBLE_TWO_PI/Rings;
-                const V Rim=Mid+Axis*(.093*FMath::Cos(A))+Z*(.201*FMath::Sin(A));
-                const V Out=(Axis*(.201*FMath::Cos(A))+Z*(.093*FMath::Sin(A))).GetSafeNormal();
-                for(int J=0;J<Sides;++J)
-                {
-                    const double B=J*UE_DOUBLE_TWO_PI/Sides;
-                    const V Normal=Out*FMath::Cos(B)+Across*FMath::Sin(B);
-                    const bool Edge=Normal.Z>.63;
-                    const FColor Color=Edge ? FColor(107,90,67) : Rim.Z<78.66 ? FColor(55,31,19) : FColor(52,43,37);
-                    Work.Push(Rim+Normal*.027,Normal,Color,Wall);
-                    const int Next=(J+1)%Sides,Line=First+I*Sides,Row=First+((I+1)%Rings)*Sides;
-                    Work.Indices.Append({Line+J,Row+J,Line+Next,Line+Next,Row+J,Row+Next});
-                }
-            }
+            const bool NearWater=P.Z<89.;
+            auto* Fill=Glow(Owner,P,Sky,NearWater?212.f:86.f,NearWater?13.f:15.f);
+            Fill->SetSpecularScale(0.f);
+            Fill->SetVolumetricScatteringIntensity(.02f);
+            Fill->SetMaxDrawDistance(3000.f);
+            Fill->SetMaxDistanceFadeRange(820.f);
         }
-        Stops.Round(Bottom-Z*.4,.117,Count*.342+.4,Iron,Wall,10);
-    }
+        // Broad indirect light grazing the wet columns and the far bank.
+        Shaft(Owner,Station(92,217,104),Station(81,215,93),Sky,710,49);
+        Shaft(Owner,Station(122,267,88),Station(132,279,79),Sky,1360,45);
 
-    void Furnish(AActor* Owner,FWorkshop& Kit,Batch& Solid,Batch& Work,const TArray<FBore>& Lines)
-    {
-        const FLinearColor Flame(1.f,.424f,.138f),Cold(.35f,.64f,.84f);
-        auto Floor=[&](V P)
-        {
-            FSection C;
-            C.Sample(P.X,P.Y,Lines);
-            return V(P.X,P.Y,C.Bed);
-        };
-        Batch Stops;
-        LiftChain(Work,Stops,Lines);
-        auto Lamp=[&](V P,float Flux,float Reach)
-        {
-            Kit.Add(TEXT("WyndPost"),P-Z*.12,0.,V(.81,.81,.79));
-            Kit.Add(TEXT("WyndLantern"),P+Z*.86,0.,V(1.03));
-            Stops.Round(P-Z*.16,.165,1.59,Iron,Wall,8);
-            Glow(Owner,P+Z*1.15,Flame,Flux,Reach);
-        };
-        // Bisect the bends so consecutive ropes and the blocking rails meet.
-        FRandomStream Random(1574);
-        auto R=[&](float A,float B){return Random.FRandRange(A,B);};
-        for(int L=0;L<Survey::Hollows().Num();++L)
-        {
-            const auto& Path=Survey::Hollows()[L];
-            for(int I=1;I<Path.Num();++I)
-            {
-                const V A=Path[I-1],B=Path[I],Dir=(B-A).GetSafeNormal2D(),Side=Z^Dir;
-                const V P=(A+B)*.5;
-                if(L==0 && I>=2 && I<=9)
-                {
-                    auto Corner=[&](int J)
-                    {
-                        const V D=(Path[J]-Path[J-1]).GetSafeNormal2D()+(Path[J+1]-Path[J]).GetSafeNormal2D();
-                        return Path[J]+(Z^D.GetSafeNormal2D())*1.82;
-                    };
-                    const V Start=Corner(I-1),End=Corner(I);
-                    const int Count=FMath::Max(1,FMath::RoundToInt(V::Dist2D(Start,End)/3.));
-                    V Low=Floor(Start);
-                    for(int J=1;J<=Count;++J)
-                    {
-                        const V HighPoint=Floor(FMath::Lerp(Start,End,double(J)/Count));
-                        const V Mid=(Low+HighPoint)*.5;
-                        const V Rail=HighPoint-Low;
-                        Kit.Slope(TEXT("ValeHollowRail"),Mid,Rail.Rotation(),V(Rail.Size()/3.,1.,1.));
-                        const V WidthAxis=(Z^Rail.GetSafeNormal2D())*.086;
-                        Stops.Block(Mid-Z*.32,Rail*.5,WidthAxis,1.31,Bark);
-                        Low=HighPoint;
-                    }
-                }
-                if(I%2==1 && !(L==5 && I>5) && !(L==0 && I<9))
-                {
-                    const V Place=Floor(P+Side*(I%4==1?1.58:-1.58));
-                    FSection C;
-                    C.Sample(Place.X,Place.Y,Lines);
-                    if(C.Path>1.34 && C.Gap>.55 && Place.Z>C.Water+.04 && C.Roof>Place.Z+2.8
-                        && V::Dist2D(Place,Station(173,259,0))>2.24)
-                        Lamp(Place,110.f,7.3f);
-                }
-                if(I%2==0 || L==9) Glow(Owner,P+Z*2.68,Cold,134.f,10.8f);
-                if((L==0 && I==11) || (L==4 && I==5) || (L==5 && I==3) || (L==6 && I==4))
-                {
-                    for(double Offset:{-1.75,0.,1.75})
-                    {
-                        const V Foot=P+Dir*Offset;
-                        for(int Sign:{-1,1})
-                        {
-                            const V Corner=Floor(Foot+Side*(Sign*1.81));
-                            Solid.Block(Corner-Z*.51,Dir*.136,Side*.146,4.23,Bark,Wood);
-                            for(double Band:{.17,2.72,3.24})
-                                Work.Block(Corner+Z*Band,Dir*.149,Side*.155,.112,Iron);
-                            Work.Rod(Corner+Z*2.28,Foot+Z*3.3+Side*(Sign*.71),.124,.124,Bark,Wood,6);
-                        }
-                        Solid.Block(Foot+Z*3.19,Dir*.18,Side*2.36,.38,Bark,Wood);
-                    }
-                    for(int J=-3;J<=3;++J)
-                        Work.Block(P+Side*(J*.53)+Z*3.58,Dir*R(2.f,2.35f),Side*.21,.12,Bark,Wood);
-                }
-            }
-        }
-        Lamp(Floor(Station(88,310,99)),115,9);
-        Lamp(Floor(Station(74,301,99)),94,9);
-        const V Hoist=Floor(Station(83,173,106)), Shrine=Floor(Station(185,208,94));
-        Kit.Add(TEXT("ValeHollowBell"),Station(85,215,94.6),-23.);
-        Kit.Add(TEXT("ValeHollowWindlass"),Hoist-Z*.075);
-        Kit.Add(TEXT("ValeHollowShrine"),Shrine-Z*.05);
-        Stops.Box(Hoist-Z*.4,1.91,3.08,2.19,Iron);
-        Stops.Box(Shrine-Z*.32,1.21,2.78,3.47,Stone);
-        for(int I=-1;I<=1;++I)
-            Glow(Owner,Shrine+V(-.74,I*.76,1.66),Flame,134.f,6.f);
-        const V Cart=Floor(Station(66,274,90));
-        Kit.Slope(TEXT("ValeCart"),Cart-Z*.1,FRotator(0.,-13.,4.),V(1.27));
-        Stops.Block(Cart-Z*.25,V(2.07,-.48,0.),V(.22,.98,0.),2.1,Bark);
-        const V Stores=Floor(Station(173,259,91));
-        Kit.Add(TEXT("ValeHollowTally"),Stores-Z*.075);
-        Stops.Box(Stores-Z*.33,1.07,2.34,1.19,Bark);
-        Glow(Owner,Stores+V(-.12,.83,1.32),Flame,72,5.8f);
-        Stops.Submit(Owner,nullptr,true,false,false,true);
-        // The grille fits a masonry rebate. Both jambs extend into the rock.
-        for(int Side:{-1,1})
-        {
-            const V Jamb(195.,-299.+Side*2.,95.7);
-            for(int I=0;I<10;++I)
-                Solid.Box(Jamb+Z*(I*.57),1.08,1.62,.562,Stone);
-            Solid.Box(Jamb+Z*3.21,1.28,1.84,.19,Trim);
-        }
-        Solid.Box(V(195.,-299.,99.45),1.22,4.6,1.34,Stone);
-        // Focus light on the mineral fans and the rim of the casting.
-        Shaft(Owner,Station(88,304,104),Station(66,295,91),Cold,5450,48);
-        Shaft(Owner,Station(97,223,105),Station(85,215,96),FLinearColor(1.f,.75f,.48f),5100,39);
-        Shaft(Owner,Station(119,268,88),Station(130,279,78),Cold,4500,43);
-        Shaft(Owner,Station(75,268,99),Cart,Cold,2600,46);
-        Glow(Owner,Station(82,213,93.1),FLinearColor(.09f,.69f,.8f),760,15);
-        Glow(Owner,Station(132,277,81.2),FLinearColor(.09f,.63f,.78f),265,14);
-        Glow(Owner,Station(121,275,80.3),FLinearColor(.16f,.54f,.69f),310,10);
-        Glow(Owner,Station(93,227,96),Cold,960,17);
-        Glow(Owner,Station(84,177,108),Flame,410,9);
-        Glow(Owner,Station(71,274,94),Flame,720,13);
-        Glow(Owner,Station(169,262,95),Flame,810,13);
-        Glow(Owner,Station(187,215,97),Cold,306,11);
-        Glow(Owner,Station(72,298,99),Cold,860,18);
+        // A single low hand lantern sits on the dry stone beside the
+        // empty helm, outside both the draw and the knight's first stride.
+        const V Seat=FRegentPath::Origin();
+        const FRotator Face(0.,FRegentPath::Yaw(),0.);
+        V BasePoint=Seat+Face.RotateVector(V(.54,-1.29,0.));
+        FSection C;
+        C.Sample(BasePoint.X,BasePoint.Y,Lines);
+        BasePoint.Z=C.Bed;
+        Kit.Add(TEXT("ValeMereLantern"),BasePoint,Face.Yaw+25.);
+        auto* Wick=Glow(Owner,BasePoint+Z*.16,FLinearColor(1.f,.51f,.211f),109.f,7.9f);
+        Wick->SetSourceRadius(7.f);
+        Wick->SetCastShadows(true);
+        // A little warmth reflected back off the rock softens the visor.
+        Glow(Owner,BasePoint+Z*.97,FLinearColor(1.f,.62f,.33f),34.f,4.4f);
+        Glow(Owner,Seat+Face.RotateVector(V(2.,.53,2.37)),FLinearColor(.92f,.70f,.51f),82.f,6.6f);
     }
 }
-UGroundsMesh* Build(AActor* Estate,FWorkshop& Kit)
+float SkyCover(FVector P)
+{
+    // Adjacent passages can be close in plan but well below a skylight.
+    // Use the distance in three dimensions to the open part of each cut.
+    const double Sink=Fade(15.,28.,V::Dist(P,Station(74,303,96)));
+    const double Cleft=Fade(6.,17.,V::Dist(P,Station(134,195,113)));
+    const double Ward=Fade(4.,16.,V::Dist(P,Station(192,320,97)));
+    return float(FMath::Min3(Sink,Cleft,Ward));
+}
+bool InBlackMere(FVector P)
+{
+    // Use the very same chamber footprint as the carved rock, including
+    // the dry shelf. The water disc is offset towards the deeper bank.
+    const double Height=P.Z-Halls[4].Bed;
+    return Height>=-3. && Height<Halls[4].Rise && MereRadius(P.X,P.Y)<=1. && UnderHill(P);
+}
+
+void Build(AActor* Estate,FWorkshop& Kit)
 {
     const double Began=FPlatformTime::Seconds();
     auto* StoneSkin=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Hollows.M_Hollows"));
     auto* PoolSkin=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_HollowsPool.M_HollowsPool"));
-    auto* Timber=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Materials/M_Moor.M_Moor"));
     ensure(StoneSkin && PoolSkin);
     // Reserve roots as well as trunks near the freshly opened faces.
     for(auto& Pair:Kit.Models)
@@ -633,34 +653,21 @@ UGroundsMesh* Build(AActor* Estate,FWorkshop& Kit)
     }
     Rims(Kit,Lines);
     Formations(Kit,Lines);
-    // Keep the sockets clear. An outcrop centred on the upper lip can
-    // project past the lower lamp even if its anchor lies off the path.
-    for(FName Kind:{FName(TEXT("ValeCragBed")),FName(TEXT("ValeCragTalus"))})
-        Kit.Models.FindOrAdd(Kind).RemoveAll([](const FTransform& T)
+    // Reserve the seat and sword after scatter to keep the seeded cave intact.
+    for(auto& Pair:Kit.Models)
+    {
+        const auto Model=Pair.Key.ToString();
+        if(Model!=TEXT("ValeSpall") && !Model.StartsWith(TEXT("ValeCrag"))) continue;
+        Pair.Value.RemoveAll([Spall=Model==TEXT("ValeSpall")](const FTransform& T)
         {
-            const double Radius=.55+2.*T.GetScale3D().GetMax();
             const V P=T.GetLocation()*.01;
-            return V::Dist2D(P,Station(88,310,0))<Radius || V::Dist2D(P,Station(74,301,0))<Radius;
+            return FMath::Abs(P.Z-FRegentPath::H)<2. &&
+                V::Dist2D(P,FRegentPath::Origin())<(Spall?4.:1.93)+1.35*T.GetScale3D().GetMax();
         });
-    Batch Solid,Work,Gate;
-    Furnish(Estate,Kit,Solid,Work,Lines);
-    Solid.Submit(Estate,Timber,true,true,false,false,8200.f);
-    Work.Submit(Estate,Timber,false,true,false,false,8200.f);
-    const V Sill(195.,-299.,96.06);
-    for(int I=-7;I<=7;++I)
-        Gate.Round(Sill+Y*(I*.169),.034,3.58,Iron,Wall,8);
-    for(double H:{.23,.94,2.64,3.26})
-        Gate.Box(Sill+Z*H,.13,2.64,.087,Iron);
+    }
+    URegentVigil::Station(Estate);
+    LightCaves(Estate,Kit,Lines);
     UE_LOG(LogTemp,Display,TEXT("HOLLOWS_BUILD %d faces, %.1f ms geometry, %.1f ms assembly"),
         Triangles,(Cook-Began)*1000.,(FPlatformTime::Seconds()-Cook)*1000.);
-    return Gate.Submit(Estate,Timber,true,true,false,false,7000.f,TEXT("WardGrille"));
 }
-}
-
-void AGroundsMode::ApproachGrille(FVector P,double Dt)
-{
-    if(!WardGrille || GrilleRise>=1.) return;
-    if(GrilleRise==0. && (P.X<195.5 || P.X>200. || FMath::Abs(P.Y+299.)>1.8 || FMath::Abs(P.Z-97.2)>1.8)) return;
-    GrilleRise=FMath::Min(1.,GrilleRise+Dt*.57);
-    WardGrille->SetRelativeLocation(FVector(0.,0.,374.*Survey::Fade(0.,1.,GrilleRise)));
 }

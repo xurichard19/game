@@ -5,13 +5,14 @@
 
 class ARoamController;
 
-// The loose horse follows the surveyed inn frontage. When ridden it
-// follows the player's movement capsule out into the valley.
+// One persistent bay. Its position and local wandering stay live when
+// distance culling releases the rendered horse and its animation bank.
 UCLASS()
 class AWyndHorse : public AActor
 {
     GENERATED_BODY()
 public:
+    static constexpr double SprintSpeed=11.; // metres per second
     AWyndHorse();
     static void Place(UWorld* World,const TMap<FName,TArray<FTransform>>& Models);
     virtual void Tick(float DeltaSeconds) override;
@@ -25,7 +26,7 @@ private:
     bool Ready();
     void Release();
 
-    FVector Base,UpStreet,Across;
+    FVector Base=FVector::ZeroVector,UpStreet=FVector::ForwardVector,Across=FVector::RightVector;
     double Length=0.,LandingGrade=0.,LowerGrade=0.,UpperGrade=0.;
     TArray<float> Paving;
     double Grade(double S) const;
@@ -34,12 +35,11 @@ private:
     void ReadStreet(const TMap<FName,TArray<FTransform>>& Models);
 
     FRandomStream Choice{61729};
-    double Along=6.8,Direction=-1.,Turn=0.,Goal=2.1,Rest=0.,Speed=0.,Amble=.86;
-    double Sense=0.,Lost=0.,Idle=0.,Bend=0.;
+    FVector Home,Goal;
+    double Rest=0.,Speed=0.,Amble=.67,Sense=0.,Idle=0.,Bend=0.;
     double Cycle=0.,PhaseStep=0.,Stride=0.,Still=0.;
     double Weight=0.,Drive=0.,Lean=0.,Compression=0.;
-    double Approach=0.;
-    bool Following=false,Waiting=false,Backing=false;
+    bool Following=false,Backing=false;
     int32 Neck=INDEX_NONE,Head=INDEX_NONE,Barrel=INDEX_NONE;
     struct FFoot
     {
@@ -55,21 +55,21 @@ private:
     };
     FFoot Feet[4];
     TArray<int8> BoneLeg;
-    void Move(const ARoamController& PC,FVector Player,double Dt);
-    void Pose(FVector Player,double Dt);
-    FTransform StreetFrame(double Ahead) const;
+    void SetHome(FVector Point,double Yaw);
+    double Wander(const ARoamController& PC,FVector Player,double Dt);
+    void Pose(double Dt);
     bool BindHooves();
     FTransform PlaceHoof(const FTransform& Frame,FVector Offset) const;
-    FTransform StepHoof(FFoot& Foot,const FTransform& Frame);
+    FTransform StepHoof(FFoot& Foot,const FTransform& Frame,double Dt);
     void FitHooves(const FTransform& Frame,double Dt);
 
-    TOptional<FTransform> Saddle;
+    FTransform BodyFrame=FTransform::Identity;
     double RideYaw=0.,YawRate=0.,RunWeight=0.,CanterWeight=0.,Extension=0.;
     double Air=0.,JumpPhase=0.,ArcPitch=0.,LandingAge=1.;
     bool RightLead=false,InFlight=false;
     TArray<FTransform> Trot,CanterL,CanterR;
     bool ReadGaits();
-    void RidePose(const ARoamController& PC,double Dt);
+    void RidePose(const ARoamController& PC,double Dt,double WalkSpeed);
     void BlendRide();
     void CarryRider();
     double RidingFloor(FVector Point) const;

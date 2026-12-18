@@ -1,4 +1,5 @@
 #include "WyndSidearm.h"
+#include "Explorer.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Math/RotationMatrix.h"
@@ -309,6 +310,19 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
         Kick.Roll+=(.65-.96*Stroke.Side)*Turn+(.40-.85*Stroke.Side)*Follow;
     }
 
+    // Move the complete grip before solving either wrist or a loose
+    // magazine. The camera and shot ray stay independent of this motion.
+    auto SeatPose=[&](double Load)
+    {
+        const auto* PC=Cast<ARoamController>(Walker->GetController());
+        if(!PC || !PC->Riding()) return FTransform::Identity;
+        FVector Shift=FVector::ZeroVector;
+        FRotator Tilt=FRotator::ZeroRotator;
+        PC->ReinMotion(Shift,Tilt);
+        const double Follow=Raised*(1.-Reaching)*(1.-.63*Load);
+        return FTransform(Tilt*Follow,Shift*Follow);
+    };
+
     // During pickup, interpolate the wrist and the orientation around it
     // together. Keep the item's projected silhouette fixed until contact.
     auto Present=[&](FVector Pivot,FQuat Held,double Load,const FVector& Offset,const FQuat& Tilt)
@@ -417,7 +431,8 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
         // hand and prop together around it without wrapping Euler angles.
         static const FVector CuffAxis=FVector(.45,.60,.66).GetSafeNormal();
         const FQuat Roll(CuffAxis,FMath::DegreesToRadians(122.*Stroke.Twist));
-        Present(Wrist,Attitude.Quaternion()*Axis*Roll,Stroke.Accent,
+        const auto Motion=SeatPose(Stroke.Accent);
+        Present(Wrist+Motion.GetTranslation(),Motion.GetRotation()*Attitude.Quaternion()*Axis*Roll,Stroke.Accent,
                 FVector(0,-.140,.071),FRotator(0.,-8.,7.).Quaternion());
 
         // The free wrist follows the first by a fraction of a step. The
@@ -429,7 +444,7 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
         const FRotator FreeAngles=Stroke.Left.Angles+FRotator(-19.,-10.,14.)*Trail+
             FRotator(1.1*Drift-.57*Lag.X+3.*TrailStep,1.2*Sway-.61*Lag.Y,-2.5*Step+.76*Breath);
         const double Open=.74+.053*Drift+.026*Breath-.33*Stroke.Tension+.08*Trail+.045*TrailStep;
-        BalanceHand(FreeWrist,FreeAngles.Quaternion()*Axis,Open,0.,Stroke.Accent,1.14+.32*Drift);
+        BalanceHand(FreeWrist+.75*Motion.GetTranslation(),FreeAngles.Quaternion()*Axis,Open,0.,Stroke.Accent,1.14+.32*Drift);
         return;
     }
 
@@ -529,7 +544,8 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
             FVector(.003*Breath,.003*Drift-.003*Lag.Y,.003*Breath+.002*Dip-.002*Lag.X)+
             FVector(.006*Rock,.011*Arc,-.008*Bob)*Walk+
             FVector(.021+.016*Arc,.035+.041*Arc,-.024-.022*Bob+.006*Rock)*Run;
-        Present(Pivot,Grip,Load,FVector::ZeroVector,FQuat::Identity);
+        const auto Motion=SeatPose(Load);
+        Present(Pivot+Motion.GetTranslation(),Motion.GetRotation()*Grip,Load,FVector::ZeroVector,FQuat::Identity);
 
         // Both props use the same pivot throughout pickup. Follow the actual
         // projected mesh while it travels from the wall into camera space.
@@ -699,14 +715,16 @@ void UWyndSidearm::PoseHands(float Gait,float Phase,float Dip)
         Kick+FRotator(.23*Breath-.73*Weight-.71*Lag.X,
                       .27*Drift+.57*Sway-.72*Lag.Y-Second*2.3*Load,
                       1.31*Step+.24*Breath-.86*Lag.Y+Second*3.1*Load);
-    const FQuat Pose=Attitude.Quaternion();
+    const auto Motion=SeatPose(Load);
+    const FQuat Pose=Motion.GetRotation()*Attitude.Quaternion();
     const FQuat Grip=Pose*Axis;
     // Rotate around the same joint as the gauntlet. Both hands remain
     // locked to the artwork through the initial impulse and return.
     const FVector Lever=-Axis.RotateVector(RightJoint);
     const FVector Rock=Pose.RotateVector(Lever)-FRotator(Attitude.Pitch-Kick.Pitch,Attitude.Yaw,Attitude.Roll)
         .Quaternion().RotateVector(Lever);
-    const FVector Centre=FVector(.55,.096-.017*Aligned,-.104)+Lift.Position+Arc.Position*Raised+Rock+FloatOffset*(.76-.46*Load)+
+    const FVector Centre=FVector(.55,.096-.017*Aligned,-.104)+Motion.GetTranslation()+
+        Lift.Position+Arc.Position*Raised+Rock+FloatOffset*(.76-.46*Load)+
         FVector(-.035+.014*Pendulum,-.025+.032*FMath::Sin(Phase+.43),-.062-.016*Plant)*Run+
         FVector(-Retreat-.006*Gait+.0018*Breath,
                 .0028*Drift+.009*Step-.003*Lag.Y-.012*Second*Load,

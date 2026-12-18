@@ -153,6 +153,17 @@ float FRiverWake::Tick(ACharacter& Walker, float Dt, int32 Rain)
     return Strength;
 }
 
+// Share the pool's small ring buffer and spray budget with a wading NPC.
+// The walker's contact state and stride accumulator stay independent.
+void FRiverWake::PoolFootfall(FVector Point,FVector Velocity,double Time)
+{
+    if(!Pools.IsValid() || !Surface.IsValid()) return;
+    const double Level=Hollows::PoolLevel(Point);
+    if(Level<0. || Point.Z>=Level-.015) return;
+    Point.Z=Level;
+    Strike(Point,Velocity,Time,FMath::Clamp(float(.22+.063*Velocity.Size2D()),.22f,.65f));
+}
+
 void FRiverWake::Strike(FVector Point, FVector Velocity, double Time, float Strength)
 {
     using namespace Greywater;

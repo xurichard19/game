@@ -94,9 +94,7 @@ void UWyndPhysician::TickComponent(float Delta,ELevelTick Type,FActorComponentTi
 
     auto& Pose=Body->BoneSpaceTransforms;
     const double Frame=FMath::Fmod(Time*30.,double(Idle->IdleFrames));
-    const int32 A=int32(Frame), B=(A+1)%Idle->IdleFrames;
-    for(int32 I=0;I<Pose.Num();++I)
-        Pose[I].Blend(Idle->Samples[A*Pose.Num()+I],Idle->Samples[B*Pose.Num()+I],Frame-A);
+    Idle->Loop(0,Idle->IdleFrames,Frame,Pose.Num()).Write(Pose);
     Pose[Head].SetRotation(FQuat(FVector::UpVector,FMath::DegreesToRadians(Yaw))*
         FQuat(FVector::ForwardVector,FMath::DegreesToRadians(-Pitch))*Pose[Head].GetRotation());
     Body->MarkRefreshTransformDirty();

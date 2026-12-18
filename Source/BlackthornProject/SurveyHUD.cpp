@@ -348,7 +348,8 @@ void ASurveyHUD::DrawHUD()
     double V=FMath::Clamp(UV.Y-.5*Span,0.,1.-Span);
     DrawRect(Dark,L-5*S,T-5*S,Size+10*S,Size+10*S);
     DrawRect(Gold,L-S,T-S,Size+2*S,Size+2*S);
-    if(!Full && Hollows::UnderHill(PC->GetPawn()->GetActorLocation()*.01))
+    const bool Underground=!Full && Hollows::UnderHill(Position);
+    if(Underground)
     {
         // Keep both loops visible and orient the underground chart to the
         // same north as the surface. The large chart keeps its travel pins.
@@ -442,6 +443,71 @@ void ASurveyHUD::DrawHUD()
     DrawRect(Dark,L+Size*.5-11*S,T-7*S,22*S,20*S);
     Label(TEXT("N"),L+Size*.5,T+2*S,.92f,Gold);
     auto P=FVector2D(L+(UV.X-U)/Span*Size,T+(UV.Y-V)/Span*Size);
+    FVector Horse;
+    if(!Underground && PC->HorsePosition(Horse))
+    {
+        const auto Point=Survey::ToUV(Horse.X,Horse.Y);
+        const FVector2D Pin(L+(Point.X-U)*Size/Span,T+(Point.Y-V)*Size/Span);
+        const FLinearColor Jade(.27f,.94f,.81f);
+        const FVector2D Inset((Full?51.:10.)*S,(Full?13.:10.)*S);
+        const FVector2D Low=FVector2D(L,T)+Inset,High=FVector2D(L+Size,T+Size)-Inset;
+        auto Inside=[&](FVector2D At)
+        {
+            return FVector2D(FMath::Clamp(At.X,Low.X,High.X),FMath::Clamp(At.Y,Low.Y,High.Y));
+        };
+        // Keep the marker and player arrow legible even while mounted.
+        // The line ends on the true position. The badge is informational.
+        FVector2D Centre=Inside(Pin);
+        if(Full)
+        {
+            const FBox2D Reserved[]={CrownLabel,KeepLabel,HollowLabel,OrraLabel,ForestLabel,
+                OverlookLabel,ArchLabel,WyndLabel,TownLabel,FordLabel,GroundsLabel};
+            for(FVector2D Shift:{FVector2D(-52.,-36.),FVector2D(52.,-36.),FVector2D(-52.,36.),
+                                 FVector2D(52.,36.),FVector2D(0.,-70.),FVector2D(0.,70.)})
+            {
+                Centre=Inside(Pin+Shift*S);
+                const FBox2D Box(Centre-Inset,Centre+Inset);
+                bool Busy=Box.ExpandBy(10.*S).IsInside(P) || Box.ExpandBy(5.*S).IsInside(Pin);
+                for(const auto& Other:Reserved) Busy|=Box.ExpandBy(3.*S).Intersect(Other);
+                if(!Busy) break;
+            }
+        }
+        else if(FVector2D::Distance(P,Centre)<22.*S)
+        {
+            FVector2D Side=(Centre-P).GetSafeNormal();
+            if(Side.IsNearlyZero()) Side=FVector2D(1.,0.);
+            Centre=Inside(P+Side*(23.*S));
+            if(FVector2D::Distance(P,Centre)<18.*S) Centre=Inside(P-Side*(23.*S));
+        }
+        const FVector2D Anchor(FMath::Clamp(Pin.X,double(L),double(L+Size)),
+            FMath::Clamp(Pin.Y,double(T),double(T+Size)));
+        DrawLine(Anchor.X,Anchor.Y,Centre.X,Centre.Y,Dark,3*S);
+        DrawLine(Anchor.X,Anchor.Y,Centre.X,Centre.Y,Jade,1.15*S);
+        DrawRect(Jade,Anchor.X-2*S,Anchor.Y-2*S,4*S,4*S);
+        FVector2D Shoe=Centre;
+        if(Full)
+        {
+            DrawRect(Jade,Centre.X-Inset.X,Centre.Y-Inset.Y,2*Inset.X,2*Inset.Y);
+            DrawRect(Dark,Centre.X-Inset.X+S,Centre.Y-Inset.Y+S,2*(Inset.X-S),2*(Inset.Y-S));
+            const FString Name=PC->Riding()?TEXT("Mounted"):
+                FString::Printf(TEXT("Horse  %d m"),FMath::RoundToInt32(FVector::Dist2D(Position,Horse)));
+            Label(Name,Centre.X+8*S,Centre.Y,.88f,Jade);
+            Shoe.X-=37*S;
+        }
+        else DrawRect(Dark,Centre.X-9*S,Centre.Y-9*S,18*S,18*S);
+        // Open heels, a rounded toe and a short calk on each heel.
+        for(double Side:{-1.,1.})
+        {
+            FVector2D A=Shoe+FVector2D(Side*2.3,-4.8)*S;
+            for(FVector2D B:{FVector2D(Side*4.5,-5.5),FVector2D(Side*5.3,1.),
+                             FVector2D(Side*3.7,4.3),FVector2D(0.,5.6)})
+            {
+                B=Shoe+B*S;
+                DrawLine(A.X,A.Y,B.X,B.Y,Jade,2.1f*S);
+                A=B;
+            }
+        }
+    }
     const double Theta=FMath::DegreesToRadians(PC->GetControlRotation().Yaw);
     auto Dir=FVector2D(FMath::Sin(Theta),-FMath::Cos(Theta))*S;
     auto Right=FVector2D(-Dir.Y,Dir.X);

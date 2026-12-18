@@ -424,6 +424,7 @@ void ARoamController::InspectWynd()
     const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
     const auto& Row=Mode->WyndHomes();
     const int Tick=InspectionFrame++;
+    if(FParse::Param(FCommandLine::Get(),TEXT("ValeCellarCheck"))) { InspectCellar(Tick); return; }
     static const bool Film=FParse::Param(FCommandLine::Get(),TEXT("ValeThreshold"));
     static const bool Armory=FParse::Param(FCommandLine::Get(),TEXT("ValeArmory"));
     static const bool Close=FParse::Param(FCommandLine::Get(),TEXT("ValeVesperCheck"));
@@ -516,7 +517,8 @@ void ARoamController::InspectWynd()
     static FVector From;
     if(!Tick)
     {
-        Passed=Row.Num()==int(EWyndHome::Count);
+        Passed=Row.Num()>int(EWyndHome::Ripper)+1;
+        for(int I=0;I<Row.Num();++I) Passed&=Row[I].LeafIndex==I;
         bMinimap=false;
         Preferences.Rain=2;
     }
@@ -561,16 +563,16 @@ void ARoamController::InspectWynd()
     auto Check=[&](bool OK,const TCHAR* Name)
     {
         UE_LOG(LogTemp,Display,TEXT("WYND_CHECK %s %s %d %s"),OK?TEXT("PASS"):TEXT("FAIL"),Name,
-               int(Door.Home),*Point().ToString());
+               Door.LeafIndex,*Point().ToString());
         Passed&=OK;
     };
     auto Shot=[&](const TCHAR* Name)
     {
-        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Home%02d%s"),int(Door.Home),Name),false,false);
+        FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Home%02d%s"),Door.LeafIndex,Name),false,false);
     };
     // The town and camera run at 60 Hz. Keep the 30 Hz entrance reel
     // on the real interaction path, cutting just before the lighting change.
-    if(CloseFilm && T>=2 && T<152 && T%2==0)
+    if(CloseFilm && Index<First+4 && T>=2 && T<152 && T%2==0)
         FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("CloseDoor%03d.png"),
             (Index-First)*75+(T-2)/2),false,false);
     if(Door.HasGarret() && T>=Duration)
@@ -706,7 +708,7 @@ void ARoamController::InspectWynd()
             if(Resident.IsValid())
             {
                 Head=Resident->GetSocketLocation(TEXT("Head"));
-                Check(!Resident->IsComponentTickEnabled() && Resident->HasExpression(NightStreet),TEXT("stationary"));
+                Check(!Resident->AtHatch() && Resident->HasExpression(NightStreet),TEXT("stationary"));
             }
         }
         if(!CloseFilm) Shot(NightStreet?TEXT("Night"):TEXT("Day"));

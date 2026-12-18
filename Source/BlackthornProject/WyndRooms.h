@@ -6,7 +6,9 @@
 enum class EWyndHome : uint8
 {
     Inn, Cooper, Armory, Weaver, Chandler, Fisher, Mender, Spinner, Brewhouse, NetLoft,
-    Laundress, RagLoft, Smoker, Ripper, Count
+    Laundress, RagLoft, Smoker, Ripper,
+    Saltwife, Cobbler, Carter, Charwoman, Widow, Potter, Tallow, Trapper,
+    Lodging, Sailmaker, SpinnerLoft, Count
 };
 
 struct FWyndDoor
@@ -15,9 +17,10 @@ struct FWyndDoor
     FVector Out;
     EWyndHome Home;
     bool Passage=false;
-    FVector HouseScale=FVector::OneVector;
     FVector RoomScale=FVector::OneVector;
-    int32 Form=-1;
+    int32 Variant=0;
+    int32 Household=0;
+    int32 LeafIndex=INDEX_NONE;
     static constexpr double Reveal=.48;
     static constexpr double Opening=.634;
     const TCHAR* Prompt() const;
@@ -28,8 +31,10 @@ struct FWyndDoor
     bool HasGarret() const
     {
         return Home==EWyndHome::Inn || Home==EWyndHome::Cooper ||
-               Home==EWyndHome::Weaver || Home==EWyndHome::NetLoft || Home==EWyndHome::RagLoft;
+               Home==EWyndHome::Weaver || Home==EWyndHome::NetLoft || Home==EWyndHome::RagLoft ||
+               Home==EWyndHome::Lodging || Home==EWyndHome::Sailmaker || Home==EWyndHome::SpinnerLoft;
     }
+    FVector Threshold() const { return Sill-Out*Reveal; }
     FVector Inside(double X,double Y,double Z) const
     {
         return Sill-Out*(Reveal+X*RoomScale.X)+(FVector::UpVector^Out)*((Jamb()-Y)*RoomScale.Y)

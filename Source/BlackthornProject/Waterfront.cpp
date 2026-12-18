@@ -4,6 +4,11 @@
 
 bool AWalker::InWater() const { return Wave && Wave->IsWading(); }
 
+void AWalker::StirPool(FVector Point,FVector Velocity)
+{
+    if(Wave) Wave->PoolFootfall(Point,Velocity,GetWorld()->GetTimeSeconds());
+}
+
 void AWalker::ClearWater()
 {
     Spray=0.f;

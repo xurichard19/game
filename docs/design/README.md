@@ -15,9 +15,9 @@ The castle holds the west bank and the church holds the east. Both can afford ca
 
 ## Bell Hollows
 
-Open the [underground survey and day/night tour](Hollows.html) to follow the passages beneath West Brae. In the game, press **M** and select **Bell Hollows** to reach the Cart Door. The rope rail descends nine metres to Hewers’ Hall. The cart marks the split between the upper walk and Black Mere.
+Open the [underground survey and day/night tour](Hollows.html) to follow the passages beneath West Brae. Press **M** and select **Bell Hollows** to reach the Cart Door. The natural ramp drops nine metres to Hewers’ Hall. Head north along the dry shelf past the calcite column in Bell Vault and climb to Raven’s Cleft.
 
-The dry shelf runs past the cracked bell and up to the windlass and Raven’s Cleft. The three low paths meet in the shallows. Follow the eastern path to the clerk’s desk, then go north for the Wax Chapel or south for the Ward Grille. The grille lifts when approached from inside and stays open for the rest of the session.
+The eastern branch descends to [Black Mere](Hollows.html#Shore/Day). A single carrying lantern marks the knight on the east bank. Cross the shallows to return north to Bell Vault or take the southeast ramp to Three Ways. Its northern branch ends in the blind chamber. The southern passage leads to Ward Mouth.
 
 ## The Black Keep
 

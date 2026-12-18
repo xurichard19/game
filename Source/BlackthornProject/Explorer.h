@@ -24,7 +24,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void Landed(const FHitResult& Hit) override;
     virtual void CalcCamera(float Dt, FMinimalViewInfo& ViewInfo) override;
+    void TakeUppercut();
     bool InWater() const;
+    void StirPool(FVector Point,FVector Velocity);
     void ClearWater();
     void TryStartSlide();
     bool ContinueSlide(float Dt,bool CancelPressed);
@@ -45,6 +47,7 @@ private:
     TArray<FVector> RainSeeds, RainVertices;
     FVector LastRoofProbe = FVector::ZeroVector;
     float LandingAge = 1.f, LandingDrop = 0.f;
+    float UppercutAge=1.f;
     float Gait = 0.f, EyeDrop = 0.f;
     double SlideTime = 0., SlideSpeedScale = 0.;
     float WalkBraking = 0.f, WalkFrictionFactor = 0.f;
@@ -81,6 +84,8 @@ public:
     const TCHAR* DoorPrompt() const;
     const TCHAR* InteractionPrompt() const;
     bool Riding() const { return Ride.IsValid(); }
+    bool HorsePosition(FVector& Position) const;
+    void ReinMotion(FVector& Offset,FRotator& Tilt) const;
     bool RiderCamera(FMinimalViewInfo& View) const;
     int32 PickupSlot() const;
     const Roam::FControls& Controls() const { return Preferences; }
@@ -118,6 +123,7 @@ private:
     const struct FWyndDoor* FacingHome() const;
     bool CrossThreshold(const struct FWyndDoor& Door);
     void InspectWynd();
+    void InspectCellar(int Tick);
     void FilmWynd(const struct FWyndDoor& Door,int Tick);
     void InspectSidearm(const struct FWyndDoor& Door,int Tick);
     void InspectPrimary(const struct FWyndDoor& Door,int Tick);
@@ -130,8 +136,10 @@ private:
     bool bKeepReview=false;
     void InspectKeep();
     void InspectHollows();
+    void InspectRegent();
     void InspectChurch();
     void InspectFigures();
+    UPROPERTY() TObjectPtr<class AVillageWalk> VillagePreview;
     void VisitHorse();
     void InspectHorse();
     void InspectWyndHorse();
@@ -150,10 +158,8 @@ private:
     bool bLightingCheck = false, bWeatherCheck = false;
     bool bInspect = false;
     bool bSmoke = false;
-    bool bStairsCheck = false;
-    bool bFordCheck = false, bJumpCheck = false, bCrownCheck = false, bVisitsCheck = false;
+    bool bFordCheck = false, bJumpCheck = false, bVisitsCheck = false;
     double JumpOriginZ = 0., JumpApex = 0.;
-    FVector InspectionStart = FVector::ZeroVector;
     int32 InspectionFrame = 0;
     void Press(const FKey& Key,bool bDown);
     TSharedPtr<struct FValeWalk> WalkCheck;

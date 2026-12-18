@@ -1,5 +1,6 @@
 #include "Orra.h"
 #include "WyndFire.h"
+#include "VesperHatch.h"
 #include "FigureMovement.h"
 #include "Explorer.h"
 #include "GroundsMode.h"
@@ -365,6 +366,18 @@ const TCHAR* ARoamController::DoorPrompt() const
     if(!GetCharacter() || !GetCharacter()->GetCharacterMovement()->IsMovingOnGround()) return nullptr;
     const auto Here=Room();
     const auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
+    if(Here==EOrraRoom::Wynd && Mode->OccupiedHome() && Mode->OccupiedHome()->Home==EWyndHome::Ripper)
+    {
+        const auto* Hatch=Mode->WyndInterior()->FindComponentByClass<UVesperHatch>();
+        const auto& Door=*Mode->OccupiedHome();
+        const FVector P=Door.Local(GetPawn()->GetActorLocation()/Survey::WorldScale);
+        const FVector Look=Door.View(0.,0.).UnrotateVector(GetControlRotation().Vector());
+        if(Mode->RipperDoorShut() && P.Z>.35 && P.X<2.25 && Look.X<-.43 &&
+           FMath::Abs(P.Y-Door.Jamb())<1.45 && FMath::Abs(P.Y-Door.Jamb()-P.X*Look.Y/Look.X)<.98)
+            return TEXT("Open the front door");
+        if(Hatch && Hatch->CanOpen(P,Look))
+            return TEXT("Open the cellar hatch");
+    }
     if(Here==EOrraRoom::Outside)
     {
         if(const auto* Door=FacingHome()) return Door->Prompt();
@@ -382,13 +395,22 @@ const TCHAR* ARoamController::DoorPrompt() const
 bool ARoamController::TakeDoor()
 {
     if(!DoorPrompt()) return false;
+    auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
+    if(Room()==EOrraRoom::Wynd && Mode->RipperDoorShut())
+    {
+        Mode->OpenRipperExit();
+        Wynd::LatchSound(GetPawn());
+        return true;
+    }
+    if(Room()==EOrraRoom::Wynd && Mode->WyndInterior())
+        if(auto* Hatch=Mode->WyndInterior()->FindComponentByClass<UVesperHatch>())
+            return Hatch->Open(GetPawn());
     if(const auto* Door=FacingHome())
     {
         if(!CrossThreshold(*Door)) return false;
         Wynd::LatchSound(GetPawn());
         return true;
     }
-    auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>();
     auto* Walker=CastChecked<AWalker>(GetPawn());
     if(FacingGate())
     {

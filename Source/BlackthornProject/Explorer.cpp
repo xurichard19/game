@@ -1,4 +1,5 @@
 #include "Explorer.h"
+#include "VillageWalk.h"
 #include "Hollows.h"
 #include "DynamicRHI.h"
 #include "RenderTimer.h"
@@ -165,9 +166,18 @@ void AWalker::Hoofbeat(FVector Point,float Strength,bool Front)
     Hooves.Strike(FHoofSounds::Surface(Point,InWater(),Wood),Strength,Front);
 }
 
+void AWalker::TakeUppercut()
+{
+    // The ordinary capsule and gravity handle the jump and any low roof.
+    // Horizontal impulse is shared with the regular gauntlet contact.
+    LaunchCharacter(FVector(0.,0.,FMath::Max(291.,GetVelocity().Z)),false,true);
+    UppercutAge=0.f;
+}
+
 void AWalker::Tick(float Dt)
 {
     Super::Tick(Dt);
+    UppercutAge=FMath::Min(1.f,UppercutAge+Dt);
     auto* Movement=GetCharacterMovement();
     const auto* PC=Cast<ARoamController>(GetController());
     const bool Mounted=PC && PC->Riding();
@@ -184,9 +194,6 @@ void AWalker::Tick(float Dt)
     const EOrraRoom Here=PC?PC->Room():EOrraRoom::Outside;
     const bool Inside=Here!=EOrraRoom::Outside;
     const bool Home=Here==EOrraRoom::Wynd;
-    if(!Inside)
-        if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>())
-            Mode->ApproachGrille(GetActorLocation()/Survey::WorldScale,Dt);
     if(!Inside && FApp::CanEverRender())
         if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>())
         {
@@ -197,6 +204,9 @@ void AWalker::Tick(float Dt)
     // once under the ridge while keeping weather on the outside stone.
     const FVector GroundPoint=GetActorLocation()/Survey::WorldScale;
     const bool InRock=!Inside && Hollows::UnderHill(GroundPoint);
+    if(FApp::CanEverRender())
+        if(auto* Mode=GetWorld()->GetAuthGameMode<AGroundsMode>())
+            Mode->SetHollowLight(InRock?Hollows::SkyCover(GroundPoint):0.f);
     const int32 Rain=PC && (!Inside || Exposed) ? PC->Controls().Rain : 0;
     if(Rain!=LastRain)
     {
@@ -339,6 +349,37 @@ void ARoamController::BeginPlay()
     LoadControls();
     SetOverlay(Roam::EOverlay::None);
     if(FParse::Param(FCommandLine::Get(),TEXT("ValeHorse"))) VisitHorse();
+    if(FParse::Param(FCommandLine::Get(),TEXT("WyndVillage")))
+    {
+        JumpToLandmark(ELandmark::Wynd);
+        if(bInspect)
+        {
+            bMinimap=false;
+            SetLighting(FParse::Param(FCommandLine::Get(),TEXT("AuditNight")));
+            GetCharacter()->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+        }
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("ValeVillagers")))
+    {
+        if(bInspect)
+        {
+            // The original three-rig comparison is an offline capture only.
+            VillagePreview=GetWorld()->SpawnActor<AVillageWalk>();
+            if(VillagePreview) VillagePreview->Prepare();
+            GetPawn()->SetActorLocation(Survey::MarketSpawn()-FVector(0.,9.,0.)*Survey::WorldScale);
+            SetControlRotation(FRotator(-8.,-90.,0.));
+            bMinimap=false;
+            SetLighting(FParse::Param(FCommandLine::Get(),TEXT("AuditNight")));
+            GetCharacter()->GetCharacterMovement()->SetMovementMode(MOVE_Flying);
+        }
+        else
+        {
+            const auto& Block=Survey::Streets()[1];
+            FinishTravel((Block.A+FVector::UpVector*1.01)*Survey::WorldScale,FRotator(-4.,(Block.B-Block.A).Rotation().Yaw,0.));
+        }
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("RegentVisit")))
+        FinishTravel(FVector(229.94,-365.42,79.16)*Survey::WorldScale,FRotator(2.,81.,0.));
     if(FParse::Param(FCommandLine::Get(),TEXT("ValeVesper")))
     {
         JumpToLandmark(ELandmark::Town);
@@ -615,6 +656,11 @@ void ARoamController::PlayerTick(float Dt)
     auto* Walker = GetCharacter();
     if(!Walker) return;
     if (bSmoke && CheckWalk(++InspectionFrame)) return;
+    if(VillagePreview)
+    {
+        VillagePreview->Advance(*this,Dt,bInspect);
+        if(bInspect) return;
+    }
     static const bool FigureReel=FParse::Param(FCommandLine::Get(),TEXT("ValeCastReel"));
     if(bInspect && FigureReel) { InspectFigures(); return; }
     static const bool HorseReview=FParse::Param(FCommandLine::Get(),TEXT("ValeHorseCheck"));
@@ -622,6 +668,7 @@ void ARoamController::PlayerTick(float Dt)
     if(bInspect && HorseReview && !RideReview) { InspectHorse(); return; }
     if(auto* Grounds=GetWorld()->GetAuthGameMode<AGroundsMode>())
     {
+        if(Grounds->Villagers && Grounds->Villagers->Patrol(*this,Dt,bInspect)) return;
         if(Grounds->ChurchOpen()) Grounds->UpdateChurch(Walker->GetActorLocation()/Survey::WorldScale,Dt);
         if(Grounds->OccupiedHome()) Grounds->UpdateHouse(Walker->GetActorLocation()/Survey::WorldScale,Dt);
     }
@@ -644,6 +691,8 @@ void ARoamController::PlayerTick(float Dt)
         else Mode->UpdateKeep(P-FVector(Survey::GateDepth,0.,0.));
     }
     static const bool CaveReview=FParse::Param(FCommandLine::Get(),TEXT("HollowsCheck"));
+    static const bool RegentReview=FParse::Param(FCommandLine::Get(),TEXT("RegentCheck"));
+    if(bInspect && RegentReview) { InspectRegent(); return; }
     if(bInspect && RideReview) InspectRide();
     else if(bInspect && CaveReview) InspectHollows();
     else if(bKeepReview) InspectKeep();

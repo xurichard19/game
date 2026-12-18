@@ -24,8 +24,9 @@ Run `.\Play.cmd cast` to [watch the characters walk High Wynd](docs/assets.md#cu
 | WASD / Mouse | Move / Look |
 | Shift / Space | Sprint / Jump |
 | C | Hold to crouch silently. Tap while sprinting for a 0.7-second slide, or keep holding to stay low. Press Space or tap C again at any point to cancel and steer immediately. |
-| E | Mount the horse in High Wynd, dismount on clear ground, use a doorway or take an item at the armory prompt |
-| On horseback | W to walk, Shift + W to sprint, A/D to steer, S to back up, mouse to aim, Space to jump. Equipped weapons stay in hand and use the same controls as on foot. |
+| E | Mount the horse beside you at Market Bridge, dismount on clear ground, use a doorway or take an item at the armory prompt |
+| On horseback | W to walk, Shift + W to sprint, A/D or left/right arrows to steer, S to back up, mouse to aim, Space to jump. Weapons use the same controls as on foot. |
+| Horseshoe marker | Find the horse on the map and minimap. It wanders near the bridge until ridden, then near the last dismount. |
 | 1 / 2 / 3 | Select primary / pistol / knife |
 | Mouse wheel | Scroll up toward the primary or down toward the knife. Stops at either end. |
 | Left click | Tap for one shot or swing. Hold for automatic fire with a primary or to chain knife swings. |
@@ -36,9 +37,9 @@ Run `.\Play.cmd cast` to [watch the characters walk High Wynd](docs/assets.md#cu
 
 Click a location on the map to fast travel. At a door, face it and press **E** to swing it open. You can wait, walk through or turn back. Walk out the same way without pressing **E** again.
 
-The castle, St Orra's and the fourteen homes in [High Wynd](docs/architecture.md#high-wynd-homes) and [Vesper Close](docs/architecture.md#vesper-close) share the outdoor map. At St Orra's, follow the aisle to the compass and turn right. The crypt door opens onto two flights of stone steps beneath the church.
+The castle, St Orra's and the 53 homes in [High Wynd](docs/architecture.md#high-wynd-homes) and [Vesper Close](docs/architecture.md#vesper-close) share the outdoor map. At St Orra's, follow the aisle to the compass and turn right. The crypt door opens onto two flights of stone steps beneath the church.
 
-In Vesper Close, visit the laundress, climb the ragpicker’s stairs or follow the southeast lane past the smokehouse. Look for a low copper lantern to the right of a narrow door near the far junction. The Ripper stands inside beside the curtained screen.
+All 43 houses in Vesper Close open with **E**. Watch the corners as you leave the crossing. The Ripper slips away as you approach his house, about 65 m southeast of the map pin. Follow the lane past the smokehouse to a low copper lantern on the right doorpost. Inside, stand at the near end of the wooden hatch, look down and press **E** to open it. You can walk down into the workshop and back up.
 
 The inn, cooper's house, weaver's house and net loft have stairs on the right leading to furnished upper rooms. The [earlier Moon Inn walkthrough](docs/views/WyndWalk.mp4) shows the old door animation.
 

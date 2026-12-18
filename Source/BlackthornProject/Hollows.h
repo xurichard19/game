@@ -3,15 +3,16 @@
 #include "Survey.h"
 
 namespace Masonry { struct FWorkshop; }
-class UGroundsMesh;
 namespace Hollows
 {
+    bool InBlackMere(FVector P);
+    float SkyCover(FVector P);
     inline bool UnderHill(FVector P)
     {
         return P.Y< -280. && P.Y> -460. && P.X>160. && P.X<350.
             && P.Z+2.5<Survey::Elevation(P.X,P.Y);
     }
-    UGroundsMesh* Build(AActor* Estate,Masonry::FWorkshop& Kit);
+    void Build(AActor* Estate,Masonry::FWorkshop& Kit);
     // The pool discs sit inside the shell. The stone floor determines the
     // actual shoreline and continuous wading depth.
     struct FPool { double N,E,Level,Radius; };

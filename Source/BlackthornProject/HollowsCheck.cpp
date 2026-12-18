@@ -31,8 +31,9 @@ void ARoamController::InspectHollows()
         {TEXT("Grille"),201,311,96.5,2,0},
         {TEXT("Ward"),187,327,97,4,41},
         {TEXT("LowRoad"),108,277,83,-10,54},
-        {TEXT("Mere"),116,271,80,-5,111,true},
-        {TEXT("Shore"),128,272,78,8,148},
+        {TEXT("Mere"),116,271,78.42,2,84,true},
+        {TEXT("Shore"),128,272,78,4,77},
+        {TEXT("Lantern"),136.1,270,78.4,-6,80},
         {TEXT("Climb"),126,252,82,6,-82},
         {TEXT("Chapel"),185,213,94,-4,0}
     };
@@ -54,8 +55,7 @@ void ARoamController::InspectHollows()
     {
         FCollisionQueryParams Q(SCENE_QUERY_STAT(HollowTest),false,GetPawn());
         int Probes=0;
-        // Rays pierce both sides of each underground chamber. Test the
-        // closed gate from outside before the walker triggers its lift.
+        // Rays pierce both sides of each underground chamber.
         auto Blocked=[&](FVector A,FVector B)
         {
             ++Probes;
@@ -66,7 +66,13 @@ void ARoamController::InspectHollows()
                 ++Faults;
             }
         };
-        Blocked({192.,-299.,97.3},{198.,-299.,97.3});
+        // The former gate is an open rock passage in both directions.
+        ++Probes;
+        if(GetWorld()->LineTraceTestByChannel({19200.,-29900.,9730.},{19800.,-29900.,9730.},ECC_Pawn,Q))
+        {
+            UE_LOG(LogTemp,Warning,TEXT("HOLLOW_BLOCK Ward passage"));
+            ++Faults;
+        }
         // Walk the irregular transition from the two-metre terrain grid
         // to the much finer rock skin. Include both sides of each seam.
         for(double N=173.; N<=317.; N+=.25)
@@ -140,7 +146,7 @@ void ARoamController::InspectHollows()
         if(++Leg==Line.Num())
         {
             // Only the three low branches enter the mere. The loop past
-            // the bell is high enough to leave the player's feet dry.
+            // the upper pool is high enough to leave the player's feet dry.
             const bool LowRoute=Pass/2>=6 && Pass/2<=8;
             if(Wading!=LowRoute)
             {

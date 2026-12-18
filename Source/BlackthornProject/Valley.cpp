@@ -166,15 +166,18 @@ namespace
         TArray<uint8> Exposure;
         Exposure.Init(128,Size*Size);
         constexpr int Radius=264;
-        for(int I=Half-Radius;I<=Half+Radius;I+=2)
-        for(int J=Half-Radius;J<=Half+Radius;J+=2)
+        ParallelFor(TEXT("CanopyExposure"),Radius+1,8,[&](int Row)
         {
-            const double Crown=Survey::Canopy(V(Axis[I],Axis[J],0.));
-            Exposure[I*Size+J]+=uint8(127.*Crown*Survey::Fade(560.,500.,FMath::Max(FMath::Abs(Axis[I]),FMath::Abs(Axis[J]))));
-        }
-        for(int I=Half-Radius;I<=Half+Radius;I+=2)
-        for(int J=Half-Radius+1;J<Half+Radius;J+=2)
-            Exposure[I*Size+J]=(Exposure[I*Size+J-1]+Exposure[I*Size+J+1])/2;
+            const int I=Half-Radius+2*Row;
+            auto* Line=Exposure.GetData()+I*Size;
+            for(int J=Half-Radius;J<=Half+Radius;J+=2)
+            {
+                const double Crown=Survey::Canopy(V(Axis[I],Axis[J],0.));
+                Line[J]+=uint8(127.*Crown*Survey::Fade(560.,500.,FMath::Max(FMath::Abs(Axis[I]),FMath::Abs(Axis[J]))));
+            }
+            for(int J=Half-Radius+1;J<Half+Radius;J+=2)
+                Line[J]=(Line[J-1]+Line[J+1])/2;
+        });
         for(int I=Half-Radius+1;I<Half+Radius;I+=2)
         for(int J=Half-Radius;J<=Half+Radius;++J)
             Exposure[I*Size+J]=(Exposure[(I-1)*Size+J]+Exposure[(I+1)*Size+J])/2;
@@ -335,14 +338,17 @@ namespace
                 const int Row=FMath::RoundToInt((P.X-Greywater::South)/Step);
                 const double Side=P.Y-Survey::Channel(P.X);
                 for(int I=FMath::Max(0,Row-16);I<=FMath::Min(Row+4,Rows);++I)
-                for(int J=0;J<=W;++J)
                 {
-                    const int K=I*(W+1)+J;
-                    const double Trail=P.X-Ripples.Pos[K].X/Survey::WorldScale;
+                    const int Start=I*(W+1);
+                    const double Trail=P.X-Ripples.Pos[Start].X/Survey::WorldScale;
                     const double Along=Trail/((Trail>0.?5.6:1.2)*R+.81);
-                    const double Cross=(Ripples.UV[K].Y-Side)/(R*1.29+.51);
-                    const double Wet=1.-Survey::Fade(.09,1.,Cross*Cross+Along*Along);
-                    Ripples.Paint[K].B=FMath::Max(Ripples.Paint[K].B,uint8(Wet*255.));
+                    if(Along*Along>=1.) continue; // The entire row is outside the wake.
+                    for(int K=Start;K<=Start+W;++K)
+                    {
+                        const double Cross=(Ripples.UV[K].Y-Side)/(R*1.29+.51);
+                        const double Wet=1.-Survey::Fade(.09,1.,Cross*Cross+Along*Along);
+                        Ripples.Paint[K].B=FMath::Max(Ripples.Paint[K].B,uint8(Wet*255.));
+                    }
                 }
             }
         }
@@ -531,6 +537,8 @@ void ValeTerrain(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* L
 {
     Relief(Owner,Surface,Plots);
     Batch ShelfMesh;
+    constexpr int ShelfQuads=500*6;
+    ShelfMesh.Reserve(4*ShelfQuads,2*ShelfQuads);
     // A continuous submerged shelf follows the channel. The ford is ankle
     // to shin deep. The centre of the gorge is deeper, but always escapable.
     auto Shelf=[](double N,int Column)

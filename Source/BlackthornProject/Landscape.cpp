@@ -56,8 +56,8 @@ namespace Masonry
             {
                 const V Edge=Centre+Offset;
                 Gap=FMath::Max(Gap,Edge.Z-FloorAt(Edge.X,Edge.Y));
+                if(Gap>Limit) return false;
             }
-            if(Gap>Limit) return false;
             Centre.Z-=Gap;
             return true;
         }
@@ -2067,6 +2067,9 @@ namespace Masonry
             void Plant(AActor* Owner,UMaterialInterface* Surface,UMaterialInterface* Leaves)
             {
                 const double Begin=FPlatformTime::Seconds();
+                // Capacity hints from VALE_UNDERWOOD for the two largest instance batches.
+                Sward.Reserve(110000);
+                Bent.Reserve(56000);
                 Grove(false);
                 Grove(true);
                 // The field structures occupy open moor. Mark their footprints

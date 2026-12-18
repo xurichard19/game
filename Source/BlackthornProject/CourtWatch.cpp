@@ -352,9 +352,7 @@ void UCourtWatch::TickComponent(float DeltaTime,ELevelTick Type,FActorComponentT
     Time+=Dt;
     auto& Pose=Body->BoneSpaceTransforms;
     const double Frame=FMath::Fmod(Time*30.,double(Idle->IdleFrames));
-    const int I=int(Frame),J=(I+1)%Idle->IdleFrames;
-    for(int K=0;K<Pose.Num();++K)
-        Pose[K].Blend(Idle->Samples[I*Pose.Num()+K],Idle->Samples[J*Pose.Num()+K],Frame-I);
+    Idle->Loop(0,Idle->IdleFrames,Frame,Pose.Num()).Write(Pose);
     AnimateLids();
     Pose[0].SetRotation(YawQ(Facing));
     Pose[Pelvis].AddToTranslation({Shift,0.,-Drop});

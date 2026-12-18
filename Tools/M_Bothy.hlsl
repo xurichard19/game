@@ -109,6 +109,14 @@ else if(id==34 || id==25 || id==38) {
     Rough=.296+.31*oxide;
     Spec=.46;
 }
+else if(id==83) {
+    // Old bone, polished on the high spots with ochre caught in the pores.
+    float pore=smoothstep(.64,.92,.56*stain+.48*relief.g+.35*grit.x);
+    float earth=saturate(.59*(1.-ao)+.27*(1.-stain)+.33*pore);
+    col*=lerp(float3(1.08,1.03,.91),float3(.47,.31,.17),earth);
+    slope=relief*.15+grit*.11;
+    Rough=.59+.24*earth;
+}
 else if(id==51) {
     float pulse=4.5+.72*sin(6.*TimeSec+8.*p.y)+.56*sin(11.*TimeSec+13.*p.x);
     Glow=tint*pulse*(.74+.26*ao);
@@ -135,16 +143,33 @@ float2 seepDx=ddx(seep),seepDy=ddy(seep);
     float3 room=p-CloseSill.xyz;
     float3 gritStone=RockColor.SampleGrad(RockColorSampler,seep,seepDx,seepDy).rgb;
     float vein=saturate(dot(gritStone,float3(2.7,5.2,1.4))+.21*relief.x+.15*stain);
+    float cellar=1.-smoothstep(-1.,-.3,room.z);
+    float height=room.z+cellar*3.32;
     float waterline=.34+.57*vein+.063*relief.y;
-    float damp=1.-smoothstep(waterline-.36,waterline+.03,room.z);
+    float damp=1.-smoothstep(waterline-.36,waterline+.03,height);
     float corner=.29+.71*smoothstep(.04,.72,vein+.13*relief.y);
     float mud=1.-smoothstep(.24,2.24,length(room.xy)+.61*vein);
-    float wet=saturate(corner*damp+.5*mud*damp)*CloseSill.w;
+    float wet=saturate(corner*damp+.5*mud*damp)*saturate(CloseSill.w);
     // Hearth tar clings under beams. Foot traffic polishes the wet flags.
     float tar=smoothstep(2.04,2.91,room.z+.44*vein)*(1.-smoothstep(3.,3.46,room.z));
-    col*=lerp(1.,float3(.45,.39,.35),tar*CloseSill.w);
+    col*=lerp(1.,float3(.45,.39,.35),tar*saturate(CloseSill.w));
     col*=lerp(1.,float3(.31,.36,.24),wet);
     Rough=lerp(Rough,id==43?.33:.58,wet);
+    [branch] if(CloseSill.w>1.1 && (id==32 || id==39 || id==45 || id==43)) {
+        // Overlapping blooms on the lime, thin spreading margins and
+        // rain trails from above. Fade the film where boots wear it off.
+        float2 fine=seep*float2(3.9,2.7);
+        float3 spores=RockColor.SampleGrad(RockColorSampler,fine,seepDx*float2(3.9,2.7),seepDy*float2(3.9,2.7)).rgb;
+        float dust=saturate(dot(spores,float3(3.,7.,2.)));
+        float rim=1.-smoothstep(.03,1.68,height)+.78*smoothstep(1.68,3.01,height);
+        float bloom=.42*vein+.31*dust+.21*stain+.23*rim+.086*relief.x+.12*(1.-ao);
+        if(id==43) bloom-=.15;
+        float colony=smoothstep(.51,.68,bloom);
+        col*=lerp(1.,float3(.41,.52,.295),colony);
+        col*=lerp(1.,float3(.18,.21,.19),smoothstep(.698,.834,bloom));
+        slope+=relief*.19*colony;
+        Rough=lerp(Rough,.68,colony*.74);
+    }
 }
 Bump=normalize(float3(slope,1.));
 return max(.0001,col*lerp(.24,1.,ao));

@@ -102,7 +102,7 @@ void AGroundsMode::PrepareInteriors(FVector Position)
         if(Range>FMath::Square((Near+19.)*Survey::WorldScale)) { Assets.Reset(); return; }
         if(Assets || Range>FMath::Square(Near*Survey::WorldScale)) return;
         TArray<FSoftObjectPath> Paths;
-        Paths.Reserve(Models.size()+1);
+        Paths.Reserve(Models.size()+(&Assets==&KeepAssets?3:1));
         Paths.Emplace(Asset);
         if(&Assets==&KeepAssets)
         {
@@ -115,7 +115,7 @@ void AGroundsMode::PrepareInteriors(FVector Position)
             UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths));
     };
     Warm(FordAssets,Survey::FordPin()/Survey::WorldScale,TEXT("/Game/Figures/ValeSorcerer_Steps.ValeSorcerer_Steps"),{},82.);
-    if(FordAssets && FordAssets->HasLoadCompleted() && !FordMage)
+    if(!FordMage && FordAssets && FordAssets->HasLoadCompleted())
     {
         FordMage=SpawnStaticGroup(FVector::ZeroVector);
         UFigureMovement::AtFord(FordMage);
@@ -128,7 +128,7 @@ void AGroundsMode::PrepareInteriors(FVector Position)
     // The outer road sees the west ledge independently of the gate.
     Warm(WatchAssets,Survey::Postern(),TEXT("/Game/Figures/ValeHeadsman_Steps.ValeHeadsman_Steps"),
         {TEXT("YardRelics"),TEXT("YardOssuary")},77.);
-    if(WatchAssets && WatchAssets->HasLoadCompleted()) PostExecutioner();
+    if(!CliffWatch && WatchAssets && WatchAssets->HasLoadCompleted()) PostExecutioner();
     if(!WatchAssets && CliffWatch)
     {
         CliffWatch->Destroy();

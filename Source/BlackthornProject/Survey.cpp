@@ -126,16 +126,16 @@ namespace Survey
                 {72,188,102},{76,182,104},Loft});
             Way({Loft,{96,174,107},{104,180,108},{104,186,109},{111,187,110},{115,193,111.5},
                 {124,195,112.5},{131,195,113},{141,195,113}});
-            // Ward passage and the grille, approached from the counting room.
+            // The Ward passage opens directly onto the lower hillside.
             Way({Vault,{103,214,91},{109,207,92},{121,207,93},{126,214,94},{138,212,94},
                 {143,219,94},{141,228,93},{150,235,92},{160,236,92},{166,245,91},{165,254,91},Tally});
             Way({Tally,{180,266,91},{185,273,92},{183,282,92},{190,288,93},{203,285,94},
                 {207,291,95},{201,299,96},{201,311,96.5},{194,320,97},{187,327,97}});
             // All three approaches touch the same shallow limestone shelf.
             Way({Hewers,{83,273,90},{89,280,89},{89,288,88},{98,290,87},{106,285,85},
-                {108,277,83},{116,271,80},Mere});
-            Way({Mere,{131,261,80},{126,252,82},{117,251,83},{112,243,85.5},{102,241,87},{96,235,89},Vault});
-            Way({Mere,{140,275,81},{147,282,83},{155,280,85},{156,271,88},{162,265,90},Tally});
+                {108,277,83},{116,271,78.42},Mere});
+            Way({Mere,{131,261,78.42},{126,252,82},{117,251,83},{112,243,85.5},{102,241,87},{96,235,89},Vault});
+            Way({Mere,{140,275,78.42},{147,282,83},{155,280,85},{156,271,88},{162,265,90},Tally});
             Way({Tally,{176,253,92},{187,250,92},{193,243,93},{191,234,93},{184,231,94},
                 {180,223,94},{185,213,94}});
             return Walks;
@@ -145,7 +145,15 @@ namespace Survey
 
     // River cross sections use northing, centreline and half-width. A cubic curve
     // prevents the current and bank texture from kinking at the survey stations.
-    static FVector River(double X)
+    struct FRiverSection
+    {
+        double North;
+        FVector Bed;
+        double Centre() const {return Bed.Y+1.1*Noise(North,51.,14.);}
+        double HalfWidth() const {return Bed.Z+1.4*Noise(North,-27.,12.);}
+    };
+
+    static FRiverSection River(double X)
     {
         static const FVector Bed[]={{-500,33,21},{-444,47,22},{-391,28,19},{-328,-27,20},{-287,-31,19},{-216,7,21},{-178,15,19},{-117,13,16},{-52,21,14},{20,10,12},{68,-3,10},{120,10,8.5},{155,16,8},{230,53,10},{287,67,12},{346,42,13},{385,-11,14},{432,-35,16},{500,-11,17}};
         constexpr int32 End=UE_ARRAY_COUNT(Bed)-1;
@@ -153,12 +161,21 @@ namespace Survey
         while(I<End-1 && X>Bed[I+1].X) ++I;
         const FVector A=Bed[FMath::Max(0,I-1)], B=Bed[I], C=Bed[I+1], D=Bed[FMath::Min(End,I+2)];
         const double T=FMath::Clamp((X-B.X)/(C.X-B.X),0.,1.);
-        return B+.5*T*(C-A+T*(2.*A-5.*B+4.*C-D+T*(-A+3.*B-3.*C+D)));
+        return {X,B+.5*T*(C-A+T*(2.*A-5.*B+4.*C-D+T*(-A+3.*B-3.*C+D)))};
     }
-    double Channel(double X){return River(X).Y+1.1*Noise(X,51.,14.);}
-    double Radius(double X){return River(X).Z+1.4*Noise(X,-27.,12.);}
+    double Channel(double X){return River(X).Centre();}
+    double Radius(double X){return River(X).HalfWidth();}
     double Water(double X){return (500.+X)*.011+7.18*Fade(-165.,120.,X);}
-    double RiverDistance(double X,double Y){return FMath::Abs(Y-Channel(X))-Radius(X);}
+    double RiverDistance(double X,double Y)
+    {
+        const auto Section=River(X);
+        return FMath::Abs(Y-Section.Centre())-Section.HalfWidth();
+    }
+    FVector Quay(double N,double Bank,double Datum)
+    {
+        const auto Section=River(N);
+        return {N,Section.Centre()+Bank*(Section.HalfWidth()+.75),Datum+(N+178.)*.042};
+    }
 
     namespace Falls
     {
@@ -299,7 +316,8 @@ namespace Survey
                     FVector2f Blend[Size];
                     FMemory::Memzero(Blend);
                     BlendRoads(X,Plan,Line,Blend);
-                    const double Flow=Water(X), Mid=Channel(X), Spread=Radius(X);
+                    const auto Section=River(X);
+                    const double Flow=Water(X), Mid=Section.Centre(), Spread=Section.HalfWidth();
                     const double Rise=Fade(-115.,85.,X);
                     const double Valley=(1.-Fade(63.,188.,X))*Fade(-225.,-136.,X);
                     const double Gorge=Fade(13.,110.,X)*(1.-Fade(130.,208.,X));
@@ -318,7 +336,8 @@ namespace Survey
                         const double Bends=Fade(100.,150.,X)*Fade(-50.,-86.,Y);
                         H=FMath::Lerp(double(C.Level),H,Fade(.55,12.-8.5*Bends,C.Clear));
                         const double Roughness=Noise(X,Y,9.);
-                        const double Shelf=FMath::Lerp(13.,25.,Rise)+13.*Noise(X,Y,36.)+4.*Roughness;
+                        const double ShelfNoise=Noise(X,Y,36.);
+                        const double Shelf=FMath::Lerp(13.,25.,Rise)+13.*ShelfNoise+4.*Roughness;
                         double EdgeHeight=Flow-1.8+R*.19;
                         H=FMath::Lerp(EdgeHeight,FMath::Max(Flow+1.,H),Fade(-2.,FMath::Max(6.,Shelf),R));
                         // The burgh rises in terraces from the working waterfront. Keep the
@@ -355,7 +374,7 @@ namespace Survey
                             // The escarpment curls back north from St Orra's.
                             const double Bend=FMath::Max(0.,-1.08*Y);
                             const double Cliff=Fade(183.,251.,X-Bend+Warp*1.7);
-                            const double Ridge=147.+Warp*2.9+27.*Noise(X,Y,36.)+15.*Fade(265.,345.,X);
+                            const double Ridge=147.+Warp*2.9+27.*ShelfNoise+15.*Fade(265.,345.,X);
                             // Two spurs break the long skyline seen upriver. A
                             // narrower rib supports the needle beside the ledge.
                             const double Crown=FMath::Square((X-277.)/46.)+FMath::Square((Y+13.-Warp)/37.);

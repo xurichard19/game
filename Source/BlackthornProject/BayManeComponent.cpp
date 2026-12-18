@@ -57,6 +57,20 @@ UBayManeComponent* UBayManeComponent::Attach(USkinnedMeshComponent* Horse,bool b
     return Flow;
 }
 
+void UBayManeComponent::Stream(double Speed,double Cycle,double Bank,double Dt)
+{
+    // Drive the travelling ripple with actual forward speed, including
+    // coasting and the jump. Let it decay after the last gallop stride.
+    const double Power=Survey::Fade(2.4,10.3,Speed);
+    StreamLoad=FMath::Lerp(StreamLoad,Power,1.-FMath::Exp(-(Power>StreamLoad?7.:4.8)*Dt));
+    StreamPhase+=Dt*(5.8+1.12*Speed);
+    const double Pulse=.89+.11*FMath::Cos(UE_TWO_PI*Cycle-.84);
+    const FLinearColor Value(StreamLoad*Pulse,StreamPhase,-Bank);
+    Hair->SetVectorParameterValue(TEXT("PrevSlipstream"),bWarm?StreamPose:Value);
+    Hair->SetVectorParameterValue(TEXT("Slipstream"),Value);
+    StreamPose=Value;
+}
+
 void UBayManeComponent::TickComponent(float Dt,ELevelTick Type,FActorComponentTickFunction* Tick)
 {
     Super::TickComponent(Dt,Type,Tick);

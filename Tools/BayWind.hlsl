@@ -52,7 +52,24 @@ fall.y=lerp(fall.y,d.y*.6,rooted);
 fall.z*=1.-.64*stream*rooted;
 fall.z+=stream*(.005+.008*loose)*sin(7.2*p.x-4.6*u+9.*t);
 fall*=lane==4.?.57:1.;
+
+// A pulse travels from poll to withers, then takes longer to reach the
+// end of each lock. Keep the undercoat together behind the moving fringe.
+// Slipstream is supplied for both the current and previous rendered pose.
+float phase=Slipstream.y+8.8*p.x-3.75*u;
+float sheet=sin(phase+.53*sin(.43*phase+1.95*p.x));
+float tip=sin(phase*1.56+lane*1.73-1.6*u);
+float feather=lerp(.16,.52,loose)*u;
+float curl=sheet+feather*tip;
+// The middle of an arched lock bows before its tip streams back. The
+// outer multiplier below still falls to zero at the skin attachment.
+float run=Slipstream.x*(.48+.52*u)*(lane==4.?.76:1.);
+fall.x+=run*(.024*sheet-.015*tip*feather-.013);
+fall.z+=run*(.028+.041*curl+.012*loose*sheet);
+fall.y+=run*(.043*cos(phase)+.022*tip*feather+.025*Slipstream.z)*rooted;
+fall.y+=run*side*(1.-rooted)*(.019+.024*curl);
 float3 fringe=float3(max(-.004,d.x),d.y,max(-.006,d.z));
+fringe+=run*float3(-.009,.012*sheet,.010+.013*curl);
 float3 end=float3(min(.028,d.x),d.y,max(-.006,d.z));
 float3 offset=lerp(lerp(fall,fringe,head),end,tail);
 return 100.*offset*freeEnd*lerp(.77+.23*u,u,tail);

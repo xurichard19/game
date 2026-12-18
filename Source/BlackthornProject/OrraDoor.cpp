@@ -14,24 +14,24 @@ namespace
     // same clock as the timber, including the two separate end stops.
     constexpr float HingeStart(int I) { return .01f+.04f*I; }
     constexpr float HingeStop(int I) { return Orra::OpenSeconds-.065f*(1-I); }
+}
 
-    // A query box on the hinge moves with the boards. A player can follow
-    // the widening gap as soon as the capsule clears both leaves.
-    void PanelCollision(UStaticMeshComponent* Oak,FVector Centre,FVector Extent)
-    {
-        auto* Panel=NewObject<UBoxComponent>(Oak->GetOwner());
-        Panel->SetMobility(EComponentMobility::Movable);
-        Panel->SetupAttachment(Oak);
-        Panel->SetRelativeLocation(Centre*Survey::WorldScale);
-        Panel->InitBoxExtent(Extent*Survey::WorldScale);
-        Panel->SetCanEverAffectNavigation(false);
-        Panel->SetGenerateOverlapEvents(false);
-        Panel->SetCollisionProfileName(TEXT("BlockAllDynamic"));
-        Panel->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-        Panel->CanCharacterStepUpOn=ECB_No;
-        Panel->ComponentTags.Add(Wynd::WoodTag);
-        Panel->RegisterComponent();
-    }
+// A query box on the hinge moves with the boards. The capsule can
+// follow the widening gap as soon as it clears the moving leaf.
+void AGroundsMode::PanelCollision(UStaticMeshComponent* Oak,FVector Centre,FVector Extent)
+{
+    auto* Panel=NewObject<UBoxComponent>(Oak->GetOwner());
+    Panel->SetMobility(EComponentMobility::Movable);
+    Panel->SetupAttachment(Oak);
+    Panel->SetRelativeLocation(Centre*Survey::WorldScale);
+    Panel->InitBoxExtent(Extent*Survey::WorldScale);
+    Panel->SetCanEverAffectNavigation(false);
+    Panel->SetGenerateOverlapEvents(false);
+    Panel->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+    Panel->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Panel->CanCharacterStepUpOn=ECB_No;
+    Panel->ComponentTags.Add(Wynd::WoodTag);
+    Panel->RegisterComponent();
 }
 
 // Each leaf has an origin on its pintles in the appropriate facade.

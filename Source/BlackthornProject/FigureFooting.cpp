@@ -29,21 +29,70 @@ namespace
     }
 }
 
-bool FWyndSurface::Read(const TMap<FName,TArray<FTransform>>& Models,FVector Home)
+// Restrict the extended Market road to a few panels per sole sample.
+static FIntPoint StreetCell(FVector P)
 {
+    return FIntPoint(FMath::FloorToInt(P.X/8.),FMath::FloorToInt(P.Y/8.));
+}
+
+bool FWyndSurface::Read(const TMap<FName,TArray<FTransform>>& Models,FVector Home,
+                        const UFigurePaving* Approach,const Masonry::Batch* PavingMesh)
+{
+    RoadBed=Approach;
+    const FBox Corridor=FBox(Home,Home).ExpandBy(24.)+Survey::MarketSpawn()/Survey::WorldScale;
+    const FBox Bounds=Corridor.ExpandBy(18.);
+    auto AddToCells=[this](FVector Low,FVector High,auto Add)
+    {
+        const FIntPoint A=StreetCell(Low),B=StreetCell(High);
+        for(int X=A.X;X<=B.X;++X)
+            for(int Y=A.Y;Y<=B.Y;++Y) Add(Cells.FindOrAdd(FIntPoint(X,Y)));
+    };
+    if(RoadBed && PavingMesh)
+    {
+        // StoneFan in Staircase.cpp fills the turns between tiled streets.
+        const auto& Mesh=*PavingMesh;
+        for(int32 I=0;I<Mesh.Indices.Num();I+=3)
+        {
+            const int32 J=Mesh.Indices[I];
+            if(Mesh.UV[J]!=FVector2D(Masonry::Ground,2.)) continue;
+            const FVector A=Mesh.Pos[J]/Survey::WorldScale;
+            if(!Bounds.IsInside(A)) continue;
+            const FVector B=Mesh.Pos[Mesh.Indices[I+1]]/Survey::WorldScale;
+            const FVector C=Mesh.Pos[Mesh.Indices[I+2]]/Survey::WorldScale;
+            const double Area=((B-A)^(C-A)).Z;
+            if(FMath::Abs(Area)<.01) continue;
+            AddToCells(A.ComponentMin(B).ComponentMin(C),A.ComponentMax(B).ComponentMax(C),
+                [&](FCell& Cell){Cell.Corners.Add({A,B-A,C-A,Area});});
+        }
+    }
     Bed=LoadObject<UFigurePaving>(nullptr,TEXT("/Game/Figures/WyndFooting.WyndFooting"));
     if(!Bed || Bed->Heights.Num()!=3*Bed->Rows*Bed->Columns) return false;
     double Best=15.;
+    bool HaveRoadPanels=false;
     int32 Pattern=0;
-    for(FName Name:{FName(TEXT("ValePaveA")),FName(TEXT("ValePaveB")),FName(TEXT("ValeWyndSteps"))})
+    for(FName Name:{FName(TEXT("ValePaveA")),FName(TEXT("ValePaveB")),FName(TEXT("ValeWyndSteps")),
+                    FName(TEXT("ValeTreadA")),FName(TEXT("ValeTreadB"))})
     {
+        if(Pattern>=3 && !RoadBed) break;
+        if(RoadBed && Pattern==2) {++Pattern;continue;}
         if(const auto* Tiles=Models.Find(Name))
         for(const FTransform& Tile:*Tiles)
         {
             const FTransform T=Metres(Tile);
             const FVector Offset=T.GetLocation()-Home;
-            if(Offset.Size2D()>21. || FMath::Abs(Offset.Z)>5.) continue;
-            Patches.Add({T,Pattern});
+            if(RoadBed)
+            {
+                const FVector P=T.GetLocation();
+                if(!Bounds.IsInside(P) || (Pattern>=3 && T.GetScale3D().Y<1.35)) continue;
+                HaveRoadPanels=true;
+                const FVector Extent(Pattern==2?6.:5.);
+                AddToCells(P-Extent,P+Extent,[&](FCell& Cell){Cell.Panels.Add({T,Pattern});});
+            }
+            else
+            {
+                if(Offset.Size2D()>21. || FMath::Abs(Offset.Z)>5.) continue;
+                Patches.Add({T,Pattern});
+            }
             if(Pattern==2 && Offset.Size2D()<Best && (Offset|T.GetRotation().GetForwardVector())>0.)
             {
                 Best=Offset.Size2D();
@@ -54,32 +103,48 @@ bool FWyndSurface::Read(const TMap<FName,TArray<FTransform>>& Models,FVector Hom
         }
         ++Pattern;
     }
-    return Run>.39 && Run<.8 && Rise>.08 && Rise<.24;
+    // The residential road uses individual treads and ends before High Wynd.
+    return RoadBed?HaveRoadPanels:Run>.39 && Run<.8 && Rise>.08 && Rise<.24;
 }
 
 double FWyndSurface::Height(FVector Point) const
 {
+    if(RoadBed && Point.Y>=Survey::StartEast+RoadBed->BridgeStart && FMath::Abs(Point.X-Survey::StartNorth)<1.98)
+        return RoadBed->BridgeHeight(Point);
+    const FCell* Cell=RoadBed?Cells.Find(StreetCell(Point)):nullptr;
     double Highest=-1.e5;
-    for(const FPatch& Tile:Patches)
+    for(const FPatch& Tile:Cell?Cell->Panels:Patches)
     {
         const FTransform& T=Tile.Placement;
         const bool Flight=Tile.Pattern==2;
-        const FVector N=T.GetRotation().GetUpVector();
+        const FVector& N=Tile.Normal;
         // Intersect the vertical line with this instance's reference plane
         // before addressing the grid. Adjacent paving panels reverse pitch.
         FVector Probe=Point;
         Probe.Z+=((T.GetLocation()-Point)|N)/N.Z;
         FVector Local=T.InverseTransformPosition(Probe);
-        const double X=(Local.X+(Flight?0.:2.))/Bed->Spacing;
-        const double Y=(Local.Y+3.25)/Bed->Spacing;
-        if(X<-.51 || Y<-.51 || X>Bed->Columns-.49 || Y>Bed->Rows-.49) continue;
-        const int32 I=FMath::Clamp(FMath::RoundToInt(X),0,Bed->Columns-1);
-        const int32 J=FMath::Clamp(FMath::RoundToInt(Y),0,Bed->Rows-1);
-        const int16 H=Bed->Heights[(Tile.Pattern*Bed->Rows+J)*Bed->Columns+I];
+        const bool Tread=Tile.Pattern>=3;
+        const int32 Width=Tread?Bed->TreadWidth:Bed->Columns,Rows=Tread?Bed->TreadRows:Bed->Rows;
+        const double X=(Local.X+(Flight?0.:Tread?.20:2.))/Bed->Spacing;
+        const double Y=(Local.Y+(Tread?1.98:3.25))/Bed->Spacing;
+        if(X<-.51 || Y<-.51 || X>Width-.49 || Y>Rows-.49) continue;
+        const int32 I=FMath::Clamp(FMath::RoundToInt(X),0,Width-1);
+        const int32 J=FMath::Clamp(FMath::RoundToInt(Y),0,Rows-1);
+        const int16 H=Tread?RoadBed->Heights[Bed->BridgeSamples+((Tile.Pattern-3)*Rows+J)*Width+I]:
+                            Bed->Heights[(Tile.Pattern*Rows+J)*Width+I];
         if(H==MIN_int16) continue;
         Local.Z=H*.001;
         const double Z=T.TransformPosition(Local).Z;
         if(FMath::Abs(Z-Point.Z)<.32) Highest=FMath::Max(Highest,Z);
+    }
+    if(Cell && Highest< -1.e4)
+    for(const auto& T:Cell->Corners)
+    {
+        const FVector D=Point-T.A;
+        const double U=(D^T.V).Z/T.Area,V=(T.U^D).Z/T.Area;
+        const double Z=T.A.Z+U*T.U.Z+V*T.V.Z;
+        if(U>=-.001 && V>=-.001 && U+V<=1.001 && FMath::Abs(Z-Point.Z)<.36)
+            Highest=FMath::Max(Highest,Z);
     }
     // On a narrow joint between panels retain the survey height.
     return Highest< -1.e4?Point.Z:Highest;
@@ -194,11 +259,15 @@ bool FWyndWalk::PlanFord(const UFigureSteps& Clip)
     };
     constexpr int Samples=240;
     TArray<double> Arc;
+    Arc.Reserve(Samples+1);
     Arc.Add(0.);
+    FVector Previous=Bank(0.);
     for(int I=1;I<=Samples;++I)
     {
         constexpr double Step=2.*UE_DOUBLE_PI/Samples;
-        Arc.Add(Arc.Last()+FVector::Dist2D(Bank(I*Step),Bank((I-1)*Step)));
+        const FVector Here=Bank(I*Step);
+        Arc.Add(Arc.Last()+FVector::Dist2D(Here,Previous));
+        Previous=Here;
     }
     const int Count=2*FMath::RoundToInt(Arc.Last()/.90);
     const double Stride=Arc.Last()/Count;
@@ -247,6 +316,7 @@ bool FWyndWalk::Plan(const UFigureSteps& Clip,const FWyndSurface& Ground,FVector
     const double Run=Ground.Run;
     // Evaluate the opening performance against the actual cobbles. Ground
     // queries are made only as the static street is built.
+    Approach.Reserve(Join+23);
     for(int I=0;I<=Join+22;++I)
     {
         ReadPose(Clip,I,Out);
@@ -367,13 +437,13 @@ void FWyndWalk::SmoothPath(const UFigureSteps& Clip,TFunctionRef<double(FVector)
             Sum+=Limit[(J+D+Count)%Count]*(9-FMath::Abs(D));
         Heights[J]=Sum/81.;
     }
-    TArray<double> Diff;
-    for(int J=0;J<Count;++J) Diff.Add(FMath::Max(0.,Heights[J]-Limit[J]));
+    // Reuse the envelope storage for the excess above it.
+    for(int J=0;J<Count;++J) Limit[J]=FMath::Max(0.,Heights[J]-Limit[J]);
     for(int J=0;J<Count;++J)
     {
         double Lower=0.;
         for(int D=-10;D<=10;++D)
-            Lower=FMath::Max(Lower,Diff[(J+D+Count)%Count]*Ease(1.-FMath::Abs(D)*.09));
+            Lower=FMath::Max(Lower,Limit[(J+D+Count)%Count]*Ease(1.-FMath::Abs(D)*.09));
         Heights[J]-=Lower;
     }
     if(Mage)
@@ -383,6 +453,7 @@ void FWyndWalk::SmoothPath(const UFigureSteps& Clip,TFunctionRef<double(FVector)
         // A single centre probe misses the lip halfway along a fold.
         const FVector Pivot=Rest[Train].GetLocation()*.01+Rest[Pelvis].GetLocation()*.01;
         TArray<double> Lift;
+        Lift.Reserve(Count);
         for(int J=0;J<Count;++J)
         {
             const double Time=J*Duration/Count;

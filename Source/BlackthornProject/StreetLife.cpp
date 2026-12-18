@@ -154,11 +154,7 @@ void FVale::StreetLife()
     for(double Side:{-1.,1.})
     for(int I:{1,4,8})
     {
-        auto Edge=[Side](double N)
-        {
-            return V(N,Survey::Channel(N)+Side*(Survey::Radius(N)+.75),10.12+(N+178.)*.042);
-        };
-        const V A=Edge(-170.+11.*I),B=Edge(-159.+11.*I),Along=(B-A).GetSafeNormal2D();
+        const V A=Survey::Quay(-170.+11.*I,Side),B=Survey::Quay(-159.+11.*I,Side),Along=(B-A).GetSafeNormal2D();
         const V In=(Z^Along)*Side;
         const V P=FMath::Lerp(A,B,(I==4?.29:.76))+In*.88;
         Goods(Casks,P-Z*.014,In,.79,(Z-Along*((B.Z-A.Z)/(B-A).Size2D())).GetSafeNormal());

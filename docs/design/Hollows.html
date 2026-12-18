@@ -65,7 +65,7 @@ footer{margin-top:18px;color:var(--mute);font-size:.82rem;flex-wrap:wrap}
 <defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0,20V0H20" fill="none" stroke="#515b52" stroke-width=".38"/></pattern></defs>
 <rect x="1" y="6" width="238" height="199" fill="url(#grid)" opacity=".62"/>
 <g transform="translate(0 -147)">
-  <g fill="#244f56"><circle cx="85" cy="215" r="9.4"/><circle cx="128" cy="275" r="13.8"/></g>
+  <ellipse cx="128" cy="272" rx="19.25" ry="15.75" fill="#283036" stroke="#626c68" stroke-width=".5"/><g fill="#244f56"><circle cx="85" cy="215" r="9.4"/><circle cx="128" cy="275" r="13.8"/></g>
   <g id="routes" fill="none" stroke-linejoin="round" stroke-linecap="round"></g>
   <g id="markers"></g>
   <g id="position"><circle r="6.8" stroke="#ffefce" stroke-width=".92" fill="#e09e5333"/><circle r="2.9" fill="#fff6db" stroke="#412a1a" stroke-width="1.2"/></g>
@@ -75,7 +75,7 @@ footer{margin-top:18px;color:var(--mute);font-size:.82rem;flex-wrap:wrap}
 </svg>
 <div>
 <div class="keys"><span style="color:var(--light)">Quarry</span><span style="color:var(--water)">Water</span><span style="color:#c3afa8">Ward</span></div>
-<p>Press <strong>M</strong> and choose <strong>Bell Hollows</strong> for the Cart Door. Follow the ropes down to the cart. Take the dry passage north to the bell or turn east for the mere.</p>
+<p>Press <strong>M</strong> and choose <strong>Bell Hollows</strong> for the Cart Door. Descend to the fork. Follow the dry passage north to the upper pool or turn east for Black Mere.</p>
 </div>
 </aside>
 </main>
@@ -85,31 +85,32 @@ footer{margin-top:18px;color:var(--mute);font-size:.82rem;flex-wrap:wrap}
 <script>
 const stops=[
  ["Approach","West Brae","The quarry road passes a break in the forest. Look west for the dark opening below the pines."],
- ["Mouth","Cart Door","The first rail marks the lip of the opening. The floor drops nine metres on the way to Hewers’ Hall."],
- ["Descent","The switchback","Follow the rope around the mineral fans. The lower bend doubles back under the rim."],
+ ["Mouth","Cart Door","The floor drops nine metres from the open sink to Hewers’ Hall."],
+ ["Descent","The switchback","Follow the sloping shelf around the mineral fans. The lower bend doubles back under the rim."],
  ["Arch","Looking back","From the foot of the descent you can still see the trees above the road."],
- ["Hewers","Hewers’ Hall","The cart marks the fork between the upper walk and the water route."],
- ["Dry","Quarry walk","A string of small lamps leads north between drapes of limestone."],
- ["Belfry","Bell Vault","The bell hangs over a pool beneath a roof more than twenty metres high. The raised shelf keeps this crossing dry."],
- ["Vault","The upper shelf","Keep the pool on your left as you cross toward the old lift."],
- ["Casting","The broken casting","A split runs through the rim of the bell. Two long chains carry the timber yoke into the roof."],
- ["Windlass","Windlass","The rope drum stands at the high end of the workings. Follow the rising passage east to the forest."],
+ ["Hewers","Hewers’ Hall","The way divides here. The left passage climbs north and the right passage descends towards the water."],
+ ["Dry","Quarry walk","The last of the daylight falls away as the passage bends towards the upper pool."],
+ ["Belfry","Bell Vault","A column of calcite rises from the pool beneath a roof more than twenty metres high. The raised shelf keeps this crossing dry."],
+ ["Vault","The upper shelf","Keep the pool on your left as you cross toward the high chamber."],
+ ["Casting","Flowstone","Look up from the pool for lines of stalactites spreading along fractures in the ceiling."],
+ ["Windlass","High chamber","The walls close in above the dry climb. Follow the rising passage east to the forest."],
  ["Cleft","Raven’s Cleft","The upper opening reaches the north trail fourteen metres above the Cart Door."],
- ["LowRoad","Low road","Take the eastern branch from the cart. The descent ends at a shallow limestone shelf."],
- ["Mere","Black Mere","Three paths meet in the water. Cross to the east for the tally desk or take the north bank back to the bell."],
- ["Shore","Waterline","The pale columns rise from the bed of the pool. The shelf underfoot carries you between them."],
+ ["LowRoad","Low road","Take the eastern branch from Hewers’ Hall. The descent ends at a shallow limestone shelf."],
+ ["Mere","Black Mere","Three paths meet in the water. Cross to the southeast for Three Ways or take the north bank back to Bell Vault."],
+ ["Shore","Waterline","The east bank holds the only light in the lower cave. The three sloping entrances meet on a broad, shallow floor."],
+ ["Lantern","East bank","A portable oil lantern stands on the limestone beside the seated knight. The sword is set into the rock on his other side."],
  ["Climb","Return climb","The north branch winds up thirteen metres from the mere to Bell Vault."],
- ["Passage","Ward passage","Leave the high shelf by the eastern gallery and follow the bends to the clerk’s desk."],
- ["Tally","Tally House","Sealed sheets, spilled wax and an open ledger sit beside the scales. The chapel passage branches north here."],
- ["Chapel","Wax Chapel","The votive stand marks the end of the side passage. Return to the desk to reach the grille."],
- ["Grille","Ward Grille","The bars lift on approach from inside the workings. Once raised, the gate stays open for the session."],
- ["Ward","The lower exit","The ward passage comes out on the west side of the vale. This is the view back toward the grille."]
+ ["Passage","Ward passage","Leave the high shelf by the eastern gallery and follow the bends to Three Ways."],
+ ["Tally","Three Ways","Go west for the flooded chamber, north for the blind chamber or south to return to the surface."],
+ ["Chapel","Blind chamber","Flowstone gathers at the end of this side passage. Retrace your steps to Three Ways to reach Ward Mouth."],
+ ["Grille","Ward Narrows","A continuous rock passage connects the low ridge to the cave. The route stays open in both directions."],
+ ["Ward","The lower exit","The ward passage comes out on the west side of the vale. This is the view back toward the narrows."]
 ];
 const byId=id=>document.getElementById(id), colors=['#ebc78e','#84cfcd','#c3afa8'];
 const chart=[['Mouth',97,304,106,313,'Cart Door'],['Hewers',72,273,65,268,'Hewers’ Hall','end'],
- ['Belfry',91,220,51,218,'Bell Vault','end'],['Windlass',84,178,84,165,'Windlass','middle'],
+ ['Belfry',91,220,51,218,'Bell Vault','end'],['Windlass',84,178,84,165,'High chamber','middle'],
  ['Cleft',141,195,148,195,'Raven’s Cleft'],['Shore',128,272,119,296,'Black Mere','middle'],
- ['Tally',169,263,179,258,'Tally House'],['Chapel',185,213,181,206,'Wax Chapel'],['Grille',187,327,180,341,'Ward Grille','middle']];
+ ['Tally',169,263,179,258,'Three Ways'],['Chapel',185,213,181,206,'Blind chamber'],['Ward',187,327,180,341,'Ward Mouth','middle']];
 let distance=0;
 walks.forEach((line,i)=>{
  const tone=colors[i<4?0:i>=6&&i<=8?1:2];

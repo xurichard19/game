@@ -74,6 +74,8 @@ FTransform AWyndHorse::PlaceHoof(const FTransform& Frame,FVector Offset) const
     for(int32 J=0;J<=16;++J)
     {
         const double D=.02*((J+1)/2)*(J%2?1.:-1.);
+        // Offsets grow in pairs. The sole penalty can only increase their cost.
+        if(FMath::Abs(D)>=Best) break;
         const FVector Mid=Toe+UpStreet*D-Forward*.095;
         const double A=Stone(Mid-UpStreet*Half),B=Stone(Mid+UpStreet*Half),H=Stone(Mid);
         const double Range=FMath::Max3(A,B,H)-FMath::Min3(A,B,H);
@@ -81,7 +83,6 @@ FTransform AWyndHorse::PlaceHoof(const FTransform& Frame,FVector Offset) const
         if(Cost>=Best) continue;
         Best=Cost;
         Shift=D;
-        if(Cost==FMath::Abs(D)) break;
     }
     Toe+=UpStreet*Shift;
     auto High=[&](FVector P){return FMath::Max3(Stone(P),Stone(P+Side),Stone(P-Side));};
@@ -93,7 +94,7 @@ FTransform AWyndHorse::PlaceHoof(const FTransform& Frame,FVector Offset) const
     return FTransform(FRotator(FMath::RadiansToDegrees(Pitch),Forward.Rotation().Yaw,0.),Toe);
 }
 
-FTransform AWyndHorse::StepHoof(FFoot& Foot,const FTransform& Frame)
+FTransform AWyndHorse::StepHoof(FFoot& Foot,const FTransform& Frame,double Dt)
 {
     if(!Foot.Placed)
     {
@@ -114,23 +115,15 @@ FTransform AWyndHorse::StepHoof(FFoot& Foot,const FTransform& Frame)
         // step before a stop. Never chase the body once the foot lands.
         const double Lead=FMath::Lerp(.62,1.,Survey::Fade(0.,.64,Speed));
         double Ahead=Still>0.?0.:(1.-Phase+.5*LiftOff)*Stride*Lead;
-        if(!Saddle && Turn==0.)
-        {
-            const double Left=FMath::Max(0.,Direction*(Goal-Along));
-            const double Slope=Along<0.?LowerGrade:Along>Length?UpperGrade:LandingGrade;
-            Ahead=FMath::Min(Left,Ahead/FMath::Sqrt(1.+Slope*Slope));
-        }
+        // At an amble and on the spot, aim only as far as the body will
+        // travel before the next stance. Turning still needs a new heading.
+        const double Time=(1.-Phase+.5*LiftOff)*FMath::Min(Stride/FMath::Max(Speed,.9),Dt/PhaseStep);
+        Ahead=FMath::Min(Ahead,Speed*Time);
         const double Reach=Survey::Fade(.02,.5,Ahead);
-        FTransform Next;
-        if(Saddle)
-        {
-            const double Time=(1.-Phase+.5*LiftOff)*Stride/FMath::Max(Speed,.9);
-            const double Angle=FMath::DegreesToRadians(YawRate)*Time;
-            const FQuat HalfTurn(FVector::UpVector,Angle*.5);
-            Next=FTransform(HalfTurn*HalfTurn*Frame.GetRotation(),Frame.GetLocation()+
-                HalfTurn.RotateVector(Frame.GetRotation().GetForwardVector())*(Backing?-Ahead:Ahead));
-        }
-        else Next=StreetFrame(Ahead);
+        const double Angle=FMath::DegreesToRadians(YawRate)*Time;
+        const FQuat HalfTurn(FVector::UpVector,Angle*.5);
+        const FTransform Next(HalfTurn*HalfTurn*Frame.GetRotation(),Frame.GetLocation()+
+            HalfTurn.RotateVector(Frame.GetRotation().GetForwardVector())*(Backing?-Ahead:Ahead));
         Foot.Land=PlaceHoof(Next,FMath::Lerp(Foot.Rest,Foot.Mid,Reach));
         // Gather a trailing foot at rest, then leave all four quiet.
         Foot.Planned=FVector::Dist2D(Foot.Plant.GetLocation(),Foot.Land.GetLocation())>.18 ||
@@ -193,6 +186,13 @@ void AWyndHorse::FitHooves(const FTransform& Frame,double Dt)
     {
         auto& Foot=Feet[K];
         auto& Leg=Legs[K];
+        if(Air>0.)
+        {
+            Foot.Loaded=false;
+            Foot.ReleaseOffset=FVector::ZeroVector;
+            Leg.Fit=0.;
+            continue;
+        }
         Leg.Parent=BayJoint(Bones.GetData(),Ref,Ref.GetParentIndex(Foot.Joint[0]));
         FTransform Parent=Leg.Parent;
         for(int32 J=0;J<4;++J)
@@ -205,19 +205,9 @@ void AWyndHorse::FitHooves(const FTransform& Frame,double Dt)
         // Preserve the authored flex between hoof and fetlock.
         FTransform Pastern=Bones[Foot.Toe];
         Pastern.ScaleTranslation(1./Survey::WorldScale);
-        if(Saddle && (RunWeight>=.5 || Air>0.))
+        if(RunWeight>=.5)
         {
-            // Catch the toe at the animated touchdown, after the torso
-            // and blade have moved. Trace only once for each new stance.
             const FTransform Shoe=Pastern*Leg.Joint[3];
-            const FTransform World=Shoe*Frame;
-            if(Air>0.)
-            {
-                Foot.Loaded=false;
-                Foot.ReleaseOffset=FVector::ZeroVector;
-                Leg.Fit=0.;
-                continue;
-            }
             if(Foot.Support>=1.)
             {
                 Foot.Loaded=false;
@@ -233,7 +223,8 @@ void AWyndHorse::FitHooves(const FTransform& Frame,double Dt)
             }
             if(!Foot.Loaded)
             {
-                FVector P=World.GetLocation();
+                // Catch the toe at touchdown. Trace only once for each new stance.
+                FVector P=(Shoe*Frame).GetLocation();
                 P.Z=RidingFloor(P)+.005;
                 Foot.Plant=FTransform(Frame.GetRotation(),P);
                 Foot.Loaded=true;
@@ -248,7 +239,7 @@ void AWyndHorse::FitHooves(const FTransform& Frame,double Dt)
         {
             Foot.Loaded=false;
             Foot.StanceLength=0.;
-            Leg.Fetlock=Pastern.Inverse()*StepHoof(Foot,Frame);
+            Leg.Fetlock=Pastern.Inverse()*StepHoof(Foot,Frame,Dt);
         }
         const FVector D=Leg.Joint[0].GetLocation()-Leg.Fetlock.GetLocation();
         const double Reach=Leg.Link[0]+Leg.Link[1]+Leg.Link[2]-.004;
@@ -258,7 +249,7 @@ void AWyndHorse::FitHooves(const FTransform& Frame,double Dt)
     // Share the load over the body when reaching down a stair. Recover
     // more slowly than the initial compression as the weight comes off.
     const double Load=FMath::Min(.065,FMath::Max(Drop,Compression*FMath::Exp(-6.*Dt)));
-    Compression=Saddle?FMath::FInterpConstantTo(Compression,Load,Dt,.42):Load;
+    Compression=FMath::FInterpConstantTo(Compression,Load,Dt,.42);
     const FVector Sink(0.,0.,-Compression);
     Bones[0].AddToTranslation(Sink*Survey::WorldScale);
     for(int32 K=0;K<4;++K)

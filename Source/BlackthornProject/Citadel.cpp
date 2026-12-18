@@ -661,17 +661,10 @@ namespace Masonry
         }
     }
 
-    // Match the short quay tangents used by the retaining walls in Burgh.cpp.
-    static V WharfEdge(double N,double Bank)
-    {
-        const double E=Survey::Channel(N)+Bank*(Survey::Radius(N)+.75);
-        return V(N,E,10.+(N+178.)*.042);
-    }
-
     // Timber loading stages above the river, with a hoist on the eastern bank.
     static void FreightBay(FVale& Vale,double North,double Bank)
     {
-        const V A=WharfEdge(North-5.5,Bank),B=WharfEdge(North+5.5,Bank);
+        const V A=Survey::Quay(North-5.5,Bank,10.),B=Survey::Quay(North+5.5,Bank,10.);
         const V Deck=(A+B)*.5,Out=-Bank*(Z^(B-A).GetSafeNormal2D()),Along=Z^Out;
         const double Facing=Out.Rotation().Yaw;
         Vale.Kit.Add(TEXT("ValeLanding"),Deck,Facing);
@@ -726,7 +719,7 @@ namespace Masonry
     // stone returns carry iron ties and the ladder down to the old waterline.
     static void TideLadder(FVale& Vale)
     {
-        const V A=WharfEdge(-159.,1.),B=WharfEdge(-148.,1.);
+        const V A=Survey::Quay(-159.,1.,10.),B=Survey::Quay(-148.,1.,10.);
         const V Along=(B-A).GetSafeNormal2D(),Out=Along^Z;
         const V Edge=FMath::Lerp(A,B,.407);
         const double Fall=Edge.Z-Survey::Water(Edge.X);

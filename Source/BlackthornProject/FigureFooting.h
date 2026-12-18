@@ -4,20 +4,32 @@
 
 class UFigurePaving;
 class UFigureSteps;
+namespace Masonry {struct Batch;}
 
 // Positions are world metres until the pose is submitted to the skeleton.
 // These are the same module placements as the visible street.
 struct FWyndSurface
 {
-    bool Read(const TMap<FName,TArray<FTransform>>& Models,FVector Home);
+    bool Read(const TMap<FName,TArray<FTransform>>& Models,FVector Home,
+              const UFigurePaving* Approach=nullptr,const Masonry::Batch* PavingMesh=nullptr);
+    UFigurePaving* Paving() const {return Bed;}
     double Height(FVector Point) const;
     FTransform Sole(FVector Point,FVector Forward) const;
     FTransform Stair;
     double Run=0.,Rise=0.;
 private:
-    struct FPatch { FTransform Placement; int32 Pattern; };
+    struct FPatch
+    {
+        FTransform Placement;
+        int32 Pattern;
+        FVector Normal=Placement.GetRotation().GetUpVector();
+    };
+    struct FJunction { FVector A,U,V; double Area; };
+    struct FCell { TArray<FPatch> Panels; TArray<FJunction> Corners; };
+    TMap<FIntPoint,FCell> Cells;
+    const UFigurePaving* RoadBed=nullptr;
     TArray<FPatch> Patches;
-    const UFigurePaving* Bed=nullptr;
+    UFigurePaving* Bed=nullptr;
 };
 
 // A footprint describes the middle of single support. Consecutive

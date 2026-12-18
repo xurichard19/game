@@ -11,6 +11,7 @@ class UProceduralMeshComponent;
 struct FRiverWake
 {
     float Tick(ACharacter& Walker, float Dt, int32 Rain);
+    void PoolFootfall(FVector Point,FVector Velocity,double Time);
     bool IsWading() const { return bWet; }
     void Reset();
 

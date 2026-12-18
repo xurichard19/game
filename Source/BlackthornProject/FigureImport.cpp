@@ -40,48 +40,66 @@ namespace
     }
 }
 
+bool UFigurePaving::AddSurface(const FString& Name,const FVector& Origin,int32 W,int32 Depth)
+{
+    auto* Mesh=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Workshop/%s.%s"),*Name,*Name));
+    FMeshDescription Desc;
+    if(!Mesh || !Mesh->CloneMeshDescription(0,Desc)) return false;
+    const int32 Base=Heights.Num();
+    Heights.AddUninitialized(W*Depth);
+    int16* Grid=Heights.GetData()+Base;
+    std::fill_n(Grid,W*Depth,MIN_int16);
+    const FStaticMeshAttributes Attr(Desc);
+    const auto Positions=Attr.GetVertexPositions();
+    for(FTriangleID Tri:Desc.Triangles().GetElementIDs())
+    {
+        const auto Ids=Desc.GetTriangleVertices(Tri);
+        auto At=[&](int32 I){return FVector(Positions[Ids[I]])*.01-Origin;};
+        const FVector A=At(0),B=At(1),C=At(2);
+        const FVector U=B-A,V=C-A;
+        const double D=U.X*V.Y-U.Y*V.X;
+        if(FMath::Abs(D)<1.e-10) continue;
+        const FVector Lo=A.ComponentMin(B).ComponentMin(C)/Spacing;
+        const FVector Hi=A.ComponentMax(B).ComponentMax(C)/Spacing;
+        for(int32 Y=FMath::Max(0,FMath::CeilToInt(Lo.Y));Y<=FMath::Min(Depth-1,FMath::FloorToInt(Hi.Y));++Y)
+        for(int32 X=FMath::Max(0,FMath::CeilToInt(Lo.X));X<=FMath::Min(W-1,FMath::FloorToInt(Hi.X));++X)
+        {
+            const double Dx=X*Spacing-A.X,Dy=Y*Spacing-A.Y;
+            const double S=(Dx*V.Y-Dy*V.X)/D,T=(Dy*U.X-Dx*U.Y)/D;
+            if(S<-.000001 || T<-.000001 || S+T>1.000001) continue;
+            int16& H=Grid[Y*W+X];
+            H=FMath::Max(H,int16(FMath::RoundToInt(1000.*(A.Z+S*U.Z+T*V.Z))));
+        }
+    }
+    int32 Hits=0;
+    for(int32 I=0;I<W*Depth;++I) Hits+=Grid[I]!=MIN_int16;
+    UE_LOG(LogTemp,Display,TEXT("FIGURE_SURFACE %s samples=%d"),*Name,Hits);
+    return Hits>=W*Depth*.85;
+}
+
 bool UFigurePaving::BakePaving()
 {
     auto* Bed=FigureAsset<UFigurePaving>(TEXT("WyndFooting"));
+    Bed->Heights.Reset();
     // Rasterise the actual top surfaces once. The render mesh is Nanite,
     // and the smooth player ramp has neither the nosings nor the ruts.
     for(const FString Name:{TEXT("ValePaveA"),TEXT("ValePaveB"),TEXT("ValeWyndSteps")})
+        if(!Bed->AddSurface(Name,FVector(Name==TEXT("ValeWyndSteps")?0.:-2.,-3.25,0.))) return false;
+    return StoreFigure(Bed);
+}
+
+bool UFigurePaving::BakeBridge()
+{
+    // From the burgh end to the player spawn, then the two individual tread patterns.
+    auto* Bed=FigureAsset<UFigurePaving>(TEXT("VillageFooting"));
+    Bed->Heights.Reset();
+    for(int32 Strip=0;Strip<BridgeStrips;++Strip)
     {
-        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*FString::Printf(TEXT("/Game/Workshop/%s.%s"),*Name,*Name));
-        FMeshDescription Desc;
-        if(!Mesh || !Mesh->CloneMeshDescription(0,Desc)) return false;
-        const int32 Base=Bed->Heights.Num();
-        Bed->Heights.AddUninitialized(Columns*Rows);
-        int16* Grid=Bed->Heights.GetData()+Base;
-        std::fill_n(Grid,Columns*Rows,MIN_int16);
-        const FStaticMeshAttributes Attr(Desc);
-        const auto Positions=Attr.GetVertexPositions();
-        const FVector Origin(Name==TEXT("ValeWyndSteps")?0.:-2.,-3.25,0.);
-        for(FTriangleID Tri:Desc.Triangles().GetElementIDs())
-        {
-            const auto Ids=Desc.GetTriangleVertices(Tri);
-            auto At=[&](int32 I){return FVector(Positions[Ids[I]])*.01-Origin;};
-            const FVector A=At(0),B=At(1),C=At(2);
-            const FVector U=B-A,V=C-A;
-            const double D=U.X*V.Y-U.Y*V.X;
-            if(FMath::Abs(D)<1.e-10) continue;
-            const FVector Lo=A.ComponentMin(B).ComponentMin(C)/Spacing;
-            const FVector Hi=A.ComponentMax(B).ComponentMax(C)/Spacing;
-            for(int32 Y=FMath::Max(0,FMath::CeilToInt(Lo.Y));Y<=FMath::Min(Rows-1,FMath::FloorToInt(Hi.Y));++Y)
-            for(int32 X=FMath::Max(0,FMath::CeilToInt(Lo.X));X<=FMath::Min(Columns-1,FMath::FloorToInt(Hi.X));++X)
-            {
-                const double Dx=X*Spacing-A.X,Dy=Y*Spacing-A.Y;
-                const double S=(Dx*V.Y-Dy*V.X)/D,T=(Dy*U.X-Dx*U.Y)/D;
-                if(S<-.000001 || T<-.000001 || S+T>1.000001) continue;
-                int16& H=Grid[Y*Columns+X];
-                H=FMath::Max(H,int16(FMath::RoundToInt(1000.*(A.Z+S*U.Z+T*V.Z))));
-            }
-        }
-        int32 Hits=0;
-        for(int32 I=0;I<Columns*Rows;++I) Hits+=Grid[I]!=MIN_int16;
-        UE_LOG(LogTemp,Display,TEXT("FIGURE_SURFACE %s samples=%d"),*Name,Hits);
-        if(Hits<Columns*Rows*.85) return false;
+        const FVector Origin(-.5*(Columns-1)*Spacing,BridgeStart+Strip*(Rows-1)*Spacing,0.);
+        if(!Bed->AddSurface(TEXT("ValeMarketBridge"),Origin)) return false;
     }
+    for(const TCHAR* Tile:{TEXT("ValeTreadA"),TEXT("ValeTreadB")})
+        if(!Bed->AddSurface(Tile,FVector(-.20,-1.98,0.),TreadWidth,TreadRows)) return false;
     return StoreFigure(Bed);
 }
 

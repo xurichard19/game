@@ -31,7 +31,8 @@ float sheen=saturate(1.-1.65*abs(LookTS.y+.13));
 sheen*=sheen*(.23+.77*ridge);
 float value=(.36+1.75*tone)*(1.-.39*outer);
 // A tightly packed root should read as shadow beneath the loose fibres.
-value*=floor(Coord.x*8.)==4.?.56:1.;
+float crest=floor(Coord.x*8.)==4.?1.:0.;
+value*=lerp(1.,.68,crest);
 float3 dye=Paint.rgb*lerp(1.,value,lock);
 dye*=lerp(float3(.82,.97,1.11),float3(1.03,1.04,1.04),tip);
 dye+=float3(.003,.004,.0055)*lock*sheen*(.9+.32*streak);
@@ -40,5 +41,9 @@ Spec=.105+.071*ridge+.017*sheen;
 AO=.25+.75*light;
 // Approximate light scattered between fibres in the shadow of the top
 // layer. Use the current sky tint so the fall still cools after dusk.
-Scatter=lock*light*dye*saturate(View.SkyLightColor.rgb*.54)*(.23+.09*streak);
+// In backlight, let broad filtered fibres pick up skylight through the
+// top of the mane. Keep the roots dark and the surface rough.
+float lifted=(.82*crest+outer)*smoothstep(.06,.72,Coord.y);
+float3 fibres=float3(.013,.009,.006)*lifted*(.38+tone+.15*streak);
+Scatter=lock*light*saturate(View.SkyLightColor.rgb*.54)*(dye*(.23+.09*streak)+fibres);
 return saturate(dye*(.76+.24*light));
